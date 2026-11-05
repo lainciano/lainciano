@@ -26,3 +26,28 @@ export const RASCUNHO = {
   portaSul: "Fechou atrás de mim.",
   porao: "Trancada. Moscas, do outro lado.",
 } as const;
+
+// RASCUNHO: dono aprova. A folha na máquina de escrever (a frase da bíblia §7, com a maiúscula de começo de frase).
+export const TYPEWRITER_PAGE: readonly string[] = ["Noite 1, 02:47. Cheguei."];
+
+// RASCUNHO: dono aprova. Livro de visitas: nomes de placeholder e horas de chegada (os nomes de verdade, do ranking, entram
+// na B16; a letra de cada linha muda de tinta para parecer gente diferente). Duas páginas de oito linhas.
+export const GUESTBOOK_HEAD: { name: string; time: string } = { name: "Nome", time: "Chegada" };
+export const GUESTBOOK_ROWS: readonly { name: string; time: string }[] = [
+  { name: "M. Alves", time: "14:05" },
+  { name: "Rita T.", time: "09:40" },
+  { name: "J. Pereira", time: "22:15" },
+  { name: "Dona Ilse", time: "16:30" },
+  { name: "Caio", time: "03:12" },
+  { name: "A. Nogueira", time: "11:50" },
+  { name: "Bia", time: "19:08" },
+  { name: "Seu Osmar", time: "07:25" },
+  { name: "L. Campos", time: "23:47" },
+  { name: "P. Ribeiro", time: "13:02" },
+  { name: "Helena", time: "20:36" },
+  { name: "Tomás", time: "05:55" },
+  { name: "C. Duarte", time: "15:18" },
+  { name: "Neusa", time: "10:21" },
+  { name: "R. Matos", time: "18:44" },
+  { name: "Dani", time: "01:09" },
+];

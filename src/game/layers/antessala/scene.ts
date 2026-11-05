@@ -25,7 +25,13 @@ import {
   type WindowLight,
 } from "./places";
 import { buildCounter, buildCounterDrawer, PADLOCK_AT } from "./models/counter";
+import { buildGuestbook, type GuestbookParts } from "./models/guestbook";
+import { buildLetter, type LetterParts } from "./models/letter";
+import { buildMug, type MugParts } from "./models/mug";
+import { GUESTBOOK_AT, LETTER_AT, MUG_AT, PHONE_DOCK, TYPEWRITER_AT } from "./models/onCounter";
 import { buildPadlock, wheelCenter } from "./models/padlock";
+import { buildPhoneDock, type PhoneDockParts } from "./models/phoneDock";
+import { buildTypewriter, type TypewriterParts } from "./models/typewriter";
 import { buildBasementOpening, buildCeilingFixtures, buildNorthDoor, buildPlaceholders, buildSouthDoor, buildWindow, shellMaterials } from "./shell";
 import * as tx from "./textures";
 
@@ -140,7 +146,7 @@ export function antessalaBake(light: WindowLight): BakeOptions {
   };
 }
 
-/** Onde virão os objetos (B10–B13), para os placeholders de debug; y em metros. O balcão (B9) já é modelo. */
+/** Onde virão os objetos (B11–B13), para os placeholders de debug; y em metros. O balcão (B9) e o que há sobre ele (B10) já são modelos. */
 export const PLACEHOLDERS = [
   { id: "sofa", ...SOFA, y0: 0, y1: 0.85 },
   { id: "mesinha", ...SIDE_TABLE, y0: 0, y1: 0.47 },
@@ -154,9 +160,6 @@ export const PLACEHOLDERS = [
   { id: "leitor", x0: 0.82, x1: 0.9, z0: ROOM.minZ + 0.002, z1: ROOM.minZ + 0.032, y0: 1.18, y1: 1.32 },
   { id: "placa", x0: 1.12, x1: 1.52, z0: ROOM.maxZ - 0.022, z1: ROOM.maxZ - 0.002, y0: 1.52, y1: 1.645 },
   { id: "shape", x0: ROOM.minX + 0.04, x1: ROOM.minX + 0.07, z0: 0.72, z1: 1.52, y0: 1.42, y1: 1.62 },
-  { id: "maquina", x0: 0.88, x1: 1.2, z0: -0.66, z1: -0.38, y0: COUNTER.top, y1: COUNTER.top + 0.16 },
-  // o objeto baixo de teste de sombra: um livro de 1,8 cm deitado no tampo, a ~0,45 m da lâmpada, dentro do cone cheio
-  { id: "teste-sombra", x0: 0.86, x1: 1.12, z0: -1.08, z1: -0.9, y0: COUNTER.top, y1: COUNTER.top + 0.018 },
 ] as const;
 
 export type AntessalaScene = {
@@ -168,6 +171,8 @@ export type AntessalaScene = {
   /** Gancho da estranheza 1 (B19): a calha marcada e o material dos tubos dela (emissivo 0 = apagada). */
   oddity: { fixture: THREE.Group; tube: THREE.MeshPhongMaterial };
   light: WindowLight;
+  /** O que há sobre o balcão (B10): as peças de cada objeto, para as interações (B16) e as estranhezas (B19) agirem nelas. */
+  props: { typewriter: TypewriterParts; guestbook: GuestbookParts; mug: MugParts; letter: LetterParts; dock: PhoneDockParts };
 };
 
 /**
@@ -189,6 +194,27 @@ function bakeWheels(m: Maker, padlock: ReturnType<typeof buildPadlock>, opts: Pa
   if (baked) {
     padlock.wheels.geometry.setAttribute("color", baked.clone());
     padlock.wheels.material = proxy.material;
+  }
+  proxy.removeFromParent();
+  geo.dispose();
+}
+
+/**
+ * Teclas da máquina: um `InstancedMesh` também (o `bakeAtRest` o pula). A luz fixa vai na geometria compartilhada, calculada
+ * num clone posto no meio do teclado (as 44 teclas recebem a mesma, a diferença entre elas é de milímetros).
+ */
+function bakeKeys(m: Maker, typewriter: TypewriterParts, space: THREE.Object3D, opts: Parameters<typeof bakeAtRest>[3]): void {
+  const { T } = m;
+  const geo = typewriter.keys.geometry.clone();
+  const proxy = new T.Mesh(geo, typewriter.keys.material);
+  const mid = typewriter.places[Math.floor(typewriter.places.length / 2)];
+  proxy.position.set(mid.x, mid.y, mid.z);
+  typewriter.root.add(proxy);
+  bakeAtRest(T, [proxy], space, opts);
+  const baked = geo.getAttribute("color");
+  if (baked) {
+    typewriter.keys.geometry.setAttribute("color", baked.clone());
+    typewriter.keys.material = proxy.material;
   }
   proxy.removeFromParent();
   geo.dispose();
@@ -272,15 +298,35 @@ export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () 
   padlock.root.rotation.y = PADLOCK_AT.ry;
   root.add(padlock.root);
   await step();
+  // sobre o balcão (B10): a máquina, o livro, a caneca e a carta ficam soltos (a B16 os torna interativos, a B19 mexe na caneca
+  // e na folha) com a luz fixa assada onde estão; a base do celular e o fio são estáticos e vão para o lote
+  const place = (obj: THREE.Object3D, at: { x: number; y: number; z: number; ry: number }) => {
+    obj.position.set(at.x, at.y, at.z);
+    obj.rotation.y = at.ry;
+    root.add(obj);
+  };
+  const typewriter = buildTypewriter(m);
+  place(typewriter.root, TYPEWRITER_AT);
+  const guestbook = buildGuestbook(m);
+  place(guestbook.root, GUESTBOOK_AT);
+  const mug = buildMug(m);
+  place(mug.root, MUG_AT);
+  const letter = buildLetter(m);
+  place(letter.root, LETTER_AT);
+  const dock = buildPhoneDock(m);
+  place(dock.root, PHONE_DOCK);
+  batch.add(dock.root);
+  await step();
   if (o.placeholders) buildPlaceholders(m, root, PLACEHOLDERS);
   batch.build(root);
   // o que ficou solto e um dia se mexe recebe a mesma luz fixa, assada onde está (sem luz real nova)
   const bakeOpts = { material: (mat: THREE.Material) => m.kit.baked(mat), bake };
-  bakeAtRest(m.T, [ceiling.oddity.tubes, drawer, padlock.root], root, bakeOpts);
+  bakeAtRest(m.T, [ceiling.oddity.tubes, drawer, padlock.root, typewriter.root, guestbook.root, mug.root, letter.root], root, bakeOpts);
   bakeWheels(m, padlock, bakeOpts);
+  bakeKeys(m, typewriter, root, bakeOpts);
   compactMaterialGroups(m.T, root);
   // o material que está de fato nos tubos (o gêmeo assado): é ele que a estranheza acende
   const tubeMesh = ceiling.oddity.tubes.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh | undefined;
   const tube = (tubeMesh?.material ?? ceiling.oddity.tube) as THREE.MeshPhongMaterial;
-  return { lamp, lampPivot: pivot, mist: win.mist, northLeaves: north.leaves, oddity: { fixture: ceiling.oddity.fixture, tube }, light: o.light };
+  return { lamp, lampPivot: pivot, mist: win.mist, northLeaves: north.leaves, oddity: { fixture: ceiling.oddity.fixture, tube }, light: o.light, props: { typewriter, guestbook, mug, letter, dock } };
 }

@@ -188,9 +188,10 @@ test.describe("@slow antessala · imagem", () => {
     const shell = (await cripta(page))?.frame;
     const memory = await page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.renderer.memory);
     await testInfo.attach("orcamento.json", { body: JSON.stringify({ withHands, shell, memory }, null, 2), contentType: "application/json" });
-    // sem as mãos (B14 cuida delas), com sombras: casca + balcão (B9: 63 medidas); a meta da sala inteira é ≤ 150 chamadas
-    // e ≤ 25 mil triângulos (cresce a cada objeto das B10–B13)
-    expect(shell?.calls ?? Infinity).toBeLessThanOrEqual(70);
+    // sem as mãos (B14 cuida delas), com sombras: casca + balcão (B9: 63 medidas) + o que há sobre o balcão (B10: 88 medidas;
+    // cada malha que projeta sombra conta duas vezes na passada de sombra); a meta da sala inteira é ≤ 150 chamadas e
+    // ≤ 25 mil triângulos (cresce a cada objeto das B11–B13)
+    expect(shell?.calls ?? Infinity).toBeLessThanOrEqual(92);
     expect(shell?.scene.triangles ?? Infinity).toBeLessThanOrEqual(25_000);
     expect(logs, logs.join("\n")).toEqual([]);
     if (ACCEPT) await expect(page).toHaveScreenshot("antessala-entrada.png", { maxDiffPixelRatio: 0.005, animations: "disabled" });
@@ -281,7 +282,9 @@ test.describe("@slow antessala · imagem", () => {
   // Ruling 9: sem acne em parede rasante. Com `normalBias` 0,2 a auto-sombra some: a diferença para a receita é zero
   // nas superfícies sem nada na frente (acne = diferença ali). Do canto sudoeste, olhando a parede norte e a leste.
   const GRAZE: Pose = { x: -1.9, y: 1.6, z: 2.1, yaw: -0.55, pitch: 0.05 };
-  const GRAZE_REGIONS = { "parede-norte": [180, 300, 260, 160], "parede-leste": [800, 330, 320, 250] } as const;
+  // a faixa da parede leste fica ACIMA do balcão (B10: a máquina e o livro agora ocupam o tampo no quadro: o que está na
+// frente tem sombra de verdade e muda com o `normalBias`, o que não é acne)
+const GRAZE_REGIONS = { "parede-norte": [180, 300, 260, 160], "parede-leste": [900, 340, 230, 130] } as const;
 
   async function shotWith(page: Page, pose: Pose, o: { normalBias?: number; bias?: number }) {
     await page.evaluate(([p, opts]) => {
@@ -309,7 +312,7 @@ test.describe("@slow antessala · imagem", () => {
     for (const region of Object.keys(GRAZE_REGIONS)) expect(acne.graze[region], `acne em ${region}`).toBeLessThan(0.05);
   });
 
-  // Sombra ENCOSTADA do objeto baixo de teste (um livro de 1,8 cm, placeholder) no tampo do balcão (placeholder):
+  // Sombra ENCOSTADA do objeto baixo de teste (o livro de visitas de 1,8 cm, modelo real da B10) no tampo do balcão:
   // máscara do objeto = com − sem (os dois com normalBias 0,2); sombra = o que a receita escurece em volta.
   // Do lado norte do balcão, olhando para o sul: a lâmpada fica do outro lado do livro (o corpo do jogador, que também
 // projeta sombra, não fica entre a lâmpada e o tampo).
@@ -363,7 +366,7 @@ const BOOK: Pose = { x: 0.99, y: 1.42, z: -1.45, yaw: Math.PI, pitch: -1.0 };
   }
 
   test("objeto baixo de teste no balcão: sombra encostada, sem acne no tampo", async ({ page }, testInfo) => {
-    await openShot(page, "antessala-balcao", "&placeholders=1");
+    await openShot(page, "antessala-balcao");
     await page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.hands(false));
     const frame = async (o: { normalBias: number; bias?: number }, visible: boolean) => {
       await page.evaluate(
@@ -371,7 +374,7 @@ const BOOK: Pose = { x: 0.99, y: 1.42, z: -1.45, yaw: Math.PI, pitch: -1.0 };
           const c = (window as unknown as CriptaWindow).__cripta;
           c?.setCamera(p);
           c?.setShadow(opts);
-          c?.setVisible("placeholder:teste-sombra", v);
+          c?.setVisible("livro-de-visitas", v);
         },
         [BOOK, o, visible] as const,
       );
@@ -379,7 +382,9 @@ const BOOK: Pose = { x: 0.99, y: 1.42, z: -1.45, yaw: Math.PI, pitch: -1.0 };
       return page.screenshot();
     };
     const recipe = await frame({ normalBias: 0.0045, bias: -0.0005 }, true);
-    const detached = await frame({ normalBias: 0.0045, bias: -0.004 }, true);
+    // controle de peter-panning: com o livro real (mais alto que o placeholder de 1,8 cm) o −0,004 do protótipo ainda encosta
+    // (a diferença é menor que os 4 px da métrica); com −0,012 o descolamento aparece
+    const detached = await frame({ normalBias: 0.0045, bias: -0.012 }, true);
     const withObj = await frame({ normalBias: 0.2, bias: -0.0005 }, true);
     const withoutObj = await frame({ normalBias: 0.2, bias: -0.0005 }, false);
     // acne no tampo: a receita contra 0,2 sem o objeto (nada na frente: a diferença tem de ser zero)
@@ -395,7 +400,7 @@ const BOOK: Pose = { x: 0.99, y: 1.42, z: -1.45, yaw: Math.PI, pitch: -1.0 };
     // perde o chanfro do pé quando a cor dele se parece com a do tampo, B9), então a fração esperada é ~4/12; descolada
     // (peter-panning) ela cai a ~0 (o controle abaixo)
     expect(r.recipe.touching / Math.max(1, r.recipe.shadow), "a sombra começa no livro").toBeGreaterThanOrEqual(0.12);
-    expect(r.detached.touching, "controle: com o bias do protótipo a métrica acusa").toBeLessThan(r.recipe.touching);
+    expect(r.detached.touching, "controle: com um bias grande demais a métrica acusa").toBeLessThan(r.recipe.touching);
     expect(acne.tampo.tampo, "acne no tampo").toBeLessThan(0.05);
   });
 

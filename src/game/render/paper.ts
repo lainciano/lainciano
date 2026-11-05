@@ -173,7 +173,7 @@ function ruling(g: CanvasRenderingContext2D, w: number, h: number, plan: PaperPl
   g.stroke();
 }
 
-type Pen = { family: string; size: number; ink: string; r: Rng };
+export type Pen = { family: string; size: number; ink: string; r: Rng };
 
 /** Espaçamento entre letras (a serifa condensada do site, escrita à mão, pede um respiro a mais). */
 const TRACK = 1.04;
@@ -183,7 +183,7 @@ const TRACK = 1.04;
  * por letra (tremor, tamanho, pressão); a base deriva ao longo da linha e o espaço entre palavras anda ao acaso. As
  * posições vêm da medida do trecho inteiro (com kerning), nunca de letras soltas somadas. Devolve a largura escrita.
  */
-function handwrite(g: CanvasRenderingContext2D, line: string, x: number, baseline: number, pen: Pen, extra: { slope: number; ink?: string } = { slope: 0 }): number {
+export function handwrite(g: CanvasRenderingContext2D, line: string, x: number, baseline: number, pen: Pen, extra: { slope: number; ink?: string } = { slope: 0 }): number {
   const { r, size } = pen;
   g.font = `italic ${size}px ${pen.family}`;
   g.textBaseline = "alphabetic";

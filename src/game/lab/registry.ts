@@ -39,10 +39,17 @@ export const LAB_MODELS = {
   janela: { label: "janela basculante com grade", group: "antessala", budget: { triangles: 1290, calls: 37 } },
   "porao-vao": { label: "vão do Porão (batente)", group: "antessala", budget: { triangles: 820, calls: 7 } },
   // Balcão (B9): o estático sai em 4 malhas (uma por material); a gaveta e o cadeado são soltos (`dynamic`). O cadeado
-  // conta as rodas uma vez só (InstancedMesh: 40 triângulos por roda, 4 instâncias).
+  // desenha 470 triângulos (as rodas são um InstancedMesh: 40 por roda, 4 instâncias; o painel conta a geometria uma vez).
   balcao: { label: "balcão de recepção em L", group: "antessala", budget: { triangles: 1150, calls: 4 }, size: [102, 100, 190] },
   "balcao-gaveta": { label: "gaveta do balcão (fechada)", group: "antessala", budget: { triangles: 520, calls: 2 } },
-  cadeado: { label: "cadeado de 4 rodas", group: "antessala", budget: { triangles: 360, calls: 2 } },
+  cadeado: { label: "cadeado de 4 rodas", group: "antessala", budget: { triangles: 480, calls: 2 } },
+  // Sobre o balcão (B10). As teclas da máquina são um InstancedMesh: o painel conta a geometria UMA vez (24 triângulos),
+  // a GPU desenha 44 cópias; o `budget` é o que a GPU desenha de verdade (`live`, o que o e2e confere).
+  livro: { label: "livro de visitas aberto", group: "antessala", budget: { triangles: 270, calls: 2 }, size: [38.4, 1.8, 32.4] },
+  caneca: { label: "caneca com café", group: "antessala", budget: { triangles: 250, calls: 2 }, size: [10.9, 9.7, 8.2] },
+  carta: { label: "carta dobrada", group: "antessala", budget: { triangles: 40, calls: 1 }, size: [21, 0.2, 9.9] },
+  "base-celular": { label: "base do celular (com o início do fio)", group: "antessala", budget: { triangles: 300, calls: 1 } },
+  maquina: { label: "máquina de escrever (corpo, 44 teclas, folha)", group: "antessala", budget: { triangles: 1960, calls: 3 }, size: [41.7, 27, 29.4] },
 } as const satisfies Record<string, LabMeta>;
 
 export type LabId = keyof typeof LAB_MODELS;

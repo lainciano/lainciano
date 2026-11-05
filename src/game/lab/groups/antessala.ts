@@ -1,6 +1,11 @@
 import type * as THREE from "three";
 import { buildCounter, buildCounterDrawer } from "../../layers/antessala/models/counter";
 import { buildPadlock } from "../../layers/antessala/models/padlock";
+import { buildGuestbook } from "../../layers/antessala/models/guestbook";
+import { buildLetter } from "../../layers/antessala/models/letter";
+import { buildMug } from "../../layers/antessala/models/mug";
+import { buildPhoneDock } from "../../layers/antessala/models/phoneDock";
+import { buildTypewriter } from "../../layers/antessala/models/typewriter";
 import { buildBasementOpening, buildFluorescentFixture, buildNorthDoor, buildSouthDoor, buildWindow, shellMaterials } from "../../layers/antessala/shell";
 import type { Maker } from "../../render/kit";
 import type { LabBuild, LabId } from "../registry";
@@ -23,4 +28,9 @@ export const builders: Partial<Record<LabId, LabBuild>> = {
   balcao: (m) => buildCounter(m).root,
   "balcao-gaveta": (m) => buildCounterDrawer(m),
   cadeado: (m) => buildPadlock(m).root,
+  maquina: (m) => buildTypewriter(m).root,
+  livro: (m) => buildGuestbook(m).root,
+  caneca: (m) => buildMug(m).root,
+  carta: (m) => buildLetter(m).root,
+  "base-celular": (m) => buildPhoneDock(m, { cable: "stub" }).root,
 };
