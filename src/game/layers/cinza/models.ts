@@ -1,7 +1,8 @@
 import type * as THREE from "three";
 import type { MaterialKit } from "../../render/materials";
-import { boxFaces as faces, createMaker as createKitMaker, knob, type Maker } from "../../render/kit";
-import { latticeSurface, breakpoints, type UvMode } from "../../render/shapes";
+import { boxFaces as faces, buildRug as buildKitRug, createMaker as createKitMaker, knob, type Maker } from "../../render/kit";
+import { drawRugSide } from "../../render/kit/rugTextures";
+import type { UvMode } from "../../render/shapes";
 import type { Own } from "../types";
 import { DOOR, DOOR_LEAF, RUG, TABLE, WARDROBE } from "./places";
 import * as tx from "./textures";
@@ -394,77 +395,15 @@ export function buildDoor(m: Maker): THREE.Group {
  * curtas, em fios recortados por alfa.
  */
 export function buildRug(m: Maker): THREE.Group {
-  const { T, kit } = m;
-  const root = new T.Group();
-  root.name = "tapete";
-  const W = RUG.x1 - RUG.x0;
-  const D = RUG.z1 - RUG.z0;
-  const THICK = 0.007;
-  const top = kit.phong({ map: m.tex("tapete", tx.drawRug, 256), shininess: 2, specular: 0x000000 });
-  const side = kit.phong({ map: m.tex("tapete-lado", tx.drawRugSide, 64), shininess: 2, specular: 0x000000 });
-  const fringe = kit.phong({ map: m.tex("tapete-franja", tx.drawFringe, 128), alphaTest: 0.5, side: m.T.DoubleSide, shininess: 2, specular: 0x000000 });
-  // ruga: lombada suave de 1,4 cm a 35 cm da ponta oeste, um pouco torta
-  const ridge = (x: number, z: number) => {
-    const c = RUG.x0 + 0.35 + (z - RUG.z0) * 0.08;
-    const t = (x - c) / 0.07;
-    return 0.014 * Math.exp(-t * t);
-  };
-  const xs = breakpoints(RUG.x0, RUG.x1, 0.05);
-  const zs = breakpoints(RUG.z0, RUG.z1, 0.05);
-  const surf = latticeSurface(T, {
-    us: xs,
-    vs: zs,
-    at: (u, v) => [u, THICK + ridge(u, v), v],
-    normal: [0, 1, 0],
-    // metros do tapete: (0,0) no canto sudoeste, v para o norte (ver drawRug)
-    uv: (u, v) => [(u - RUG.x0) / W, (RUG.z1 - v) / D],
-  });
-  surf.computeVertexNormals();
-  m.mesh(surf, top, root, 0, 0, 0, { cast: false, name: "tapete-topo" });
-  // laterais: seguem a borda do topo (com a ruga) e descem 7 mm
-  const skirt = (pts: [number, number][]) => {
-    const positions: number[] = [];
-    const uvs: number[] = [];
-    let along = 0;
-    for (let i = 0; i < pts.length; i++) {
-      const [x, z] = pts[i];
-      if (i > 0) along += Math.hypot(x - pts[i - 1][0], z - pts[i - 1][1]);
-      const y = THICK + ridge(x, z);
-      positions.push(x, y, z, x, y - THICK, z);
-      uvs.push(along / 0.25, 1, along / 0.25, 0);
-    }
-    const index: number[] = [];
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = i * 2;
-      index.push(a, a + 1, a + 2, a + 2, a + 1, a + 3);
-    }
-    const geo = new T.BufferGeometry();
-    geo.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
-    geo.setAttribute("uv", new T.Float32BufferAttribute(uvs, 2));
-    geo.setIndex(index);
-    geo.computeVertexNormals();
-    return geo;
-  };
-  // sentido anti-horário visto de cima: as faces ficam para fora
-  const north = xs.map((x) => [x, RUG.z0] as [number, number]).reverse();
-  const south = xs.map((x) => [x, RUG.z1] as [number, number]);
-  const west = zs.map((z) => [RUG.x0, z] as [number, number]);
-  const east = zs.map((z) => [RUG.x1, z] as [number, number]).reverse();
-  for (const edge of [south, east, north, west]) m.mesh(skirt(edge), side, root, 0, 0, 0, { cast: false });
-  // franjas: 7 cm para fora de cada ponta curta, rente ao chão (2,5 mm, sem tocar o piso)
-  const FR = 0.07;
-  for (const s of [-1, 1]) {
-    const x0 = s < 0 ? RUG.x0 : RUG.x1;
-    const geo = latticeSurface(T, {
-      us: breakpoints(RUG.z0, RUG.z1, 0.1),
-      vs: [0, FR / 2, FR],
-      at: (u, v) => [x0 + s * v, 0.0025 + 0.0015 * (1 - v / FR), u],
-      normal: [0, 1, 0],
-      uv: (u, v) => [(u - RUG.z0) / D, 1 - v / FR],
-    });
-    m.mesh(geo, fringe, root, 0, 0, 0, { cast: false });
-  }
-  return root;
+  // O tapete subiu para o kit (render/kit/rug.ts, B12) com variante; a sala cinza usa o vinho, com a lateral própria e a ruga de antes.
+  return buildKitRug(m, {
+    box: RUG,
+    variant: "vinho",
+    pile: 0.007,
+    ridge: { x: RUG.x0 + 0.35, lean: 0.08, width: 0.07, height: 0.014 },
+    fine: 0.05,
+    sideDraw: drawRugSide,
+  }).root;
 }
 
 /* ================================================================== luminária pendente */

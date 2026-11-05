@@ -1,7 +1,7 @@
 import type * as THREE from "three";
 import type { BakeOptions } from "../../render/bake";
 import { bakeAtRest, compactMaterialGroups, createStaticBatch } from "../../render/batch";
-import { buildCeiling, buildFloor, buildLamp, buildSkirting, buildWalls, roomLattice, type Maker, type RoomSpec } from "../../render/kit";
+import { buildCeiling, buildFloor, buildLamp, buildSkirting, buildWalls, roomLattice, type Maker, type RoomSpec, type RugParts } from "../../render/kit";
 import { protoColor } from "../../render/materials";
 import {
   BASEMENT_DOOR,
@@ -10,14 +10,10 @@ import {
   COUNTER_RETURN,
   FLOOR_ORIGIN,
   FLUORESCENTS,
-  HEATER,
   HEATER_GLOW,
   LAMP,
   NORTH_DOOR,
   ROOM,
-  RUG,
-  SIDE_TABLE,
-  SOFA,
   SOUTH_DOOR,
   VITRINE,
   WALL_BAND,
@@ -36,6 +32,13 @@ import { GUESTBOOK_AT, LETTER_AT, MUG_AT, PHONE_DOCK, TYPEWRITER_AT } from "./mo
 import { buildPadlock, wheelCenter } from "./models/padlock";
 import { buildPhoneDock, type PhoneDockParts } from "./models/phoneDock";
 import { buildPlaque, type PlaqueParts } from "./models/plaque";
+import { buildHeater, type HeaterParts } from "./models/heater";
+import { buildLivingRug, HEATER_AT, RADIO_AT, SHAPE_AT, SIDE_TABLE_AT, SOFA_AT, type LivingPose } from "./models/living";
+import { buildRadio, type RadioParts } from "./models/radio";
+import { buildSideTable, type SideTableParts } from "./models/sideTable";
+import { buildSkateboard, type ShapeParts } from "./models/skateboard";
+import { buildSneakers, type SneakerParts } from "./models/sneakers";
+import { buildSofa, type SofaParts } from "./models/sofa";
 import { buildTypewriter, type TypewriterParts } from "./models/typewriter";
 import { CLOCK_AT, CORKBOARD_AT, PLAQUE_AT, READER_AT } from "./models/walls";
 import { buildBasementOpening, buildCeilingFixtures, buildNorthDoor, buildPlaceholders, buildSouthDoor, buildWindow, shellMaterials } from "./shell";
@@ -72,6 +75,10 @@ export const WINDOW_FILL: Record<WindowLight, { color: number; intensity: number
   entardecer: { color: 0x7d8ca8, intensity: 0.55, patio: 0.25 },
   noite: { color: 0x5878a6, intensity: 0.42, patio: 0.18 },
 };
+
+/** Caixas de oclusão do estar: um pouco para dentro das pegadas (os vértices das peças ficam sobre a pele, não dentro). */
+const SOFA_BOX = { x0: SOFA_AT.x - 0.38, x1: SOFA_AT.x + 0.38, z0: SOFA_AT.z - 0.84, z1: SOFA_AT.z + 0.84 } as const;
+const HEATER_BOX = { x0: HEATER_AT.x - 0.22, x1: HEATER_AT.x + 0.22, z0: HEATER_AT.z - 0.15, z1: HEATER_AT.z + 0.15 } as const;
 
 const W = ROOM.maxX - ROOM.minX;
 const D = ROOM.maxZ - ROOM.minZ;
@@ -130,6 +137,9 @@ export function antessalaBake(light: WindowLight): BakeOptions {
       boxes: [
         { min: { x: COUNTER.x0, y: 0, z: COUNTER.z0 }, max: { x: COUNTER.x1, y: COUNTER.top, z: COUNTER.z1 } },
         { min: { x: COUNTER_RETURN.x0, y: 0, z: COUNTER_RETURN.z0 }, max: { x: COUNTER_RETURN.x1, y: COUNTER.top, z: COUNTER_RETURN.z1 } },
+        // o estar (B12): o sofá (a pegada dele, do chão ao topo das almofadas de encosto) e o aquecedor (a carcaça)
+        { min: { x: SOFA_BOX.x0, y: 0, z: SOFA_BOX.z0 }, max: { x: SOFA_BOX.x1, y: 0.86, z: SOFA_BOX.z1 } },
+        { min: { x: HEATER_BOX.x0, y: 0, z: HEATER_BOX.z0 }, max: { x: HEATER_BOX.x1, y: 0.56, z: HEATER_BOX.z1 } },
       ],
     },
     fills: [
@@ -152,15 +162,10 @@ export function antessalaBake(light: WindowLight): BakeOptions {
   };
 }
 
-/** Onde virão os objetos (B12–B13), para os placeholders de debug; y em metros. O balcão (B9), o que há sobre ele (B10) e as peças de parede (B11) já são modelos. */
+/** Onde virão os objetos (B13), para os placeholders de debug; y em metros. O balcão (B9), o que há sobre ele (B10), as peças de parede (B11) e o canto do estar (B12) já são modelos. */
 export const PLACEHOLDERS = [
-  { id: "sofa", ...SOFA, y0: 0, y1: 0.85 },
-  { id: "mesinha", ...SIDE_TABLE, y0: 0, y1: 0.47 },
-  { id: "tapete", ...RUG, y0: 0, y1: 0.007 },
-  { id: "aquecedor", ...HEATER, x0: HEATER.x0 + 0.03, x1: HEATER.x1 - 0.03, z0: HEATER.z0 + 0.18, y0: 0, y1: 0.55 },
   { id: "cabideiro", ...COAT_RACK, x0: 0.92, x1: 0.98, z0: 2.12, z1: 2.18, y0: 0, y1: 1.8 },
   { id: "vitrine", ...VITRINE, y0: 0, y1: 1.82 },
-  { id: "shape", x0: ROOM.minX + 0.04, x1: ROOM.minX + 0.07, z0: 0.72, z1: 1.52, y0: 1.42, y1: 1.62 },
 ] as const;
 
 export type AntessalaScene = {
@@ -176,6 +181,8 @@ export type AntessalaScene = {
   props: { typewriter: TypewriterParts; guestbook: GuestbookParts; mug: MugParts; letter: LetterParts; dock: PhoneDockParts };
   /** As peças de parede (B11): o pêndulo e a portinhola do relógio, o LED do leitor e a folha do Porão são soltos (B16/B18/B19 os usam). */
   walls: { clock: ClockParts; corkboard: CorkboardParts; plaque: PlaqueParts; reader: CardReaderParts; basementDoor: BasementDoorParts };
+  /** O canto do estar (B12): o rádio e o shape (o `deck` é solto) são os que a B16 mexe; o resto é estático (no lote). */
+  living: { rug: RugParts; sofa: SofaParts; sideTable: SideTableParts; radio: RadioParts; heater: HeaterParts; shape: ShapeParts; sneakers: SneakerParts };
 };
 
 /**
@@ -342,16 +349,44 @@ export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () 
   const basementDoor = buildBasementDoor(m, mats);
   root.add(basementDoor.root);
   await step();
+  // o canto do estar (B12): tapete, sofá com a manta, mesinha, aquecedor, os pinos do shape e os All Star são estáticos (lote); o
+  // rádio e a tábua do shape ficam soltos (a B16 pega um e vira o outro) com a luz fixa assada onde estão
+  const pose = (obj: THREE.Object3D, at: LivingPose) => {
+    obj.position.set(at.x, at.y, at.z);
+    obj.rotation.set(at.rx ?? 0, at.ry, at.rz ?? 0);
+    root.add(obj);
+  };
+  const rug = buildLivingRug(m);
+  root.add(rug.root);
+  batch.add(rug.root);
+  const sofa = buildSofa(m);
+  pose(sofa.root, SOFA_AT);
+  batch.add(sofa.root);
+  const sideTable = buildSideTable(m);
+  pose(sideTable.root, SIDE_TABLE_AT);
+  batch.add(sideTable.root);
+  const radio = buildRadio(m);
+  pose(radio.root, RADIO_AT);
+  const heater = buildHeater(m);
+  pose(heater.root, HEATER_AT);
+  batch.add(heater.root);
+  const shape = buildSkateboard(m);
+  pose(shape.root, SHAPE_AT);
+  batch.add(shape.root);
+  const sneakers = buildSneakers(m);
+  root.add(sneakers.root);
+  batch.add(sneakers.root);
+  await step();
   if (o.placeholders) buildPlaceholders(m, root, PLACEHOLDERS);
   batch.build(root);
   // o que ficou solto e um dia se mexe recebe a mesma luz fixa, assada onde está (sem luz real nova)
   const bakeOpts = { material: (mat: THREE.Material) => m.kit.baked(mat), bake };
-  bakeAtRest(m.T, [ceiling.oddity.tubes, drawer, padlock.root, typewriter.root, guestbook.root, mug.root, letter.root, clock.pendulum, clock.door, basementDoor.root], root, bakeOpts);
+  bakeAtRest(m.T, [ceiling.oddity.tubes, drawer, padlock.root, typewriter.root, guestbook.root, mug.root, letter.root, clock.pendulum, clock.door, basementDoor.root, radio.root, shape.deck], root, bakeOpts);
   bakeWheels(m, padlock, bakeOpts);
   bakeKeys(m, typewriter, root, bakeOpts);
   compactMaterialGroups(m.T, root);
   // o material que está de fato nos tubos (o gêmeo assado): é ele que a estranheza acende
   const tubeMesh = ceiling.oddity.tubes.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh | undefined;
   const tube = (tubeMesh?.material ?? ceiling.oddity.tube) as THREE.MeshPhongMaterial;
-  return { lamp, lampPivot: pivot, mist: win.mist, northLeaves: north.leaves, oddity: { fixture: ceiling.oddity.fixture, tube }, light: o.light, props: { typewriter, guestbook, mug, letter, dock }, walls: { clock, corkboard, plaque, reader, basementDoor } };
+  return { lamp, lampPivot: pivot, mist: win.mist, northLeaves: north.leaves, oddity: { fixture: ceiling.oddity.fixture, tube }, light: o.light, props: { typewriter, guestbook, mug, letter, dock }, walls: { clock, corkboard, plaque, reader, basementDoor }, living: { rug, sofa, sideTable, radio, heater, shape, sneakers } };
 }

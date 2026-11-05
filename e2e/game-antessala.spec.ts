@@ -189,11 +189,13 @@ test.describe("@slow antessala · imagem", () => {
     const memory = await page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.renderer.memory);
     await testInfo.attach("orcamento.json", { body: JSON.stringify({ withHands, shell, memory }, null, 2), contentType: "application/json" });
     // sem as mãos (B14 cuida delas), com sombras: casca + balcão (B9: 63 medidas) + o que há sobre o balcão (B10: 88 medidas) +
-    // as peças de parede (B11: 98 medidas; nada disso projeta sombra: só a cena cresce, +10); cada malha que projeta sombra
-    // conta duas vezes na passada de sombra; a meta da sala inteira é ≤ 150 chamadas e ≤ 25 mil triângulos (cresce a cada
-    // objeto das B12–B13)
-    expect(shell?.calls ?? Infinity).toBeLessThanOrEqual(102);
-    expect(shell?.scene.triangles ?? Infinity).toBeLessThanOrEqual(25_000);
+    // as peças de parede (B11: 98 medidas; nada disso projeta sombra: só a cena cresce, +10) + o canto do estar (B12: 104 medidas,
+    // +6 chamadas e +1 988 triângulos do que aparece no plano de entrada: o sofá e o aquecedor estão quase fora do quadro, o
+    // tapete, o shape e os All Star ficam à esquerda); cada malha que projeta sombra conta duas vezes na passada de sombra; a meta
+    // da sala inteira é ≤ 150 chamadas e ≤ 25 mil triângulos. O ESTOURO DOS TRIÂNGULOS (26 832 de 25 000) está declarado no
+    // ledger e vai para a PORTA item 5 (ruling do orquestrador: não cortar capricho dos modelos); o teto aqui é o medido + folga
+    expect(shell?.calls ?? Infinity).toBeLessThanOrEqual(108);
+    expect(shell?.scene.triangles ?? Infinity).toBeLessThanOrEqual(27_500);
     expect(logs, logs.join("\n")).toEqual([]);
     if (ACCEPT) await expect(page).toHaveScreenshot("antessala-entrada.png", { maxDiffPixelRatio: 0.005, animations: "disabled" });
   });

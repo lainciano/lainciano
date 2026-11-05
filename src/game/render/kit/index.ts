@@ -15,3 +15,5 @@ export {
   type WallSkin,
 } from "./room";
 export { buildLamp, drawEnamelIn, drawEnamelOut, type LampParts } from "./lamp";
+export { buildRug, type RugBox, type RugOptions, type RugParts } from "./rug";
+export { RUG_BRASA, RUG_MAR, RUG_VARIANTS, RUG_VINHO, type RugVariant, type RugVariantId } from "./rugTextures";

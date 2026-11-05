@@ -57,6 +57,16 @@ export const LAB_MODELS = {
   placa: { label: "placa lainciano · camada 01", group: "antessala", budget: { triangles: 80, calls: 1 }, size: [40, 12.5, 0.9] },
   leitor: { label: "leitor de cartão (LED)", group: "antessala", budget: { triangles: 220, calls: 2 } },
   "porta-porao": { label: "folha da porta do Porão", group: "antessala", budget: { triangles: 550, calls: 3 }, size: [71.6, 192.4, 5.8] },
+  // O canto do estar (B12). Valores medidos no laboratório (a GPU desenha o que o painel conta; no lote da sala o sofá e a mesinha
+  // dividem a madeira, então a sala gasta menos chamadas que a soma daqui). O tapete tem 7 malhas soltas (topo, 4 laterais, 2
+  // franjas) que viram 3 no lote. Brief: sofá+manta ≤ 3000/3, mesinha ≤ 400/1, rádio ≤ 400/2, aquecedor ≤ 600/2, shape ≤ 300/2, par ≤ 1200/2.
+  sofa: { label: "sofá de courino com a manta de crochê", group: "antessala", budget: { triangles: 1330, calls: 3 }, size: [172, 93.2, 84.6] },
+  mesinha: { label: "mesinha de canto", group: "antessala", budget: { triangles: 255, calls: 1 }, size: [56, 47.4, 44] },
+  radio: { label: "rádio de bolso (com a antena aberta)", group: "antessala", budget: { triangles: 210, calls: 1 } },
+  aquecedor: { label: "aquecedor elétrico antigo", group: "antessala", budget: { triangles: 425, calls: 2 }, size: [46, 60.8, 33.4] },
+  shape: { label: "shape de skate (com os pinos)", group: "antessala", budget: { triangles: 250, calls: 2 }, size: [80, 20, 7.1] },
+  "all-star": { label: "par de All Star (um com o cadarço solto)", group: "antessala", budget: { triangles: 675, calls: 2 } },
+  "tapete-estar": { label: "tapete do estar (com franja)", group: "antessala", budget: { triangles: 465, calls: 7 }, size: [169, 2.1, 170] },
 } as const satisfies Record<string, LabMeta>;
 
 export type LabId = keyof typeof LAB_MODELS;

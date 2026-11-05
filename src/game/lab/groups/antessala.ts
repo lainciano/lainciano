@@ -10,6 +10,13 @@ import { buildLetter } from "../../layers/antessala/models/letter";
 import { buildMug } from "../../layers/antessala/models/mug";
 import { buildPhoneDock } from "../../layers/antessala/models/phoneDock";
 import { buildPlaque } from "../../layers/antessala/models/plaque";
+import { buildHeater } from "../../layers/antessala/models/heater";
+import { buildLivingRug } from "../../layers/antessala/models/living";
+import { buildRadio } from "../../layers/antessala/models/radio";
+import { buildSideTable } from "../../layers/antessala/models/sideTable";
+import { buildSkateboard } from "../../layers/antessala/models/skateboard";
+import { buildSneakers } from "../../layers/antessala/models/sneakers";
+import { buildSofa } from "../../layers/antessala/models/sofa";
 import { buildTypewriter } from "../../layers/antessala/models/typewriter";
 import { buildBasementOpening, buildFluorescentFixture, buildNorthDoor, buildSouthDoor, buildWindow, shellMaterials } from "../../layers/antessala/shell";
 import type { Maker } from "../../render/kit";
@@ -49,4 +56,12 @@ export const builders: Partial<Record<LabId, LabBuild>> = {
     door.root.rotation.y = 0;
     return door.root;
   },
+  // o canto do estar (B12)
+  sofa: (m) => buildSofa(m).root,
+  mesinha: (m) => buildSideTable(m).root,
+  radio: (m) => buildRadio(m).root,
+  aquecedor: (m) => buildHeater(m).root,
+  shape: (m) => buildSkateboard(m).root,
+  "all-star": (m) => buildSneakers(m).root,
+  "tapete-estar": (m) => buildLivingRug(m).root,
 };
