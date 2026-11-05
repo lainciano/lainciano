@@ -188,10 +188,11 @@ test.describe("@slow antessala · imagem", () => {
     const shell = (await cripta(page))?.frame;
     const memory = await page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.renderer.memory);
     await testInfo.attach("orcamento.json", { body: JSON.stringify({ withHands, shell, memory }, null, 2), contentType: "application/json" });
-    // sem as mãos (B14 cuida delas), com sombras: casca + balcão (B9: 63 medidas) + o que há sobre o balcão (B10: 88 medidas;
-    // cada malha que projeta sombra conta duas vezes na passada de sombra); a meta da sala inteira é ≤ 150 chamadas e
-    // ≤ 25 mil triângulos (cresce a cada objeto das B11–B13)
-    expect(shell?.calls ?? Infinity).toBeLessThanOrEqual(92);
+    // sem as mãos (B14 cuida delas), com sombras: casca + balcão (B9: 63 medidas) + o que há sobre o balcão (B10: 88 medidas) +
+    // as peças de parede (B11: 98 medidas; nada disso projeta sombra: só a cena cresce, +10); cada malha que projeta sombra
+    // conta duas vezes na passada de sombra; a meta da sala inteira é ≤ 150 chamadas e ≤ 25 mil triângulos (cresce a cada
+    // objeto das B12–B13)
+    expect(shell?.calls ?? Infinity).toBeLessThanOrEqual(102);
     expect(shell?.scene.triangles ?? Infinity).toBeLessThanOrEqual(25_000);
     expect(logs, logs.join("\n")).toEqual([]);
     if (ACCEPT) await expect(page).toHaveScreenshot("antessala-entrada.png", { maxDiffPixelRatio: 0.005, animations: "disabled" });

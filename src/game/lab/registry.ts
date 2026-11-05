@@ -50,6 +50,13 @@ export const LAB_MODELS = {
   carta: { label: "carta dobrada", group: "antessala", budget: { triangles: 40, calls: 1 }, size: [21, 0.2, 9.9] },
   "base-celular": { label: "base do celular (com o início do fio)", group: "antessala", budget: { triangles: 300, calls: 1 } },
   maquina: { label: "máquina de escrever (corpo, 44 teclas, folha)", group: "antessala", budget: { triangles: 1960, calls: 3 }, size: [41.7, 27, 29.4] },
+  // Paredes (B11): relógio de pêndulo (corpo, mostrador, pêndulo e portinhola), quadro de cortiça, placa, leitor de cartão e a
+  // folha do Porão (moldura, painel do sigilo, ferragem). Valores medidos no laboratório (a GPU desenha o que o painel conta): relógio 848/4, quadro 304/2, placa 68/1, leitor 208/2, porta 536/3.
+  relogio: { label: "relógio de parede de pêndulo", group: "antessala", budget: { triangles: 870, calls: 4 }, size: [36, 93.4, 12.4] },
+  quadro: { label: "quadro de cortiça com barbante", group: "antessala", budget: { triangles: 320, calls: 2 }, size: [80, 60, 3.2] },
+  placa: { label: "placa lainciano · camada 01", group: "antessala", budget: { triangles: 80, calls: 1 }, size: [40, 12.5, 0.9] },
+  leitor: { label: "leitor de cartão (LED)", group: "antessala", budget: { triangles: 220, calls: 2 } },
+  "porta-porao": { label: "folha da porta do Porão", group: "antessala", budget: { triangles: 550, calls: 3 }, size: [71.6, 192.4, 5.8] },
 } as const satisfies Record<string, LabMeta>;
 
 export type LabId = keyof typeof LAB_MODELS;

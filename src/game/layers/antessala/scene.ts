@@ -24,6 +24,10 @@ import {
   WINDOW,
   type WindowLight,
 } from "./places";
+import { buildBasementDoor, type BasementDoorParts } from "./models/basementDoor";
+import { buildCardReader, type CardReaderParts } from "./models/cardReader";
+import { buildClock, type ClockParts } from "./models/clock";
+import { buildCorkboard, type CorkboardParts } from "./models/corkboard";
 import { buildCounter, buildCounterDrawer, PADLOCK_AT } from "./models/counter";
 import { buildGuestbook, type GuestbookParts } from "./models/guestbook";
 import { buildLetter, type LetterParts } from "./models/letter";
@@ -31,7 +35,9 @@ import { buildMug, type MugParts } from "./models/mug";
 import { GUESTBOOK_AT, LETTER_AT, MUG_AT, PHONE_DOCK, TYPEWRITER_AT } from "./models/onCounter";
 import { buildPadlock, wheelCenter } from "./models/padlock";
 import { buildPhoneDock, type PhoneDockParts } from "./models/phoneDock";
+import { buildPlaque, type PlaqueParts } from "./models/plaque";
 import { buildTypewriter, type TypewriterParts } from "./models/typewriter";
+import { CLOCK_AT, CORKBOARD_AT, PLAQUE_AT, READER_AT } from "./models/walls";
 import { buildBasementOpening, buildCeilingFixtures, buildNorthDoor, buildPlaceholders, buildSouthDoor, buildWindow, shellMaterials } from "./shell";
 import * as tx from "./textures";
 
@@ -146,7 +152,7 @@ export function antessalaBake(light: WindowLight): BakeOptions {
   };
 }
 
-/** Onde virão os objetos (B11–B13), para os placeholders de debug; y em metros. O balcão (B9) e o que há sobre ele (B10) já são modelos. */
+/** Onde virão os objetos (B12–B13), para os placeholders de debug; y em metros. O balcão (B9), o que há sobre ele (B10) e as peças de parede (B11) já são modelos. */
 export const PLACEHOLDERS = [
   { id: "sofa", ...SOFA, y0: 0, y1: 0.85 },
   { id: "mesinha", ...SIDE_TABLE, y0: 0, y1: 0.47 },
@@ -154,11 +160,6 @@ export const PLACEHOLDERS = [
   { id: "aquecedor", ...HEATER, x0: HEATER.x0 + 0.03, x1: HEATER.x1 - 0.03, z0: HEATER.z0 + 0.18, y0: 0, y1: 0.55 },
   { id: "cabideiro", ...COAT_RACK, x0: 0.92, x1: 0.98, z0: 2.12, z1: 2.18, y0: 0, y1: 1.8 },
   { id: "vitrine", ...VITRINE, y0: 0, y1: 1.82 },
-  { id: "porao-folha", x0: ROOM.maxX + 0.02, x1: ROOM.maxX + 0.06, z0: BASEMENT_DOOR.z0 + 0.044, z1: BASEMENT_DOOR.z1 - 0.044, y0: 0.02, y1: BASEMENT_DOOR.top - 0.044 },
-  { id: "relogio", x0: -1.18, x1: -0.82, z0: ROOM.minZ + 0.002, z1: ROOM.minZ + 0.13, y0: 1.3, y1: 2.15 },
-  { id: "quadro", x0: -2.18, x1: -1.38, z0: ROOM.minZ + 0.002, z1: ROOM.minZ + 0.03, y0: 1.2, y1: 1.8 },
-  { id: "leitor", x0: 0.82, x1: 0.9, z0: ROOM.minZ + 0.002, z1: ROOM.minZ + 0.032, y0: 1.18, y1: 1.32 },
-  { id: "placa", x0: 1.12, x1: 1.52, z0: ROOM.maxZ - 0.022, z1: ROOM.maxZ - 0.002, y0: 1.52, y1: 1.645 },
   { id: "shape", x0: ROOM.minX + 0.04, x1: ROOM.minX + 0.07, z0: 0.72, z1: 1.52, y0: 1.42, y1: 1.62 },
 ] as const;
 
@@ -173,6 +174,8 @@ export type AntessalaScene = {
   light: WindowLight;
   /** O que há sobre o balcão (B10): as peças de cada objeto, para as interações (B16) e as estranhezas (B19) agirem nelas. */
   props: { typewriter: TypewriterParts; guestbook: GuestbookParts; mug: MugParts; letter: LetterParts; dock: PhoneDockParts };
+  /** As peças de parede (B11): o pêndulo e a portinhola do relógio, o LED do leitor e a folha do Porão são soltos (B16/B18/B19 os usam). */
+  walls: { clock: ClockParts; corkboard: CorkboardParts; plaque: PlaqueParts; reader: CardReaderParts; basementDoor: BasementDoorParts };
 };
 
 /**
@@ -317,16 +320,38 @@ export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () 
   place(dock.root, PHONE_DOCK);
   batch.add(dock.root);
   await step();
+  // peças de parede (B11): o relógio, o quadro e o leitor na parede norte, a placa na sul. O estático vai para o lote; o pêndulo
+  // e a portinhola do relógio, o LED do leitor e a folha do Porão ficam soltos (a B16/B18/B19 mexem neles)
+  const wallPose = (obj: THREE.Object3D, at: { x: number; y: number; z: number; ry: number }) => {
+    obj.position.set(at.x, at.y, at.z);
+    obj.rotation.y = at.ry;
+    root.add(obj);
+  };
+  const clock = buildClock(m);
+  wallPose(clock.root, CLOCK_AT);
+  batch.add(clock.root);
+  const corkboard = buildCorkboard(m);
+  wallPose(corkboard.root, CORKBOARD_AT);
+  batch.add(corkboard.root);
+  const plaque = buildPlaque(m);
+  wallPose(plaque.root, PLAQUE_AT);
+  batch.add(plaque.root);
+  const reader = buildCardReader(m);
+  wallPose(reader.root, READER_AT);
+  batch.add(reader.root);
+  const basementDoor = buildBasementDoor(m, mats);
+  root.add(basementDoor.root);
+  await step();
   if (o.placeholders) buildPlaceholders(m, root, PLACEHOLDERS);
   batch.build(root);
   // o que ficou solto e um dia se mexe recebe a mesma luz fixa, assada onde está (sem luz real nova)
   const bakeOpts = { material: (mat: THREE.Material) => m.kit.baked(mat), bake };
-  bakeAtRest(m.T, [ceiling.oddity.tubes, drawer, padlock.root, typewriter.root, guestbook.root, mug.root, letter.root], root, bakeOpts);
+  bakeAtRest(m.T, [ceiling.oddity.tubes, drawer, padlock.root, typewriter.root, guestbook.root, mug.root, letter.root, clock.pendulum, clock.door, basementDoor.root], root, bakeOpts);
   bakeWheels(m, padlock, bakeOpts);
   bakeKeys(m, typewriter, root, bakeOpts);
   compactMaterialGroups(m.T, root);
   // o material que está de fato nos tubos (o gêmeo assado): é ele que a estranheza acende
   const tubeMesh = ceiling.oddity.tubes.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh | undefined;
   const tube = (tubeMesh?.material ?? ceiling.oddity.tube) as THREE.MeshPhongMaterial;
-  return { lamp, lampPivot: pivot, mist: win.mist, northLeaves: north.leaves, oddity: { fixture: ceiling.oddity.fixture, tube }, light: o.light, props: { typewriter, guestbook, mug, letter, dock } };
+  return { lamp, lampPivot: pivot, mist: win.mist, northLeaves: north.leaves, oddity: { fixture: ceiling.oddity.fixture, tube }, light: o.light, props: { typewriter, guestbook, mug, letter, dock }, walls: { clock, corkboard, plaque, reader, basementDoor } };
 }

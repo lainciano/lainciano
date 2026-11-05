@@ -1077,3 +1077,118 @@ export const drawPadlockWheel: Draw = (g, w, h) => {
     g.restore();
   }
 };
+
+/* ------------------------------------------------------------------ sigilos (B11) */
+
+export type SigilKind = "memento-mori" | "fantasma" | "gato";
+
+type Pt = readonly [number, number];
+type SigilStroke = { pts: readonly Pt[]; close?: boolean; fill?: boolean };
+
+/**
+ * Os três sigilos da bíblia (§10), desenhados em traço de gravura numa caixa unitária (−0,5…0,5, y para baixo): o
+ * *memento mori* (caveira de frente com os ossos cruzados embaixo), o fantasma (lençol com a barra ondulada) e o gato
+ * (cabeça de frente, orelhas e bigodes). Pontos puros, sem fonte nem ícone de terceiros.
+ */
+const SIGILS: Record<SigilKind, readonly SigilStroke[]> = {
+  "memento-mori": [
+    // crânio e mandíbula
+    {
+      pts: [[-0.3, 0.02], [-0.3, -0.18], [-0.2, -0.38], [0, -0.46], [0.2, -0.38], [0.3, -0.18], [0.3, 0.02], [0.25, 0.1], [0.2, 0.14], [0.18, 0.27], [0.1, 0.34], [-0.1, 0.34], [-0.18, 0.27], [-0.2, 0.14], [-0.25, 0.1]],
+      close: true,
+    },
+    // órbitas e nariz (cheios)
+    { pts: [[-0.2, -0.06], [-0.1, -0.1], [-0.05, -0.02], [-0.09, 0.07], [-0.2, 0.06]], close: true, fill: true },
+    { pts: [[0.2, -0.06], [0.1, -0.1], [0.05, -0.02], [0.09, 0.07], [0.2, 0.06]], close: true, fill: true },
+    { pts: [[0, 0.08], [-0.04, 0.19], [0.04, 0.19]], close: true, fill: true },
+    // dentes
+    { pts: [[-0.13, 0.26], [0.13, 0.26]] },
+    ...[-0.1, -0.05, 0, 0.05, 0.1].map((x): SigilStroke => ({ pts: [[x, 0.26], [x, 0.34]] })),
+    // hachura da têmpora e da maçã do rosto
+    { pts: [[-0.27, -0.14], [-0.22, -0.08]] },
+    { pts: [[-0.28, -0.08], [-0.23, -0.02]] },
+    { pts: [[0.27, -0.14], [0.22, -0.08]] },
+    { pts: [[0.28, -0.08], [0.23, -0.02]] },
+    // ossos cruzados
+    { pts: [[-0.44, 0.38], [0.44, 0.5]] },
+    { pts: [[0.44, 0.38], [-0.44, 0.5]] },
+    { pts: [[-0.46, 0.36], [-0.42, 0.4], [-0.46, 0.43]] },
+    { pts: [[0.46, 0.36], [0.42, 0.4], [0.46, 0.43]] },
+  ],
+  fantasma: [
+    // o lençol: cabeça redonda, lados, barra ondulada
+    {
+      pts: [[-0.3, 0.4], [-0.33, -0.05], [-0.3, -0.25], [-0.15, -0.42], [0, -0.46], [0.15, -0.42], [0.3, -0.25], [0.33, -0.05], [0.3, 0.4], [0.2, 0.3], [0.1, 0.42], [0, 0.3], [-0.1, 0.42], [-0.2, 0.3]],
+      close: true,
+    },
+    // olhos e boca
+    { pts: [[-0.13, -0.2], [-0.07, -0.2], [-0.06, -0.06], [-0.14, -0.06]], close: true, fill: true },
+    { pts: [[0.13, -0.2], [0.07, -0.2], [0.06, -0.06], [0.14, -0.06]], close: true, fill: true },
+    { pts: [[-0.04, 0.06], [0.04, 0.06], [0.05, 0.15], [-0.05, 0.15]], close: true },
+    // dobras do pano
+    { pts: [[-0.2, 0.12], [-0.18, 0.28]] },
+    { pts: [[0.2, 0.12], [0.18, 0.28]] },
+    { pts: [[-0.26, -0.3], [-0.2, -0.36]] },
+  ],
+  gato: [
+    // cabeça com as duas orelhas
+    {
+      pts: [[-0.32, 0.1], [-0.35, -0.4], [-0.14, -0.2], [0.14, -0.2], [0.35, -0.4], [0.32, 0.1], [0.24, 0.3], [0.1, 0.38], [-0.1, 0.38], [-0.24, 0.3]],
+      close: true,
+    },
+    // olhos de fenda, nariz
+    { pts: [[-0.24, -0.02], [-0.14, -0.08], [-0.06, -0.02], [-0.14, 0.03]], close: true, fill: true },
+    { pts: [[0.24, -0.02], [0.14, -0.08], [0.06, -0.02], [0.14, 0.03]], close: true, fill: true },
+    { pts: [[0, 0.12], [-0.04, 0.18], [0.04, 0.18]], close: true, fill: true },
+    { pts: [[0, 0.18], [0, 0.24]] },
+    // bigodes
+    { pts: [[-0.2, 0.16], [-0.5, 0.1]] },
+    { pts: [[-0.2, 0.2], [-0.5, 0.22]] },
+    { pts: [[-0.18, 0.25], [-0.46, 0.34]] },
+    { pts: [[0.2, 0.16], [0.5, 0.1]] },
+    { pts: [[0.2, 0.2], [0.5, 0.22]] },
+    { pts: [[0.18, 0.25], [0.46, 0.34]] },
+  ],
+};
+
+/**
+ * Pinta um sigilo centrado em (`cx`, `cy`), `size` é o lado da caixa unitária. Traço de gravura: cada linha é riscada duas
+ * vezes (a segunda mais fina e um pouco deslocada, como quem passou o prego de novo), com tremor determinístico. `ink` é
+ * a cor do traço; a espessura é `line` × 4,2 % do tamanho. Pode ser chamado com a escala do contexto torta (a tábua da
+ * porta estica a textura): o tremor e a espessura seguem a escala atual.
+ */
+export function paintSigil(g: CanvasRenderingContext2D, kind: SigilKind, cx: number, cy: number, size: number, ink: string, o: { seed?: number; line?: number } = {}): void {
+  const r = mulberry(o.seed ?? 7001);
+  const wobble = size * 0.011;
+  g.save();
+  g.translate(cx, cy);
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  g.strokeStyle = ink;
+  g.fillStyle = ink;
+  const base = size * 0.042 * (o.line ?? 1);
+  for (const stroke of SIGILS[kind]) {
+    for (const pass of [0, 1]) {
+      g.lineWidth = pass === 0 ? base : base * 0.5;
+      g.beginPath();
+      stroke.pts.forEach(([x, y], i) => {
+        const px = x * size + (r() - 0.5) * wobble + pass * size * 0.006;
+        const py = y * size + (r() - 0.5) * wobble + pass * size * 0.006;
+        if (i === 0) g.moveTo(px, py);
+        else g.lineTo(px, py);
+      });
+      if (stroke.close) g.closePath();
+      if (stroke.fill && pass === 0) g.fill();
+      g.stroke();
+    }
+  }
+  g.restore();
+}
+
+/** Textura de um sigilo sozinho (fundo transparente, o sigilo ocupa 80 % do lado): para a relíquia (B18) e o laboratório. */
+export function drawSigil(kind: SigilKind, ink = "rgba(30,22,14,.92)"): Draw {
+  return (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    paintSigil(g, kind, w / 2, h / 2, Math.min(w, h) * 0.8, ink, { seed: 7001 + kind.length });
+  };
+}

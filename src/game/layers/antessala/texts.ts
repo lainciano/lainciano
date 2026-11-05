@@ -51,3 +51,8 @@ export const GUESTBOOK_ROWS: readonly { name: string; time: string }[] = [
   { name: "R. Matos", time: "18:44" },
   { name: "Dani", time: "01:09" },
 ];
+
+// RASCUNHO: dono aprova. O que o dono gravou no mostrador do relógio (bíblia §7, 5) e o que está escrito na placa da parede
+// sul (bíblia §7, 18; "lainciano · camada 01" é literal da bíblia). Letras de gravura: o desenho decide a caixa.
+export const CLOCK_ENGRAVING = "memento mori";
+export const PLAQUE_TEXT = "lainciano · camada 01";
