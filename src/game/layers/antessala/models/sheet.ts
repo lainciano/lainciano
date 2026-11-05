@@ -123,8 +123,7 @@ export function bentSheet(three: typeof THREE, o: SheetOptions): THREE.BufferGeo
     const dy = b[1] - a[1];
     const l = Math.hypot(dx, dy) || 1;
     const n = dir(dx / l, dy / l);
-    const sgn = i === 0 ? -1 : 1;
-    const nn = n.map((c) => c * sgn) as [number, number, number];
+    const nn = n; // `a` é o vizinho: b - a já aponta para fora nas duas pontas
     for (let k = 0; k < nAcross; k++) {
       const a0 = push(at(i, half, ws[k]), nn, o.plain);
       const a1 = push(at(i, half, ws[k + 1]), nn, o.plain);

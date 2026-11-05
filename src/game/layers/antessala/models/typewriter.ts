@@ -79,12 +79,12 @@ export function keyGeometry(T: typeof THREE): THREE.BufferGeometry {
     const a = (i / sides) * Math.PI * 2;
     const nl = Math.hypot(1, slope);
     pos.push(Math.cos(a) * r, y, Math.sin(a) * r);
-    nor.push(Math.cos(a) / nl, slope / nl, Math.sin(a) / nl);
+    nor.push(Math.cos(a) / nl, -slope / nl, Math.sin(a) / nl);
     uvs.push(side.u0 + (i / sides) * (side.u1 - side.u0), side.v0 + v * (side.v1 - side.v0));
   };
   for (let i = 0; i <= sides; i++) ring(rBase, 0, 0, i);
   for (let i = 0; i <= sides; i++) ring(rTop, h, 1, i);
-  for (let i = 0; i < sides; i++) idx.push(i, i + 1, sides + 1 + i + 1, i, sides + 1 + i + 1, sides + 1 + i);
+  for (let i = 0; i < sides; i++) idx.push(i, sides + 1 + i + 1, i + 1, i, sides + 1 + i, sides + 1 + i + 1);
   // topo: leque com o centro no meio da célula e o disco inscrito
   const cu = (top.u0 + top.u1) / 2;
   const cv = (top.v0 + top.v1) / 2;

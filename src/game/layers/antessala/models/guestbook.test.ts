@@ -26,6 +26,7 @@ describe("livro de visitas · folhas", () => {
     const g = pageBlocks(THREE);
     const pos = g.getAttribute("position");
     const uv = g.getAttribute("uv");
+    const nor = g.getAttribute("normal");
     const base = GUESTBOOK.lift + GUESTBOOK.board;
     let left = 0;
     let right = 0;
@@ -39,9 +40,9 @@ describe("livro de visitas · folhas", () => {
       expect(uv.getX(i)).toBeLessThanOrEqual(1);
       expect(uv.getY(i)).toBeGreaterThanOrEqual(0);
       expect(uv.getY(i)).toBeLessThanOrEqual(1);
-      // sobre o corte (altura = a tábua ou o fim de um corte vertical) o v é da faixa de baixo; no tampo, do espelho
-      const onTop = pos.getY(i) > base + 1e-6 && Math.abs(pos.getZ(i)) < GUESTBOOK.pd / 2 + 1e-6;
-      if (onTop && uv.getY(i) > EDGE) expect(uv.getY(i)).toBeLessThanOrEqual(1);
+      // tampo = normal para cima (lê o espelho, v >= EDGE); os cortes (frente, trás, fora) leem a faixa de baixo (v <= EDGE)
+      if (nor.getY(i) > 0.01) expect(uv.getY(i)).toBeGreaterThanOrEqual(EDGE - 1e-9);
+      else expect(uv.getY(i)).toBeLessThanOrEqual(EDGE + 1e-9);
     }
     expect(left).toBe(right);
     // o espelho da esquerda lê a metade esquerda da textura, o da direita a direita

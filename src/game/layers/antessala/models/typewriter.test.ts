@@ -43,6 +43,17 @@ describe("máquina de escrever · teclado", () => {
     expect(g.index!.count / 3).toBe(24);
     const nor = g.getAttribute("normal");
     for (let i = 0; i < nor.count; i++) expect(Math.hypot(nor.getX(i), nor.getY(i), nor.getZ(i))).toBeCloseTo(1, 5);
+    // winding: a normal geométrica de cada triângulo concorda com a normal armazenada (FrontSide só desenha faces para fora)
+    const pos = g.getAttribute("position");
+    const ix = g.index!;
+    for (let t = 0; t < ix.count; t += 3) {
+      const [a, b, c] = [ix.getX(t), ix.getX(t + 1), ix.getX(t + 2)];
+      const P = (i: number) => new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i));
+      const cross = new THREE.Vector3().crossVectors(P(b).sub(P(a)), P(c).sub(P(a)));
+      const avg = new THREE.Vector3();
+      for (const i of [a, b, c]) avg.add(new THREE.Vector3(nor.getX(i), nor.getY(i), nor.getZ(i)));
+      expect(cross.dot(avg), `triângulo ${t / 3}`).toBeGreaterThan(0);
+    }
     const top = atlasCell(KEY_ATLAS.cols, KEY_ATLAS.rows, KEY_CELL.top, 0.01);
     const side = atlasCell(KEY_ATLAS.cols, KEY_ATLAS.rows, KEY_CELL.side, 0.01);
     const uv = g.getAttribute("uv");

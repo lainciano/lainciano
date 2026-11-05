@@ -10,6 +10,7 @@ function solidness(g: THREE.BufferGeometry) {
   const idx = g.index!;
   const key = (i: number) => [pos.getX(i), pos.getY(i), pos.getZ(i)].map((v) => Math.round(v * 1e6)).join(",");
   const edges = new Map<string, number>();
+  const directed = new Map<string, number>();
   let volume = 0;
   const v = (i: number) => new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i));
   for (let t = 0; t < idx.count; t += 3) {
@@ -17,10 +18,12 @@ function solidness(g: THREE.BufferGeometry) {
     for (const [p, q] of [[a, b], [b, c], [c, a]] as const) {
       const k = [key(p), key(q)].sort().join("|");
       edges.set(k, (edges.get(k) ?? 0) + 1);
+      const d = `${key(p)}>${key(q)}`;
+      directed.set(d, (directed.get(d) ?? 0) + 1);
     }
     volume += v(a).dot(new THREE.Vector3().crossVectors(v(b), v(c))) / 6;
   }
-  return { volume, open: [...edges.values()].filter((n) => n !== 2).length };
+  return { volume, open: [...edges.values()].filter((n) => n !== 2).length, repeated: [...directed.values()].filter((n) => n !== 1).length };
 }
 
 describe("folha curva", () => {
@@ -47,6 +50,20 @@ describe("folha curva", () => {
         expect(Math.abs(s.volume)).toBeGreaterThan(0);
         // sinal do volume: o mesmo dos dois lados do perfil (as faces olham para fora); some se alguma estiver virada
         expect(s.volume).toBeGreaterThan(0);
+        // orientação coerente: cada aresta orientada aparece uma vez só (uma tampa invertida repete o sentido de uma aresta vizinha)
+        expect(s.repeated, `arestas orientadas repetidas (${along}, flip ${flip})`).toBe(0);
+        // winding por triângulo: a normal geométrica concorda com a armazenada (uma tampa invertida não muda o volume o bastante)
+        const pos = g.getAttribute("position");
+        const nor = g.getAttribute("normal");
+        const ix = g.index!;
+        const P = (i: number) => new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i));
+        for (let t = 0; t < ix.count; t += 3) {
+          const [a, b, c] = [ix.getX(t), ix.getX(t + 1), ix.getX(t + 2)];
+          const cross = new THREE.Vector3().crossVectors(P(b).sub(P(a)), P(c).sub(P(a)));
+          const avg = new THREE.Vector3();
+          for (const i of [a, b, c]) avg.add(new THREE.Vector3(nor.getX(i), nor.getY(i), nor.getZ(i)));
+          expect(cross.dot(avg), `triângulo ${t / 3} (${along}, flip ${flip})`).toBeGreaterThan(0);
+        }
       }
     }
   });
