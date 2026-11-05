@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { CLOCK, CLOCK_TIME, handAngles, handGeometry, handRotation, RELIC_SEAT } from "./clock";
+import { CLOCK, CLOCK_TIME, handAngles, handGeometry, handRotation, RELIC_SEAT, RING_PROFILE, ringGeometry } from "./clock";
 import { CLOCK_SIZE } from "./walls";
 
 /** Ângulo horário (graus, a partir das 12) da ponta mais distante do eixo de uma geometria de ponteiro girada por `rz`. */
@@ -88,5 +88,31 @@ describe("relógio · medidas", () => {
     expect(CLOCK.door.w).toBeGreaterThan(CLOCK.opening.w);
     expect(CLOCK.door.w - CLOCK.opening.w).toBeLessThan(0.006);
     expect(CLOCK.door.h).toBeLessThanOrEqual(CLOCK.opening.y1 - CLOCK.opening.y0);
+  });
+});
+
+describe("relógio · aro de latão", () => {
+  it("todos os triângulos olham para fora do corte do aro (com FrontSide o aro não some)", () => {
+    const g = ringGeometry(THREE);
+    const pos = g.getAttribute("position");
+    const nor = g.getAttribute("normal");
+    const ix = g.index!;
+    // centro do corte do aro no plano (raio, eixo); o eixo do aro é +z depois do rotateX
+    const rc = RING_PROFILE.reduce((s, p) => s + p[0], 0) / RING_PROFILE.length;
+    const ac = RING_PROFILE.reduce((s, p) => s + p[1], 0) / RING_PROFILE.length;
+    const P = (i: number) => new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i));
+    expect(ix.count / 3).toBe(72);
+    for (let t = 0; t < ix.count; t += 3) {
+      const [a, b, c] = [ix.getX(t), ix.getX(t + 1), ix.getX(t + 2)];
+      const cross = new THREE.Vector3().crossVectors(P(b).sub(P(a)), P(c).sub(P(a)));
+      const centroid = P(a).add(P(b)).add(P(c)).multiplyScalar(1 / 3);
+      const radial = Math.hypot(centroid.x, centroid.y);
+      // do centro do corte para o triângulo: (radial - rc) no plano xy, (z - ac) no eixo
+      const out = new THREE.Vector3((centroid.x / radial) * (radial - rc), (centroid.y / radial) * (radial - rc), centroid.z - ac);
+      expect(cross.dot(out), `triângulo ${t / 3}`).toBeGreaterThan(0);
+      const n = new THREE.Vector3();
+      for (const i of [a, b, c]) n.add(new THREE.Vector3(nor.getX(i), nor.getY(i), nor.getZ(i)));
+      expect(n.dot(out), `normal do triângulo ${t / 3}`).toBeGreaterThan(0);
+    }
   });
 });

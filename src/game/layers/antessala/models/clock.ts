@@ -85,6 +85,16 @@ export function handGeometry(T: typeof THREE, kind: "hour" | "minute"): THREE.Bu
   return extruded(T, outline, [], 0.0012, { x: -0.012, y: -0.03, w: 0.024, h: tip + 0.03 });
 }
 
+/** Perfil (raio, altura) do aro de latão, de fora para dentro; o Lathe só fica com a face para fora nesta ordem. */
+export const RING_PROFILE: readonly (readonly [number, number])[] = [[0.14, 0], [0.14, 0.0025], [0.132, 0.004], [0.124, 0]];
+
+/** Aro de latão em volta do mostrador (torneado, de pé: o eixo vira +z). */
+export function ringGeometry(T: typeof THREE): THREE.BufferGeometry {
+  const ring = new T.LatheGeometry(RING_PROFILE.map(([r, y]) => new T.Vector2(r, y)), 12);
+  ring.rotateX(Math.PI / 2);
+  return ring;
+}
+
 export type ClockParts = {
   root: THREE.Group;
   /** O corpo estático (caixa, cabeça, aro, ponteiros, coroamento). */
@@ -126,12 +136,7 @@ export function buildClock(m: Maker): ClockParts {
   const outline: Pt[] = [[-H.r, H.y0], [H.r, H.y0], [H.r, H.cy], ...Array.from({ length: 9 }, (_, k): Pt => [Math.cos(((k + 1) * Math.PI) / 10) * H.r, H.cy + Math.sin(((k + 1) * Math.PI) / 10) * H.r]), [-H.r, H.cy]];
   A.add(extruded(T, outline, [circle(0, H.cy, CLOCK.hole, CLOCK.hole, CLOCK_DIAL_SIDES)], H.depth, { x: -H.r, y: H.y0, w: 2 * H.r, h: H.r + H.cy - H.y0 }), cell(CLOCK_CELL.wood));
   // aro de latão em volta do mostrador (perfil torneado, de pé)
-  const ring = new T.LatheGeometry(
-    [[0.124, 0], [0.132, 0.004], [0.14, 0.0025], [0.14, 0]].map(([r, y]) => new T.Vector2(r, y)),
-    12,
-  );
-  ring.rotateX(Math.PI / 2);
-  A.add(ring, cell(CLOCK_CELL.brass), { x: 0, y: H.cy, z: H.depth });
+  A.add(ringGeometry(T), cell(CLOCK_CELL.brass), { x: 0, y: H.cy, z: H.depth });
   // coroamento no alto e bolota embaixo (latão e madeira torneados)
   const finial = new T.LatheGeometry([[0.0001, 0], [0.012, 0], [0.007, 0.012], [0.0065, 0.02], [0.012, 0.032], [0.0001, 0.058]].map(([r, y]) => new T.Vector2(r, y)), 6);
   A.add(finial, cell(CLOCK_CELL.brass), { x: 0, y: H.cy + H.r, z: H.depth / 2 });
