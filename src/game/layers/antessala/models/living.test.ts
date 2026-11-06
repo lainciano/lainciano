@@ -120,7 +120,12 @@ describe("canto do estar · poses e pegadas", () => {
     const a = parts.shoes.direito.position;
     const c = parts.shoes.esquerdo.position;
     expect(Math.hypot(a.x - c.x, a.z - c.z)).toBeGreaterThan(0.17);
-    expect(FURNITURE_COLLIDERS.length).toBeGreaterThan(0);
+    // o pé direito (de pé) não toca nenhuma pegada de móvel (a asserção que antes só contava os colisores)
+    const right = new THREE.Box3().setFromObject(parts.shoes.direito);
+    for (const f of FURNITURE_COLLIDERS) {
+      const overlap = right.max.x > f.minX + 0.01 && right.min.x < f.maxX - 0.01 && right.max.z > f.minZ + 0.01 && right.min.z < f.maxZ - 0.01;
+      expect(overlap, `direito × colisor ${JSON.stringify(f)}`).toBe(false);
+    }
   });
 });
 
@@ -398,18 +403,16 @@ describe("All Star", () => {
       const p = shoePieces(T, kind);
       for (const s of p.solids) {
         const pos = s.geo.getAttribute("position");
-        const nor = s.geo.getAttribute("normal");
         const ix = s.geo.getIndex()!;
         let bad = 0;
+        const P = (i: number) => new T.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i));
         for (let t = 0; t < ix.count; t += 3) {
-          const ids = [ix.getX(t), ix.getX(t + 1), ix.getX(t + 2)];
-          const m = new T.Vector3();
-          const n = new T.Vector3();
-          for (const i of ids) {
-            m.add(new T.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)));
-            n.add(new T.Vector3(nor.getX(i), nor.getY(i), nor.getZ(i)));
-          }
-          m.divideScalar(3);
+          const [a, b, c] = [P(ix.getX(t)), P(ix.getX(t + 1)), P(ix.getX(t + 2))];
+          // a normal do PRÓPRIO triângulo (a que o FrontSide usa), não a soma das normais de vértice: numa tampa plana a soma
+          // pode apontar para fora mesmo com o triângulo virado para dentro
+          const n = new T.Vector3().crossVectors(b.clone().sub(a), c.clone().sub(a));
+          if (n.lengthSq() < 1e-14) continue;
+          const m = a.clone().add(b).add(c).divideScalar(3);
           const inside = s.inside([m.x, m.y, m.z]);
           if (n.dot(m.sub(new T.Vector3(...inside))) <= 0) bad++;
         }

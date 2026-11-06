@@ -173,7 +173,9 @@ function upperLoft(T: typeof THREE) {
     const c = m.vertex([0, SHOE.soleH + 0.004, z], i === 0 ? 0 : 1, 0.5);
     for (let k = 0; k < K; k++) m.tri(c, rings[i][k], rings[i][k + 1]);
   }
-  const mid = (p: V3): V3 => [0, SHOE.soleH, p[2]];
+  // centro FIXO do volume (z no meio do túnel): com o z de cada triângulo, a tampa (um plano de z constante) daria produto
+  // escalar 0 com a própria normal e sairia com a face para dentro
+  const mid = (): V3 => [0, SHOE.soleH, (z0 + z1) / 2];
   m.outward(mid);
   return { geo: m.build(T), inside: mid };
 }
