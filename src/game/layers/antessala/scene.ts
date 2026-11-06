@@ -5,7 +5,6 @@ import { buildCeiling, buildFloor, buildLamp, buildSkirting, buildWalls, roomLat
 import { protoColor } from "../../render/materials";
 import {
   BASEMENT_DOOR,
-  COAT_RACK,
   COUNTER,
   COUNTER_RETURN,
   FLOOR_ORIGIN,
@@ -15,7 +14,6 @@ import {
   NORTH_DOOR,
   ROOM,
   SOUTH_DOOR,
-  VITRINE,
   WALL_BAND,
   WINDOW,
   type WindowLight,
@@ -23,6 +21,10 @@ import {
 import { buildBasementDoor, type BasementDoorParts } from "./models/basementDoor";
 import { buildCardReader, type CardReaderParts } from "./models/cardReader";
 import { buildClock, type ClockParts } from "./models/clock";
+import { buildCoatRack, type CoatRackParts } from "./models/coatRack";
+import { CAN_AT, COAT_AT, SEEDLING_AT, VITRINE_AT } from "./models/fixtures";
+import { buildSeedling, buildWateringCan, stage as seedlingStageFor, type CanParts, type SeedlingParts, type SeedlingStage } from "./models/seedling";
+import { buildAntessalaVitrine, type AntessalaVitrineParts } from "./models/vitrine";
 import { buildCorkboard, type CorkboardParts } from "./models/corkboard";
 import { buildCounter, buildCounterDrawer, PADLOCK_AT } from "./models/counter";
 import { buildGuestbook, type GuestbookParts } from "./models/guestbook";
@@ -162,11 +164,11 @@ export function antessalaBake(light: WindowLight): BakeOptions {
   };
 }
 
-/** Onde virão os objetos (B13), para os placeholders de debug; y em metros. O balcão (B9), o que há sobre ele (B10), as peças de parede (B11) e o canto do estar (B12) já são modelos. */
-export const PLACEHOLDERS = [
-  { id: "cabideiro", ...COAT_RACK, x0: 0.92, x1: 0.98, z0: 2.12, z1: 2.18, y0: 0, y1: 1.8 },
-  { id: "vitrine", ...VITRINE, y0: 0, y1: 1.82 },
-] as const;
+/**
+ * Caixas cinza de debug (`?debug=1&placeholders=1`) dos objetos que ainda não existem. A sala está toda modelada (B9–B13): a lista
+ * ficou vazia, o gancho continua para as camadas e as tarefas que ainda venham (y em metros).
+ */
+export const PLACEHOLDERS: readonly { id: string; x0: number; x1: number; z0: number; z1: number; y0: number; y1: number }[] = [];
 
 export type AntessalaScene = {
   lamp: THREE.SpotLight;
@@ -183,6 +185,8 @@ export type AntessalaScene = {
   walls: { clock: ClockParts; corkboard: CorkboardParts; plaque: PlaqueParts; reader: CardReaderParts; basementDoor: BasementDoorParts };
   /** O canto do estar (B12): o rádio e o shape (o `deck` é solto) são os que a B16 mexe; o resto é estático (no lote). */
   living: { rug: RugParts; sofa: SofaParts; sideTable: SideTableParts; radio: RadioParts; heater: HeaterParts; shape: ShapeParts; sneakers: SneakerParts };
+  /** O lado sul/leste e o parapeito (B13): o cabideiro com o casaco e o chapéu, a vitrine e a muda com o regador (a B20 troca o estágio com `seedling.setStage`). */
+  fixtures: { coatRack: CoatRackParts; vitrine: AntessalaVitrineParts; seedling: SeedlingParts; can: CanParts };
 };
 
 /**
@@ -261,7 +265,7 @@ function buildLights(m: Maker, root: THREE.Object3D, lampPivot: THREE.Group, bul
  * Monta a casca no `root` privado da camada (Ruling 7: nada aqui toca a cena), cedendo o quadro entre as partes.
  * `light`: o estado da janela (hora local, ou o de debug); `placeholders`: as caixas cinza de debug.
  */
-export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () => Promise<void>, o: { light: WindowLight; placeholders: boolean }): Promise<AntessalaScene> {
+export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () => Promise<void>, o: { light: WindowLight; placeholders: boolean; seedlingStage?: SeedlingStage }): Promise<AntessalaScene> {
   const bake = antessalaBake(o.light);
   const batch = createStaticBatch(m.T, m.own, { material: (mat) => m.kit.baked(mat), bake, name: "antessala-lote" });
   const floor = buildFloor(m, root, ANTESSALA_ROOM);
@@ -377,16 +381,32 @@ export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () 
   root.add(sneakers.root);
   batch.add(sneakers.root);
   await step();
+  // o lado sul/leste e o parapeito (B13): o cabideiro com o casaco e o chapéu, a vitrine (com o vidro) e o vaso e o regador são estáticos
+  // (lote); só as plantas da muda ficam soltas (a B20 troca o estágio visível). Quem chega ao jogo já tem a relíquia do Limiar: estágio 1
+  // até a B20 ligar a contagem de verdade.
+  const coatRack = buildCoatRack(m);
+  pose(coatRack.root, COAT_AT);
+  batch.add(coatRack.root);
+  const vitrine = buildAntessalaVitrine(m);
+  pose(vitrine.root, VITRINE_AT);
+  batch.add(vitrine.root);
+  const seedling = buildSeedling(m, o.seedlingStage ?? seedlingStageFor(1));
+  pose(seedling.root, SEEDLING_AT);
+  batch.add(seedling.root);
+  const can = buildWateringCan(m);
+  pose(can.root, CAN_AT);
+  batch.add(can.root);
+  await step();
   if (o.placeholders) buildPlaceholders(m, root, PLACEHOLDERS);
   batch.build(root);
   // o que ficou solto e um dia se mexe recebe a mesma luz fixa, assada onde está (sem luz real nova)
   const bakeOpts = { material: (mat: THREE.Material) => m.kit.baked(mat), bake };
-  bakeAtRest(m.T, [ceiling.oddity.tubes, drawer, padlock.root, typewriter.root, guestbook.root, mug.root, letter.root, clock.pendulum, clock.door, basementDoor.root, radio.root, shape.deck], root, bakeOpts);
+  bakeAtRest(m.T, [ceiling.oddity.tubes, drawer, padlock.root, typewriter.root, guestbook.root, mug.root, letter.root, clock.pendulum, clock.door, basementDoor.root, radio.root, shape.deck, seedling.plant], root, bakeOpts);
   bakeWheels(m, padlock, bakeOpts);
   bakeKeys(m, typewriter, root, bakeOpts);
   compactMaterialGroups(m.T, root);
   // o material que está de fato nos tubos (o gêmeo assado): é ele que a estranheza acende
   const tubeMesh = ceiling.oddity.tubes.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh | undefined;
   const tube = (tubeMesh?.material ?? ceiling.oddity.tube) as THREE.MeshPhongMaterial;
-  return { lamp, lampPivot: pivot, mist: win.mist, northLeaves: north.leaves, oddity: { fixture: ceiling.oddity.fixture, tube }, light: o.light, props: { typewriter, guestbook, mug, letter, dock }, walls: { clock, corkboard, plaque, reader, basementDoor }, living: { rug, sofa, sideTable, radio, heater, shape, sneakers } };
+  return { lamp, lampPivot: pivot, mist: win.mist, northLeaves: north.leaves, oddity: { fixture: ceiling.oddity.fixture, tube }, light: o.light, props: { typewriter, guestbook, mug, letter, dock }, walls: { clock, corkboard, plaque, reader, basementDoor }, living: { rug, sofa, sideTable, radio, heater, shape, sneakers }, fixtures: { coatRack, vitrine, seedling, can } };
 }

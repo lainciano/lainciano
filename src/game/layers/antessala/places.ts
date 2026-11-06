@@ -16,9 +16,9 @@ import type { SurfaceZone } from "../../world/surfaces";
  *     O  ▒ ·janela                ·balcao│balcão│ ·atras-  │  L
  *  janela▒                              │  L   ├──┐balcao │
  *  (lago)│                              └──────┴──┘       ║ porta do Porão
- *        │[sofá]  [mesa]  ·centro              ·porta-porao║
- *        │[sofá] ░tapete░       ·cabideiro  ·vitrine [vit.]│
- *        │ allstar [aquec.] ·entrada   (cab.)      placa  │
+ *        │[sofá]  [mesa]  ·centro        (cab.)·porta-porao║
+ *        │[sofá] ░tapete░    ·cabideiro               [vit.]│
+ *        │ allstar [aquec.] ·entrada       ·vitrine  placa │
  *        └────────────────────[    ]─────────────────────┘
  *                       S · porta de vidro e grade (entrada, fechada atrás)
  */
@@ -60,8 +60,12 @@ export const RUG = { x0: -1.4, x1: 0.15, z0: 0.2, z1: 1.9 } as const;
 export const LOOSE_BOARD = { x0: -0.5, x1: -0.2, z0: 1.42, z1: 1.86 } as const;
 /** Aquecedor elétrico antigo junto à parede sul (B12): a resistência é o preenchimento quente. */
 export const HEATER = { x0: -1.5, x1: -1.0, z0: 2.12, z1: 2.5 } as const;
-/** Base do cabideiro (B13), à direita de quem entra. */
-export const COAT_RACK = { x0: 0.75, x1: 1.15, z0: 1.95, z1: 2.35 } as const;
+/**
+ * Base do cabideiro (B13), à direita de quem entra. Decisão do dono (a bíblia §3 pede o cabideiro "perto, à direita" no plano de
+ * entrada): saiu do canto sudeste (z 1,95–2,35, a ~80° do eixo da entrada, fora do quadro) para 70 cm mais ao norte e 5 cm a leste, a
+ * ~37° do eixo: o poste e o chapéu entram no quadro e o casaco aparece cortado pela borda direita, como peça de primeiro plano.
+ */
+export const COAT_RACK = { x0: 0.8, x1: 1.2, z0: 1.25, z1: 1.65 } as const;
 /** Vitrine de remédios do prédio (B13), encostada na parede leste. */
 export const VITRINE = { x0: 1.86, x1: 2.25, z0: 1.46, z1: 2.3 } as const;
 
@@ -101,8 +105,8 @@ export const ANTESSALA_PLACES: Record<string, Place> = {
   quadro: P("quadro", -1.75, -1.6, toward(-1.75, -1.6, -1.78, -2.5), -0.02, "o quadro de cortiça"),
   janela: P("janela", -1.3, -0.85, toward(-1.3, -0.85, -2.25, -0.9), -0.02, "a janela"),
   sofa: P("sofa", -0.9, 1.5, toward(-0.9, 1.5, -2.2, 1.15), -0.2, "o sofá"),
-  cabideiro: P("cabideiro", 0.45, 1.6, toward(0.45, 1.6, 0.95, 2.15), -0.05, "o cabideiro"),
-  vitrine: P("vitrine", 1.35, 1.4, toward(1.35, 1.4, 2.15, 1.95), -0.05, "a vitrine"),
+  cabideiro: P("cabideiro", 0.4, 1.5, toward(0.4, 1.5, 1.0, 1.45), -0.05, "o cabideiro"),
+  vitrine: P("vitrine", 1.55, 1.8, toward(1.55, 1.8, 2.15, 1.9), -0.05, "a vitrine"),
   "porta-porao": P("porta-porao", 1.6, 0.9, toward(1.6, 0.9, 2.25, 0.9), 0, "a porta do Porão"),
 };
 
@@ -113,8 +117,8 @@ export const ANTESSALA_PLACES: Record<string, Place> = {
 export const ANTESSALA_GRAPH: PlaceGraph = {
   places: ANTESSALA_PLACES,
   edges: {
-    entrada: ["centro", "cabideiro", "sofa", "balcao"],
-    centro: ["entrada", "balcao", "sofa", "janela", "cabideiro", "vitrine", "porta-porao"],
+    entrada: ["centro", "cabideiro", "sofa", "balcao", "vitrine"],
+    centro: ["entrada", "balcao", "sofa", "janela", "cabideiro", "porta-porao"],
     balcao: ["entrada", "centro", "porta-norte", "relogio", "janela", "cabideiro"],
     "porta-norte": ["balcao", "relogio", "fundo"],
     fundo: ["porta-norte", "atras-balcao"],
@@ -123,8 +127,8 @@ export const ANTESSALA_GRAPH: PlaceGraph = {
     quadro: ["relogio", "janela"],
     janela: ["centro", "balcao", "relogio", "quadro"],
     sofa: ["entrada", "centro"],
-    cabideiro: ["entrada", "centro", "balcao", "vitrine"],
-    vitrine: ["centro", "cabideiro", "porta-porao"],
+    cabideiro: ["entrada", "centro", "balcao"],
+    vitrine: ["entrada", "porta-porao"],
     "porta-porao": ["centro", "vitrine"],
   },
 };
@@ -169,9 +173,9 @@ export const OBJECT_ANCHORS: readonly { id: string; place: string; anchor: Vec2 
   { id: "caneca", place: "balcao", anchor: { x: 0.84, z: 0.14 } },
   { id: "relogio", place: "relogio", anchor: { x: -1.0, z: -2.43 } },
   { id: "gaveta", place: "atras-balcao", anchor: { x: 1.36, z: -0.95 } },
-  { id: "cabideiro", place: "cabideiro", anchor: { x: 0.95, z: 2.15 } },
-  { id: "casaco", place: "cabideiro", anchor: { x: 0.9, z: 2.05 } },
-  { id: "chapeu", place: "cabideiro", anchor: { x: 1.0, z: 2.17 } },
+  { id: "cabideiro", place: "cabideiro", anchor: { x: 1.0, z: 1.45 } },
+  { id: "casaco", place: "cabideiro", anchor: { x: 0.87, z: 1.56 } },
+  { id: "chapeu", place: "cabideiro", anchor: { x: 0.86, z: 1.28 } },
   { id: "leitor", place: "porta-norte", anchor: { x: 0.86, z: -2.47 } },
   { id: "porta-norte", place: "porta-norte", anchor: { x: 0.1, z: -2.5 } },
   { id: "quadro", place: "quadro", anchor: { x: -1.78, z: -2.47 } },
@@ -182,8 +186,8 @@ export const OBJECT_ANCHORS: readonly { id: string; place: string; anchor: Vec2 
   { id: "sofa", place: "sofa", anchor: { x: -1.85, z: 1.12 } },
   { id: "aquecedor", place: "sofa", anchor: { x: center(HEATER.x0, HEATER.x1), z: 2.3 } },
   { id: "janela", place: "janela", anchor: { x: WINDOW.wallX, z: center(WINDOW.z0, WINDOW.z1) } },
-  { id: "muda", place: "janela", anchor: { x: -2.16, z: -0.62 } },
-  { id: "regador", place: "janela", anchor: { x: -2.15, z: -1.18 } },
+  { id: "muda", place: "janela", anchor: { x: -2.262, z: -0.62 } },
+  { id: "regador", place: "janela", anchor: { x: -2.262, z: -1.14 } },
   { id: "vitrine", place: "vitrine", anchor: { x: 2.06, z: 1.88 } },
   { id: "placa", place: "vitrine", anchor: { x: 1.32, z: 2.48 } },
   { id: "porta-porao", place: "porta-porao", anchor: { x: BASEMENT_DOOR.wallX, z: center(BASEMENT_DOOR.z0, BASEMENT_DOOR.z1) } },

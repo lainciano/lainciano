@@ -1,6 +1,7 @@
 import type * as THREE from "three";
 import { buildBasementDoor } from "../../layers/antessala/models/basementDoor";
 import { buildCardReader } from "../../layers/antessala/models/cardReader";
+import { buildCoatRack } from "../../layers/antessala/models/coatRack";
 import { buildClock } from "../../layers/antessala/models/clock";
 import { buildCorkboard } from "../../layers/antessala/models/corkboard";
 import { buildCounter, buildCounterDrawer } from "../../layers/antessala/models/counter";
@@ -16,6 +17,8 @@ import { buildRadio } from "../../layers/antessala/models/radio";
 import { buildSideTable } from "../../layers/antessala/models/sideTable";
 import { buildSkateboard } from "../../layers/antessala/models/skateboard";
 import { buildSneakers } from "../../layers/antessala/models/sneakers";
+import { buildSeedling, buildWateringCan, type SeedlingStage } from "../../layers/antessala/models/seedling";
+import { buildAntessalaVitrine } from "../../layers/antessala/models/vitrine";
 import { buildSofa } from "../../layers/antessala/models/sofa";
 import { buildTypewriter } from "../../layers/antessala/models/typewriter";
 import { buildBasementOpening, buildFluorescentFixture, buildNorthDoor, buildSouthDoor, buildWindow, shellMaterials } from "../../layers/antessala/shell";
@@ -29,6 +32,15 @@ function without(root: THREE.Object3D, names: readonly string[]): THREE.Object3D
 }
 
 const mats = (m: Maker) => shellMaterials(m);
+
+/** A muda num estágio e o regador ao lado (como no parapeito: o bico aponta para o vaso). */
+function seedlingLab(m: Maker, s: SeedlingStage): THREE.Object3D {
+  const seedling = buildSeedling(m, s);
+  const can = buildWateringCan(m);
+  can.root.position.set(0, 0, -0.24);
+  seedling.root.add(can.root);
+  return seedling.root;
+}
 
 /** Peças da casca da Antessala (B8), do jeito que a cena as monta, sem o lote (o laboratório as centraliza). */
 export const builders: Partial<Record<LabId, LabBuild>> = {
@@ -64,4 +76,11 @@ export const builders: Partial<Record<LabId, LabBuild>> = {
   shape: (m) => buildSkateboard(m).root,
   "all-star": (m) => buildSneakers(m).root,
   "tapete-estar": (m) => buildLivingRug(m).root,
+  // o lado sul/leste e o parapeito (B13)
+  cabideiro: (m) => buildCoatRack(m).root,
+  vitrine: (m) => buildAntessalaVitrine(m).root,
+  "muda-estagio-0": (m) => seedlingLab(m, 0),
+  "muda-estagio-1": (m) => seedlingLab(m, 1),
+  "muda-estagio-2": (m) => seedlingLab(m, 2),
+  muda: (m) => seedlingLab(m, 3),
 };

@@ -66,6 +66,14 @@ export const LAB_MODELS = {
   aquecedor: { label: "aquecedor elétrico antigo", group: "antessala", budget: { triangles: 425, calls: 2 }, size: [46, 60.8, 33.4] },
   shape: { label: "shape de skate (com os pinos)", group: "antessala", budget: { triangles: 250, calls: 2 }, size: [80, 20, 7.1] },
   "all-star": { label: "par de All Star (um com o cadarço solto)", group: "antessala", budget: { triangles: 675, calls: 2 } },
+  // O lado sul/leste e o parapeito (B13). Valores medidos (brief: cabideiro+casaco+chapéu ≤ 2000/3, vitrine ≤ 800/3, muda+regador ≤ 800/3). A muda tem 4
+  // plantas na cena, uma visível: o painel conta só a visível. No lote da sala o vaso e o regador viram 1 chamada (o atlas é um só) + a planta solta.
+  cabideiro: { label: "cabideiro com casaco e chapéu pork pie", group: "antessala", budget: { triangles: 1335, calls: 1 }, size: [64, 182, 44.4] },
+  vitrine: { label: "vitrine de remédios (vidro, frascos, a relíquia do Limiar)", group: "antessala", budget: { triangles: 765, calls: 3 }, size: [87, 182, 42] },
+  "muda-estagio-0": { label: "muda do TK, estágio 0 (broto) com o regador", group: "antessala", budget: { triangles: 500, calls: 3 } },
+  "muda-estagio-1": { label: "muda do TK, estágio 1 com o regador", group: "antessala", budget: { triangles: 525, calls: 3 } },
+  "muda-estagio-2": { label: "muda do TK, estágio 2 com o regador", group: "antessala", budget: { triangles: 600, calls: 3 } },
+  muda: { label: "muda do TK, estágio 3 (cheia) com o regador", group: "antessala", budget: { triangles: 695, calls: 3 } },
   "tapete-estar": { label: "tapete do estar (com franja)", group: "antessala", budget: { triangles: 465, calls: 7 }, size: [169, 2.1, 170] },
 } as const satisfies Record<string, LabMeta>;
 

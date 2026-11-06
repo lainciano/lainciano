@@ -167,14 +167,14 @@ test("@slow 20 ciclos abrir/fechar: memória do renderer estável, nenhum canvas
   });
   // Cada abertura nasce com um WebGLRenderer novo: `renderer.info.memory` recomeça do zero, então a igualdade entre o
   // 1º e o 20º ciclo prova que a sala (geometrias e texturas) é montada e descartada sempre igual. Texturas e
-  // programas são determinísticos (iguais em todo ciclo). As geometrias variam até +3 entre execuções: são as peças da
-  // mão que só sobem ao quadro quando uma pose ociosa sorteada as mostra pela 1ª vez (medido na T11, rodada 1:
-  // 155 → 158 e parado; game-phone.spec.ts). Vazamento seria crescer ciclo a ciclo, o que `max - min` e a comparação
-  // com o 1º pegam. O DOM do site depois de fechar (nós) também tem de voltar igual: sem painel, listener de nó nem
+  // programas são determinísticos (iguais em todo ciclo). As geometrias variam um pouco entre execuções (ver abaixo). O DOM do site depois de fechar (nós) também tem de voltar igual: sem painel, listener de nó nem
   // `<dialog>` esquecido.
   for (const k of ["textures", "programs"] as const) expect(new Set(cycles.map((c) => c[k])).size, `${k} iguais em todos os ciclos`).toBe(1);
-  expect(Math.max(...geo) - Math.min(...geo), "geometrias: variação entre ciclos").toBeLessThanOrEqual(3);
-  expect(Math.abs(lastCycle.geometries - first.geometries), "geometrias 20º vs 1º").toBeLessThanOrEqual(3);
+  // As geometrias oscilam na partida (a sala da Antessala sobe 118 → 122 nos primeiros segundos e fica estável: medido na B12, é
+  // o grupo tardio das mãos, não vazamento). Vazamento é crescer até o fim: a média dos 5 últimos ciclos não passa da média dos
+  // ciclos 2 a 6 mais 1 (decisão do orquestrador, B13).
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  expect(mean(geo.slice(-5)), "geometrias: média dos 5 últimos ciclos vs a dos ciclos 2–6").toBeLessThanOrEqual(mean(geo.slice(1, 6)) + 1);
   const nodes = cycles.map((c) => c.nodesClosed);
   expect(Math.max(...nodes) - Math.min(...nodes), "nós do DOM do site depois de fechar").toBeLessThanOrEqual(2);
   expect(errors.filter((e) => !e.includes("favicon"))).toEqual([]);
