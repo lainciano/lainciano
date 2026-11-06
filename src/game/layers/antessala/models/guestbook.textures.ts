@@ -1,11 +1,11 @@
 import { blotches, edgeWear, grain, jagged, mulberry, type Draw } from "../../../render/paint";
-import { handwrite, type Pen } from "../../../render/paper";
+import { handwrite, type Pen } from "../../../render/handwrite";
 
 /**
  * Texturas só do livro de visitas (B10).
  *
  * - O ESPELHO das duas páginas (256 px): papel creme de livro-caixa com pauta, cabeçalho e as linhas escritas à mão (o
- *   `handwrite` de `render/paper.ts`, o mesmo do leitor). O conteúdo é um parâmetro: o livro muda de visita para
+ *   `handwrite` de `render/handwrite.ts`, o mesmo do leitor). O conteúdo é um parâmetro: o livro muda de visita para
  *   visita (B19/B20) e quem troca o redesenha UMA vez com `repaintTexture`. A faixa de baixo (`EDGE`) é o corte das
  *   folhas (linhas finas de papel empilhado) e fica fora do desenho do espelho: o `v` das bordas aponta para ela.
  * - A capa (128 px): tecido verde-musgo escuro do prédio, desgaste nas quinas.
