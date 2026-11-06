@@ -3,22 +3,33 @@ import { describe, expect, it } from "vitest";
 import { nonUnitNormals, wrongWinding } from "../../../render/geometryCheck";
 import { buildVitrine, createMaker } from "../../../render/kit";
 import type { MaterialKit } from "../../../render/materials";
+import type { Draw } from "../../../render/paint";
 import { triangleCount } from "../../../render/slab";
 import type { Own } from "../../types";
+import type { Box2 } from "../../../world/collision";
 import { COAT_RACK, FURNITURE_COLLIDERS, OBJECT_ANCHORS, ROOM, VITRINE, WINDOW } from "../places";
 import { buildCoatRack, coatCrease, COAT_OFFSET, COAT_POCKET, COAT_RINGS, coatFold, coatFrontZ, hatGeometries, HAT, RACK } from "./coatRack";
 import { CAN_AT, COAT_AT, SEEDLING_AT, SILL_X, VITRINE_AT, VITRINE_SIZE } from "./fixtures";
 import { buildSeedling, buildWateringCan, plantGeometry, POT, stage } from "./seedling";
 import { buildAntessalaVitrine } from "./vitrine";
 
-/** Kit de mentira (sem WebGL): materiais de verdade e texturas que só guardam a chave. */
+/** Os `Draw` das texturas pedidas pelo kit de mentira, por chave (os testes de cor os pintam num contexto falso). */
+const DRAWS = new Map<string, Draw>();
+
+/** Kit de mentira (sem WebGL): materiais de verdade e texturas que só guardam a chave (e o `Draw`). */
 function stub() {
+  const textures = new Map<string, THREE.Texture>();
   const kit = {
     phong: (o: THREE.MeshPhongMaterialParameters) => new THREE.MeshPhongMaterial(o),
     basic: (o: THREE.MeshBasicMaterialParameters) => new THREE.MeshBasicMaterial(o),
-    texture: (key: string) => {
-      const t = new THREE.Texture();
-      t.name = key;
+    texture: (key: string, draw?: Draw) => {
+      if (draw) DRAWS.set(key, draw);
+      let t = textures.get(key); // como o kit de verdade: uma textura por chave
+      if (!t) {
+        t = new THREE.Texture();
+        t.name = key;
+        textures.set(key, t);
+      }
       return t;
     },
   } as unknown as MaterialKit;
@@ -216,17 +227,66 @@ describe("cabideiro · casaco e chapéu", () => {
     expect(center).toBeLessThan(HAT.crownH - 0.008);
   });
 
-  it("não tem o cartão roxo: a B16 o mostra só ao examinar (nenhuma cor de material é roxa)", () => {
-    for (const root of [buildCoatRack(stub()).root, buildAntessalaVitrine(stub()).root]) {
-      for (const mesh of meshes(root, false)) {
-        const mat = mesh.material as THREE.MeshPhongMaterial;
-        const c = mat.color;
-        const purple = c.b > c.g * 1.4 && c.r > c.g * 1.2 && c.b > 0.25;
-        expect(purple, mesh.name).toBe(false);
-      }
+  it("não tem o cartão roxo: a B16 o mostra só ao examinar (nenhuma cor PINTADA nos atlas do cabideiro e da vitrine é roxa)", () => {
+    DRAWS.clear();
+    buildCoatRack(stub());
+    buildAntessalaVitrine(stub());
+    expect([...DRAWS.keys()].some((k) => k.includes("cabideiro-atlas"))).toBe(true);
+    expect([...DRAWS.keys()].some((k) => k.includes("vitrine-conteudo"))).toBe(true);
+    for (const [key, draw] of DRAWS) {
+      const colors = paintedColors(draw);
+      expect(colors.length, `${key}: pintou alguma cor`).toBeGreaterThan(0);
+      for (const c of colors) expect(isPurple(c), `${key}: ${c.join(",")}`).toBe(false);
     }
   });
 });
+
+/** Roda um `Draw` num contexto 2D falso e devolve as cores que ele pintou (fillStyle/strokeStyle/addColorStop). */
+function paintedColors(draw: Draw): [number, number, number][] {
+  const out: [number, number, number][] = [];
+  const take = (v: unknown) => {
+    if (typeof v !== "string") return;
+    const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(v.trim());
+    if (hex) {
+      const h = hex[1].length === 3 ? [...hex[1]].map((x) => x + x).join("") : hex[1];
+      out.push([parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]);
+      return;
+    }
+    const rgb = /^rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)/i.exec(v.trim());
+    if (rgb) out.push([Number(rgb[1]), Number(rgb[2]), Number(rgb[3])]);
+  };
+  const gradient = { addColorStop: (_o: number, c: string) => take(c) };
+  const state: Record<string, unknown> = {};
+  const g = new Proxy(state, {
+    get(t, k) {
+      if (k in t) return t[k as string];
+      if (k === "createLinearGradient" || k === "createRadialGradient" || k === "createConicGradient") return () => gradient;
+      if (k === "measureText") return (s: string) => ({ width: s.length * 6 });
+      if (k === "getImageData" || k === "createImageData") return (_x: number, _y: number, w = 1, h = 1) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h });
+      return () => undefined;
+    },
+    set(t, k, v) {
+      t[k as string] = v;
+      if (k === "fillStyle" || k === "strokeStyle" || k === "shadowColor") take(v);
+      return true;
+    },
+  }) as unknown as CanvasRenderingContext2D;
+  // `blotches`/`grain` pintam num canvas de rascunho criado com `document` (o teste roda em node): o mesmo contexto falso serve
+  const prev = (globalThis as { document?: unknown }).document;
+  (globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => g }) };
+  try {
+    draw(g, 256, 256);
+  } finally {
+    (globalThis as { document?: unknown }).document = prev;
+    if (prev === undefined) delete (globalThis as { document?: unknown }).document;
+  }
+  return out;
+}
+
+/** Roxo: o azul e o vermelho passam o verde com folga (o cartão roxo da B16 não pode aparecer antes de examinar). */
+function isPurple([r, g, b]: [number, number, number]): boolean {
+  return b > g * 1.4 && r > g * 1.2 && b > 64;
+}
 
 describe("vitrine · kit e Antessala", () => {
   it("o kit monta duas malhas (a caixa e o vidro); o vidro é transparente, sem profundidade, fora da sombra e nunca é o alvo", () => {
@@ -245,6 +305,19 @@ describe("vitrine · kit e Antessala", () => {
     expect(glass.userData.noPick).toBe(true);
     expect(tris(parts.root)).toBeLessThan(1000);
     expect(calls(parts.root)).toBeLessThanOrEqual(2);
+  });
+
+  it("a semente entra na chave da textura: sementes iguais dividem textura e material do caixilho, diferentes não", () => {
+    const m = stub();
+    const opts = { w: 0.84, h: 1.82, d: 0.39, shelves: 3, doors: 2 } as const;
+    const a = buildVitrine(m, new THREE.Group(), { ...opts, seed: 11 });
+    const b = buildVitrine(m, new THREE.Group(), { ...opts, seed: 11 });
+    const c = buildVitrine(m, new THREE.Group(), { ...opts, seed: 12 });
+    const mat = (p: typeof a) => p.frame.material as THREE.MeshPhongMaterial;
+    expect(mat(a)).toBe(mat(b));
+    expect(mat(a).map).toBe(mat(b).map);
+    expect(mat(c)).not.toBe(mat(a));
+    expect(mat(c).map).not.toBe(mat(a).map);
   });
 
   it("o vidro fica na frente de tudo o que há dentro e dentro da largura da caixa; as prateleiras sobem em ordem", () => {
@@ -293,11 +366,16 @@ describe("vitrine · kit e Antessala", () => {
     expect(parts.relic.y).toBeLessThan(1.4);
   });
 
-  it("a pegada da vitrine e a do cabideiro não se tocam nem tocam a de nenhum outro móvel", () => {
+  it("nenhuma pegada de móvel entra na de outro (todos os pares de FURNITURE_COLLIDERS; encostar vale, sobrepor não)", () => {
     type Rect = { x0: number; x1: number; z0: number; z1: number };
     const gap = (a: Rect, b: Rect) => Math.hypot(Math.max(0, a.x0 - b.x1, b.x0 - a.x1), Math.max(0, a.z0 - b.z1, b.z0 - a.z1));
     expect(gap(COAT_RACK, VITRINE)).toBeGreaterThan(0.5);
-    expect(FURNITURE_COLLIDERS.length).toBe(7);
+    const overlap = (a: Box2, b: Box2) => Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX) > 1e-6 && Math.min(a.maxZ, b.maxZ) - Math.max(a.minZ, b.minZ) > 1e-6;
+    for (let i = 0; i < FURNITURE_COLLIDERS.length; i++) {
+      for (let j = i + 1; j < FURNITURE_COLLIDERS.length; j++) {
+        expect(overlap(FURNITURE_COLLIDERS[i], FURNITURE_COLLIDERS[j]), `pegadas ${i} e ${j}`).toBe(false);
+      }
+    }
   });
 });
 

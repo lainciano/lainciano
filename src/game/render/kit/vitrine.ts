@@ -43,6 +43,9 @@ export type VitrineParts = {
 /** Espessuras da caixa (m). */
 export const VITRINE_T = { side: 0.026, back: 0.014, shelf: 0.014, cornice: 0.05, plinth: 0.05, frame: 0.034, door: 0.022, gap: 0.004 } as const;
 
+/** Material do caixilho por textura (a textura é do kit, então o material também): vitrines iguais se fundem no lote. */
+const frameMaterials = new WeakMap<THREE.Texture, THREE.MeshPhongMaterial>();
+
 export function buildVitrine(m: Maker, root: THREE.Object3D, o: VitrineOptions): VitrineParts {
   const { T, kit } = m;
   const { w, h, d, shelves, doors } = o;
@@ -94,7 +97,15 @@ export function buildVitrine(m: Maker, root: THREE.Object3D, o: VitrineOptions):
     const handleSide = doors === 2 ? (i === 0 ? 1 : -1) : 1;
     box(0.014, 0.09, 0.018, "brass", cx + handleSide * (dw / 2 - 0.02), dy - dh * 0.1, front + t.door / 2 + 0.006, 0.002);
   }
-  const frame = m.mesh(m.own(A.build()), kit.phong({ map: m.tex(`vitrine-${variant}`, drawVitrineAtlas(variant, o.seed ?? 5301), 128), shininess: variant === "madeira" ? 34 : 22, specular: 0x24201a }), group, 0, 0, 0, { name: "vitrine-caixa" });
+  // a semente entra na chave: vitrines com sementes diferentes têm desgaste diferente; as iguais dividem textura e material
+  const seed = o.seed ?? 5301;
+  const map = m.tex(`vitrine-${variant}-${seed}`, drawVitrineAtlas(variant, seed), 128);
+  let mat = frameMaterials.get(map);
+  if (!mat) {
+    mat = kit.phong({ map, shininess: variant === "madeira" ? 34 : 22, specular: 0x24201a });
+    frameMaterials.set(map, mat);
+  }
+  const frame = m.mesh(m.own(A.build()), mat, group, 0, 0, 0, { name: "vitrine-caixa" });
 
   // vidros: um painel por porta, um pouco atrás do caixilho (1 mm atrás da face de trás dele, sem plano coincidente)
   const paneW = dw - 2 * t.frame + 0.01;
