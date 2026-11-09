@@ -96,6 +96,15 @@ describe("antessala · objetos (B16)", () => {
     expect(instance.objects.find((o) => o.id === "celular")!.enabled({ ...initialSave(0), flags: { "antessala:celular": true } })).toBe(false);
   });
 
+  it("porta aberta sem cartão final visto (recarregou nos 3 s): o leitor devolve o cartão uma vez", async () => {
+    const { get, api, read, save } = await load({ flags: { "antessala:porta-norte": true }, items: ["cartao"] });
+    get("leitor").act(api);
+    expect(read).toEqual(["fim-camada-01"]);
+    expect(save.get().flags["antessala:fim"]).toBe(true);
+    get("leitor").act(api);
+    expect(read).toEqual(["fim-camada-01"]);
+  });
+
   it("a carta fica fora do ciclo enquanto o celular está no balcão", async () => {
     const { instance, save, get } = await load();
     const s = save.get();

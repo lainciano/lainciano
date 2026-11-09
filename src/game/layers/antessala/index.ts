@@ -287,7 +287,12 @@ export const antessalaLayer: Layer = {
         roots: hit("leitor"),
         material: "metal",
         verb: () => V.leitor,
-        act: (api) => dispatch(api, { type: "use-reader" }),
+        act: (api) => {
+          dispatch(api, { type: "use-reader" });
+          // recarregou depois de abrir e antes do cartão final: o leitor (mirável, ao contrário das folhas quase de perfil) o devolve
+          const s = api.save.get();
+          if (readMain(s).doorOpen && s.flags[MAIN_FLAGS.fim] !== true) showEnd(api);
+        },
       }),
       obj({
         id: "porta-norte",

@@ -8,7 +8,7 @@ import { lightGame } from "./helpers/light";
 // lugar no save e recarrega (também prova que o puzzle sobrevive ao recarregar). Quadro leve (helpers/light.ts).
 
 type Interact = { aimedId: string | null; panels: number; mode: string; reader: { open: boolean; id: string | null } };
-type CriptaWindow = Window & { __cripta?: { place: string | null; interact: Interact | null; aimAt(id: string): boolean; renderer: { frames: number } } };
+type CriptaWindow = Window & { __cripta?: { place: string | null; interact: Interact | null; aimAt(id: string): boolean; rotationY(name: string): number | null; setCamera(p: { x: number; y: number; z: number; yaw: number; pitch: number }): void; renderer: { frames: number } } };
 type Save = { place: string | null; items: string[]; flags: Record<string, boolean>; puzzles: { antessalaMain?: { hints?: number } } };
 
 test.describe.configure({ timeout: 240_000 });
@@ -69,6 +69,15 @@ async function closePanel(page: Page, isMobile: boolean) {
   await expect.poll(async () => (await interact(page))?.panels ?? 1, { timeout: 30_000 }).toBe(0);
 }
 
+const LEAVES = ["porta-norte-folha-o", "porta-norte-folha-l"];
+const leafAngles = (page: Page) => page.evaluate((names) => names.map((n) => (window as unknown as CriptaWindow).__cripta?.rotationY(n) ?? null), LEAVES);
+/** As duas folhas giradas de verdade (> 1,4 rad, para lados opostos): prova a porta aberta pela cena, não pela flag. */
+async function expectLeavesOpen(page: Page) {
+  await expect.poll(async () => (await leafAngles(page)).map((a) => Math.abs(a ?? 0)).every((a) => a > 1.4), { timeout: 20_000 }).toBe(true);
+  const [o, l] = await leafAngles(page);
+  expect(Math.sign(o ?? 0)).toBe(-Math.sign(l ?? 0));
+}
+
 test("caminho ponta a ponta: celular, carta, casaco, leitor, porta e cartão final", async ({ page, isMobile }, testInfo) => {
   const errors: string[] = [];
   page.on("console", (m) => {
@@ -124,10 +133,12 @@ test("caminho ponta a ponta: celular, carta, casaco, leitor, porta e cartão fin
   expect((await saved(page)).flags["antessala:fim"]).toBe(true);
   await closePanel(page, isMobile);
   await page.screenshot({ path: `${SHOTS}/porta-aberta-${testInfo.project.name}.png` });
+  await expectLeavesOpen(page);
 
-  // recarregar: a porta continua aberta e o leitor, verde
+  // recarregar: a porta continua aberta (as folhas no ângulo, não só a flag) e o leitor, verde
   await page.reload();
   await boot(page, "porta-norte");
+  await expectLeavesOpen(page);
   expect((await saved(page)).flags["antessala:porta-norte"]).toBe(true);
   expect(errors).toEqual([]);
   expect(OBJETOS.leitorSemCartao.length).toBeGreaterThan(0);
@@ -141,4 +152,16 @@ test("pistas por SMS (hintgap=2): as 3 chegam e a 3ª nomeia o casaco", async ({
   await expect(page.locator("[data-game-loading]")).toHaveCount(0, { timeout: 60_000 });
   await expect.poll(async () => (await saved(page)).puzzles.antessalaMain?.hints ?? 0, { timeout: 120_000 }).toBe(3);
   expect(MAIN_HINTS[2]).toMatch(/casaco/);
+});
+
+test("@slow porta norte aberta: o vão visível (foto, sem baseline)", async ({ page, isMobile }, testInfo) => {
+  test.skip(isMobile, "foto: desktop");
+  await lightGame(page, testInfo, { place: "porta-norte", flags: { "antessala:celular": true, "antessala:porta-norte": true, "antessala:fim": true }, items: ["cartao"] }, { once: true });
+  await boot(page, "porta-norte");
+  await expectLeavesOpen(page);
+  // de frente para o vão, um pouco afastado: as duas folhas abertas e o corredor escuro entre elas
+  await page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.setCamera({ x: 0.1, y: 1.45, z: -0.2, yaw: 0, pitch: 0.02 }));
+  const before = await frames(page);
+  await expect.poll(() => frames(page), { timeout: 30_000 }).toBeGreaterThan(before + 3);
+  await page.screenshot({ path: `${SHOTS}/vao-aberto-${testInfo.project.name}.png` });
 });

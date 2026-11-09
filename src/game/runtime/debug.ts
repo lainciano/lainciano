@@ -40,6 +40,8 @@ export type CriptaDebug = {
   readonly interact: InteractDebugState | null;
   /** T9: vira o olhar para o objeto (mesmo ponto do ciclo). Devolve se o objeto existe. */
   aimAt(id: string): boolean;
+  /** Provas de aparência: o giro em y (rad) de uma peça da cena pelo nome (folha da porta, portinhola); `null` sem a peça. */
+  rotationY(name: string): number | null;
   /** Fotos das poses e testes: solta o `still`, liga/apaga, força ociosa, celular, e avança a animação. */
   handsDebug(o: HandsDebugInput): void;
 };
@@ -228,6 +230,7 @@ export function installDebug(engine: Engine, getLayer: () => string, getSave: ()
       return hooks.interact?.() ?? null;
     },
     aimAt: (id) => hooks.aimAt?.(id) ?? false,
+    rotationY: (name) => engine.scene.getObjectByName(name)?.rotation.y ?? null,
   };
   window.__cripta = api;
   return () => {
