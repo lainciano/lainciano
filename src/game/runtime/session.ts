@@ -4,18 +4,19 @@ import { bindInput, type InputBinding } from "../input/adapters";
 import { isRelease, type Action } from "../input/actions";
 import { antessalaLayer } from "../layers/antessala";
 import { browserEnv, createMemoryStore } from "../memory/store";
-import { createHesitationTracker, createPlaceClock } from "../memory/track";
+import { createHesitationTracker, createPlaceClock, memId } from "../memory/track";
 import { createExamine, type Examine } from "../interaction/examine";
 import { createInteraction, type Interaction, type InteractionUi } from "../interaction/interaction";
 import type { PromptModel } from "../interaction/targeting";
 import { createLayerRunner, type LayerRunner } from "../layers/loader";
 import { layerEntry, layerForPath } from "../layers/route";
-import type { ActApi, GameCtx, InteractiveObject, Layer, Line } from "../layers/types";
+import type { ActApi, GameCtx, InteractiveObject, Layer, Line, SiteInfo } from "../layers/types";
 import { createPlayer, type Player } from "../player/controller";
 import type { PhoneKey } from "../player/phone";
 import { createSaveStore, type SaveApi } from "../save/store";
 import { debugEnabled, installDebug, layerShot, loadShot, phoneKindFrom, standaloneShot } from "./debug";
 import { createEngine, type Engine } from "./engine";
+import { createPostControl } from "./post";
 import { createHintDriver, hintClockRuns, hintGapFrom, type HintDriver } from "./hints";
 import { createPanels, type PanelsUi } from "./panels";
 import { createPhoneFlow, readFlag, type PhoneUi } from "./phone";
@@ -75,6 +76,8 @@ export type Session = {
   /** Escolha na lista (clique/Enter num botão: é gesto, então o mouse pode travar de novo aqui). */
   choosePlace(id: string): void;
   closePlaces(): void;
+  /** "Desconectar": apaga save e memória do jogo (a chave de ativação fica) e sai do jogo. A sessão aberta não regrava nada. */
+  disconnect(): void;
   dispose(): void;
 };
 
@@ -117,7 +120,7 @@ function failingOnce(layer: Layer): Layer {
 /** Debug: `?debug=1&falha=<nome>` (só o nome pedido). */
 const debugFailure = (search: string, name: string) => debugEnabled(search) && new URLSearchParams(search).get("falha") === name;
 
-export async function startSession(host: HTMLElement, ui: SessionUi, signal: AbortSignal): Promise<Session | null> {
+export async function startSession(host: HTMLElement, ui: SessionUi, signal: AbortSignal, site?: SiteInfo): Promise<Session | null> {
   const search = window.location.search;
   const save: SaveApi = createSaveStore(lazyStorage, Date.now);
   // Memória do site (B7): só neste navegador, nunca em modo leitura. Foto de referência não é visita.
@@ -143,6 +146,9 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
   let lost = false;
   let disposed = false;
   let enteredOnce = false;
+  /** Camada em uso: prefixa os ids da memória (`a:balcao`). */
+  let layerId: string = save.get().layer;
+  let disconnected = false;
   const cleanups: (() => void)[] = [];
   /** Contexto perdido: o engine (canvas e slot) fica de pé só para ouvir a restauração; `teardown` o solta. */
   let heldEngine: Engine | null = null;
@@ -295,7 +301,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     examine: (o) => {
       if (acting) {
         audio.object(acting.material, "pick");
-        memory.record({ type: "examine", id: acting.id });
+        memory.record({ type: "examine", id: memId(layerId, acting.id) });
       }
       panels.openExamine(o);
     },
@@ -304,8 +310,13 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
       if (save.get().flags[readFlag(doc.id)] !== true) save.patch({ flags: { [readFlag(doc.id)]: true } });
       panels.openReader(doc);
     },
+    sit: (on) => {
+      player?.setSeated(on);
+      audio.hush(on);
+    },
   };
-  const ctx: GameCtx = { three: eng.three, scene: eng.scene, camera: eng.camera, kit: eng.kit, audio, say, save };
+  const post = createPostControl(eng);
+  const ctx: GameCtx = { three: eng.three, scene: eng.scene, camera: eng.camera, kit: eng.kit, audio, say, save, post, site };
 
   const onAction = (a: Action) => {
     if (!player) return;
@@ -340,6 +351,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     const base = target === "cinza" ? (await import("../layers/cinza")).cinzaLayer : antessalaLayer;
     if (signal.aborted || disposed) return false;
     const layer = debugFailure(search, "camada") && !enteredOnce ? failingOnce(base) : base;
+    layerId = layer.id;
     enteredOnce = true;
     const result = await runner.enter(layer, save.get());
     if (signal.aborted || disposed) return false;
@@ -483,15 +495,15 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     if (!player) return;
     const ms = Math.min(dt, 0.25) * 1000;
     const placed = placeClock.tick(ms, player.place);
-    if (placed) memory.record({ type: "place", ...placed });
+    if (placed) memory.record({ type: "place", ...placed, id: memId(layerId, placed.id) });
     const h = hesitation.update(ms, player.aimedId, player.position, hintClockRuns(mode(), paused));
-    if (h) memory.record({ type: "hesitate", ...h });
+    if (h) memory.record({ type: "hesitate", ...h, id: memId(layerId, h.id) });
   };
   const closeMemory = () => {
     const placed = placeClock.flush();
-    if (placed) memory.record({ type: "place", ...placed });
+    if (placed) memory.record({ type: "place", ...placed, id: memId(layerId, placed.id) });
     const h = hesitation.flush();
-    if (h) memory.record({ type: "hesitate", ...h });
+    if (h) memory.record({ type: "hesitate", ...h, id: memId(layerId, h.id) });
     memory.close();
   };
   window.addEventListener("pagehide", closeMemory);
@@ -566,6 +578,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
           firstFrame = false;
           requestAnimationFrame(() => mark("first-frame"));
         }
+        post.tick(dt);
         runner?.current()?.update(dt, t);
         player?.update(dt);
         examine?.update(dt);
@@ -639,6 +652,14 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     closePlaces() {
       panels.closePlaces();
       input?.panelClosed();
+    },
+    disconnect() {
+      if (disconnected) return;
+      disconnected = true;
+      // memória primeiro (a sessão aberta não regrava), depois o save; o fechamento do jogo não grava por cima
+      memory.wipe();
+      save.wipeGame();
+      ui.exit();
     },
     dispose: teardown,
   };

@@ -39,6 +39,7 @@ function fakeCtx(): GameCtx {
     audio: silentAudio,
     say() {},
     save: fakeSave(),
+    post: { mode() {}, glitch() {}, fade() {}, reset() {} },
   };
 }
 

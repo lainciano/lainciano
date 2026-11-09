@@ -23,6 +23,8 @@ export type GameAudio = {
   phoneKey(key: string): void;
   /** Papel sendo aberto no leitor. */
   paper(): void;
+  /** Trilha baixa (sentado no sofá): o jogo inteiro cai a ~45 %; `false` volta. */
+  hush(on: boolean): void;
   /** Volume do jogo (0..1, `settings.volume`), aplicado ao vivo. */
   setVolume(volume: number): void;
   /** Aba escondida / jogo pausado. */
@@ -41,6 +43,7 @@ export const silentAudio: GameAudio = {
   flashClick() {},
   phoneKey() {},
   paper() {},
+  hush() {},
   setVolume() {},
   suspend() {},
   resume() {},

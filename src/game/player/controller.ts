@@ -27,6 +27,8 @@ export const PLAYER = {
   run: 2.6,
   crouchSpeed: 0.8,
   eye: 1.6,
+  /** Olho sentado no sofá (B16). */
+  seatedEye: 1.12,
   crouchEye: 1.05,
   peekDeg: 12,
   peekShift: 0.28,
@@ -94,6 +96,9 @@ export type Player = {
   readonly reduced: boolean;
   /** Ajustes mudaram (balanço, sensibilidade): as mãos e a câmera seguem na hora (o celular chama, T11). */
   updateSettings(s: Settings): void;
+  /** Senta (a câmera desce) ou levanta; qualquer passo ou rota levanta sozinho. */
+  setSeated(on: boolean): void;
+  readonly seated: boolean;
 };
 
 const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
@@ -167,6 +172,9 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
   /** Shift segurado; correr de fato é `runHeld && !crouch` (soltar o C com Shift ainda apertado volta a correr). */
   let runHeld = false;
   let crouch = false;
+  /** Sentado no sofá (B16): olho baixo até andar. */
+  let seated = false;
+  const targetEye = () => (crouch ? PLAYER.crouchEye : seated ? PLAYER.seatedEye : PLAYER.eye);
   const isRunning = () => runHeld && !crouch;
   let peekTarget = 0;
   let peek = 0;
@@ -440,7 +448,8 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
       pos = { x: p.x, z: p.z };
       ({ yaw, pitch } = faceOf(p));
       lookKnown = false;
-      eye = crouch ? PLAYER.crouchEye : PLAYER.eye;
+      seated = false;
+      eye = targetEye();
       setPlace(id);
       applyCamera();
     },
@@ -461,7 +470,8 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
         pitch = turn.p0 + turn.dp * e;
         if (k >= 1) turn = null;
       }
-      eye += ((crouch ? PLAYER.crouchEye : PLAYER.eye) - eye) * Math.min(1, dt * 5);
+      if (moving && seated) seated = false;
+      eye += (targetEye() - eye) * Math.min(1, dt * 5);
       peek += (peekTarget - peek) * Math.min(1, dt * 8);
       if (moving) bob += dt * (crouch ? 6 : isRunning() || route?.run ? 12 : 8.5);
       // Passos pela distância andada (não pelo balanço da câmera): um passo a cada `velocidade × stepInterval` metros.
@@ -510,12 +520,21 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
       lookKnown = true;
       hands.update(dt, handsIn);
     },
+    setSeated(on) {
+      seated = on;
+    },
+    get seated() {
+      return seated;
+    },
     apply(a) {
       if (disposed) return;
       switch (a.type) {
         case "move":
           move = { x: a.x, z: a.z };
-          if (a.x !== 0 || a.z !== 0) turn = null;
+          if (a.x !== 0 || a.z !== 0) {
+            turn = null;
+            seated = false;
+          }
           if ((a.x !== 0 || a.z !== 0) && route) cancelRoute();
           return;
         case "look":

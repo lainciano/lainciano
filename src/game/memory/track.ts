@@ -118,3 +118,7 @@ export function createPlaceClock(chunkMs = 15_000): PlaceClock {
     flush: take,
   };
 }
+
+/** Prefixo curto de camada nos ids da memória (`a:balcao`): os ids de lugar e de objeto de camadas diferentes não se misturam. */
+const LAYER_PREFIX: Record<string, string> = { antessala: "a:", cinza: "c:" };
+export const memId = (layer: string, id: string): string => `${LAYER_PREFIX[layer] ?? ""}${id}`;

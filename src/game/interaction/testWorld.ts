@@ -43,7 +43,7 @@ export async function cinzaWorld(initial: Partial<SaveV1> = {}) {
     wipeGame() {},
   };
   const layer: LayerInstance = await cinzaLayer.load(
-    { three: THREE, scene, camera, kit, audio: silentAudio, say: (l) => said.push(l.text), save },
+    { three: THREE, scene, camera, kit, audio: silentAudio, say: (l) => said.push(l.text), save, post: { mode() {}, glitch() {}, fade() {}, reset() {} } },
     new AbortController().signal,
     own,
   );

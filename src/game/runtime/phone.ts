@@ -3,6 +3,7 @@ import { isRelease, type Action } from "../input/actions";
 import type { InputBinding } from "../input/adapters";
 import type { Doc, LayerInstance } from "../layers/types";
 import type { Player } from "../player/controller";
+import { ITEMS } from "../items";
 import type { PhoneKey } from "../player/phone";
 import { NAV_KEY } from "../player/phoneSlider";
 import type { SaveV1, Settings } from "../save/schema";
@@ -89,14 +90,14 @@ export const smsFlag = (id: string) => `sms:${id}`;
 /** Dados do celular a partir do save e do catálogo da camada (mensagens: nenhuma camada da 1A manda ainda). */
 export function phoneData(save: SaveV1, layer: LayerInstance | null, here: string | null): PhoneData {
   const docs = layer?.catalog?.docs ?? [];
-  const items = layer?.catalog?.items ?? {};
+  const items = { ...ITEMS, ...layer?.catalog?.items };
   const places = layer
     ? Object.values(layer.places.places)
         .filter((p) => !p.hidden && !(p.locked && p.locked(save)))
         .map((p) => ({ id: p.id, name: p.name, here: p.id === here }))
     : [];
   return {
-    messages: [],
+    messages: (layer?.catalog?.messages?.(save) ?? []).map((m) => ({ ...m, read: save.flags[smsFlag(m.id)] === true })),
     items: save.items.map((id) => ({ id, name: items[id]?.name ?? id, desc: items[id]?.desc ?? "" })),
     docs: docs.filter((d) => save.flags[readFlag(d.id)] === true).map((d) => ({ id: d.id, title: d.title })),
     places,

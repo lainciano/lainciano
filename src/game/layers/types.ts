@@ -77,6 +77,24 @@ export type GameCtx = {
   audio: GameAudio;
   say(text: Line): void;
   save: SaveApi;
+  /**
+   * Pós-processamento da cena (B16): modo (0 gravura, 1 PSX, 2 ASCII), falha de vídeo, fade. `reset()` devolve tudo ao
+   * padrão e o carregador o chama quando a camada sai (volta garantida, nunca fica gravura presa).
+   */
+  post: PostApi;
+  /** Dados do site que o console já recebe (projetos, e-mail, disponibilidade): a carta e o quadro leem daqui. Ausente em testes. */
+  site?: SiteInfo;
+};
+
+export type SiteInfo = { projects: { slug: string; title: string; year: number; kind?: string }[]; email: string; availability: string };
+
+export type PostApi = {
+  mode(m: 0 | 1 | 2): void;
+  /** `s` é a força (0..1); dura `seconds`. */
+  glitch(s: number, seconds: number): void;
+  /** Leva o fade ao valor `v` (0 escuro, 1 normal) em `seconds`. */
+  fade(v: number, seconds: number): void;
+  reset(): void;
 };
 
 /**
@@ -90,6 +108,8 @@ export type ActApi = {
   examine(o: { root: THREE.Object3D; distance: number; title: string; text: string }): void;
   /** Abre o documento no leitor de dois níveis (T10): o bilhete, a carta, o livro. */
   read(doc: Doc): void;
+  /** Senta (a câmera desce e a trilha baixa) ou levanta. Andar levanta sozinho. */
+  sit?(on: boolean): void;
 };
 
 /** O segurar de um objeto: quanto tempo e o verbo do aviso ("forçar a porta"). */
@@ -133,6 +153,9 @@ export type LayerPuzzle = {
   hint(): void;
 };
 
+/** SMS do celular (B16): o `read` vem do save (`flags["sms:<id>"]`), não daqui. */
+export type PhoneMessageInfo = { id: string; from: string; at: string; text: string };
+
 /** Item que o celular mostra (T11): nome e descrição curta. */
 export type ItemInfo = { name: string; desc: string };
 
@@ -142,7 +165,7 @@ export type LayerInstance = {
    * Catálogo do celular (T11, emenda aditiva): os documentos que o Arquivo pode reabrir (o save guarda só o id lido,
    * `flags["lido:<id>"]`) e o nome/descrição dos itens. Opcional: sem ele, o Arquivo e os itens mostram o id.
    */
-  catalog?: { docs?: Doc[]; items?: Record<string, ItemInfo> };
+  catalog?: { docs?: Doc[]; items?: Record<string, ItemInfo>; messages?: (state: SaveV1) => PhoneMessageInfo[] };
   colliders: Box2[];
   surfaces: SurfaceZone[];
   /** Puzzle da camada para a escada de pistas (T12). Opcional: camada sem puzzle não tem pistas. */

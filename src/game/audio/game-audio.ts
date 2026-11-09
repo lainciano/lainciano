@@ -131,7 +131,8 @@ export function createGameAudio(initialVolume = 1, overrides: Partial<Record<str
   let ctxSuspendedByUs: AudioContext | null = null;
   let suspendTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const target = () => volumeToGain(volume) * GAME_BOOST;
+  let hushed = false;
+  const target = () => volumeToGain(volume) * GAME_BOOST * (hushed ? 0.45 : 1);
 
   /** Nó de saída do jogo no barramento atual (recriado só se o contexto mudar). */
   const graph = (bus: AudioBus): GainNode => {
@@ -279,6 +280,10 @@ export function createGameAudio(initialVolume = 1, overrides: Partial<Record<str
     },
     paper() {
       play(soundKey.paper, () => PAPER_RUSTLE);
+    },
+    hush(on) {
+      hushed = on;
+      if (built) built.out.gain.setTargetAtTime(target(), built.ctx.currentTime, VOLUME_TAU);
     },
     setVolume(next) {
       volume = Math.min(1, Math.max(0, Number.isFinite(next) ? next : volume));

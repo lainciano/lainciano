@@ -188,7 +188,45 @@ export type AntessalaScene = {
   living: { rug: RugParts; sofa: SofaParts; sideTable: SideTableParts; radio: RadioParts; heater: HeaterParts; shape: ShapeParts; sneakers: SneakerParts };
   /** O lado sul/leste e o parapeito (B13): o cabideiro com o casaco e o chapéu, a vitrine e a muda com o regador (a B20 troca o estágio com `seedling.setStage`). */
   fixtures: { coatRack: CoatRackParts; vitrine: AntessalaVitrineParts; seedling: SeedlingParts; can: CanParts };
+  /** Para as interações (B16): o celular na base (esconde ao pegar), a gaveta e o cadeado, e a caixa de acerto de cada objeto estático. */
+  parts: { seat: THREE.Group; drawer: THREE.Group; padlock: ReturnType<typeof buildPadlock>; hits: Record<string, THREE.Object3D> };
 };
+
+/** Caixa de acerto invisível por objeto estático (id → malha). Material `visible: false`: nada desenha, a mira acerta. */
+function buildHitBoxes(m: Maker, root: THREE.Group, targets: Record<string, THREE.Object3D>, empty: Record<string, { obj: THREE.Object3D; size: [number, number, number]; offset: [number, number, number] }> = {}): Record<string, THREE.Object3D> {
+  const { T, own } = m;
+  const material = own(new T.MeshBasicMaterial({ visible: false }));
+  root.updateMatrixWorld(true);
+  const out: Record<string, THREE.Object3D> = {};
+  for (const [id, obj] of Object.entries(targets)) {
+    const box = new T.Box3().setFromObject(obj);
+    if (box.isEmpty()) continue;
+    // o sofá é um bloco grande e baixo: a caixa não pode tapar os All Star do canto sul (a mira vem de cima, do lugar do sofá)
+    if (id === "sofa") box.max.z -= 0.25;
+    // a janela só pelo vidro de cima: a muda e o regador estão no peitoril, dentro do vão
+    if (id === "janela") box.min.y = Math.max(box.min.y, 1.5);
+    const size = box.getSize(new T.Vector3());
+    const c = box.getCenter(new T.Vector3());
+    const mesh = new T.Mesh(own(new T.BoxGeometry(Math.max(size.x, 0.04), Math.max(size.y, 0.04), Math.max(size.z, 0.04))), material);
+    mesh.position.copy(c);
+    mesh.name = `alvo:${id}`;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    root.add(mesh);
+    out[id] = mesh;
+  }
+  // marcadores sem geometria (o casaco e o chapéu moram no corpo do cabideiro): a caixa é filha do marcador, no tamanho dado
+  for (const [id, { obj, size, offset }] of Object.entries(empty)) {
+    const mesh = new T.Mesh(own(new T.BoxGeometry(...size)), material);
+    mesh.position.set(...offset);
+    mesh.name = `alvo:${id}`;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    obj.add(mesh);
+    out[id] = mesh;
+  }
+  return out;
+}
 
 /**
  * As rodas do cadeado são um `InstancedMesh` (o `bakeAtRest` pula instâncias) e giram: a luz fixa vai na geometria
@@ -412,18 +450,23 @@ export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () 
   batch.add(seedling.root);
   const can = buildWateringCan(m);
   pose(can.root, CAN_AT);
+  // solto (a B16 o pega: some da sala)
+  can.root.userData.dynamic = true;
   batch.add(can.root);
   await step();
   if (o.placeholders) buildPlaceholders(m, root, PLACEHOLDERS);
+  // Alvos da mira (B16): o que vai para o lote perde as malhas, então cada objeto estático interativo ganha uma caixa de acerto
+  // invisível (nenhuma chamada de desenho) do tamanho dele, medida ANTES de o lote esvaziar as peças.
+  const hits = buildHitBoxes(m, root, { relogio: clock.root, quadro: corkboard.root, leitor: reader.root, placa: plaque.root, allstar: sneakers.root, muda: seedling.root, vitrine: vitrine.root, sofa: sofa.root, janela: win.root, shape: shape.root }, { casaco: { obj: coatRack.coat, size: [0.5, 0.75, 0.42], offset: [0, -0.4, 0] }, chapeu: { obj: coatRack.hat, size: [0.34, 0.18, 0.34], offset: [0, 0.04, 0] }, radio: { obj: radio.root, size: [0.12, 0.05, 0.08], offset: [0, 0.02, 0] }, regador: { obj: can.root, size: [0.13, 0.2, 0.26], offset: [0, 0.09, 0.03] } });
   batch.build(root);
   // o que ficou solto e um dia se mexe recebe a mesma luz fixa, assada onde está (sem luz real nova)
   const bakeOpts = { material: (mat: THREE.Material) => m.kit.baked(mat), bake };
-  bakeAtRest(m.T, [ceiling.oddity.tubes, drawer, padlock.root, typewriter.root, guestbook.root, mug.root, letter.root, phone.root, clock.pendulum, clock.door, basementDoor.root, radio.root, shape.deck, seedling.plant], root, bakeOpts);
+  bakeAtRest(m.T, [ceiling.oddity.tubes, drawer, padlock.root, typewriter.root, guestbook.root, mug.root, letter.root, phone.root, clock.pendulum, clock.door, basementDoor.root, radio.root, shape.deck, seedling.plant, can.root], root, bakeOpts);
   bakeWheels(m, padlock, bakeOpts);
   bakeKeys(m, typewriter, root, bakeOpts);
   compactMaterialGroups(m.T, root);
   // o material que está de fato nos tubos (o gêmeo assado): é ele que a estranheza acende
   const tubeMesh = ceiling.oddity.tubes.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh | undefined;
   const tube = (tubeMesh?.material ?? ceiling.oddity.tube) as THREE.MeshPhongMaterial;
-  return { lamp, lampPivot: pivot, mist: win.mist, northLeaves: north.leaves, oddity: { fixture: ceiling.oddity.fixture, tube }, light: o.light, props: { typewriter, guestbook, mug, letter, dock, phone }, walls: { clock, corkboard, plaque, reader, basementDoor }, living: { rug, sofa, sideTable, radio, heater, shape, sneakers }, fixtures: { coatRack, vitrine, seedling, can } };
+  return { lamp, lampPivot: pivot, mist: win.mist, northLeaves: north.leaves, oddity: { fixture: ceiling.oddity.fixture, tube }, light: o.light, props: { typewriter, guestbook, mug, letter, dock, phone }, walls: { clock, corkboard, plaque, reader, basementDoor }, living: { rug, sofa, sideTable, radio, heater, shape, sneakers }, fixtures: { coatRack, vitrine, seedling, can }, parts: { seat, drawer, padlock, hits } };
 }

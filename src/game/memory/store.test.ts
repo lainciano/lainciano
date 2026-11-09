@@ -189,6 +189,16 @@ describe("memória: store", () => {
     expect(s.store.get().visits).toBe(1);
   });
 
+  it("depois do wipe a sessão aberta não regrava nada (fechamento, exame, lugar)", () => {
+    const s = setup();
+    s.store.visit();
+    s.store.wipe();
+    s.store.record({ type: "examine", id: "a:balcao" });
+    s.store.close();
+    expect(s.storage.map.has(MEMORY_KEY)).toBe(false);
+    expect(s.store.get().examined).toEqual([]);
+  });
+
   it("wipeGame do save apaga a memória e preserva a chave de ativação", () => {
     const s = setup({}, { [ACTIVATION_KEY]: "on" });
     s.store.visit();

@@ -19,6 +19,7 @@ import { lineDuration } from "./subtitles";
 import { createLineQueue, tierOf, TIER } from "./lineQueue";
 import "./shell.css";
 import { useGameSession } from "./useGameSession";
+import { useConsoleData } from "@/interaction/console/data";
 
 /**
  * Pré-carga ociosa do pincel do papel (o primeiro `E` no bilhete já pinta sem esperar a rede). O leitor em si mora no
@@ -103,6 +104,9 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
   // Ponteiro grosso (toque): rótulos sem tecla. Decidido uma vez, ao abrir (o jogo só abre no cliente).
   const [coarse] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true);
   useGameSession();
+  // Os dados do site que o console já recebe (contexto do servidor): a carta e o quadro da Antessala leem daqui, sem payload novo.
+  const siteData = useConsoleData();
+  const siteRef = useRef(siteData);
 
   // Medição de base (T13): a casca montou (o chunk dela e o React já chegaram). Ver `cripta:*` em runtime/session.ts.
   useEffect(() => {
@@ -247,7 +251,7 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
     sayRef.current = ui.say;
     // Sessão, runtime, three, save (zod) e camada chegam juntos por import(): o chunk do shell não cresce.
     import("../runtime/session")
-      .then(({ startSession }) => startSession(host, ui, signal))
+      .then(({ startSession }) => startSession(host, ui, signal, siteRef.current))
       .then((session) => {
         if (signal.aborted) session?.dispose();
         else sessionRef.current = session;

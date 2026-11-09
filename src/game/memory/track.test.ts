@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { initialMemory } from "./schema";
-import { addToMap, addUnique, createHesitationTracker, createPlaceClock, formatArrival, HESITATE_MS, isNewVisit, isNight, pushLast, VISIT_GAP_MS } from "./track";
+import { memId, addToMap, addUnique, createHesitationTracker, createPlaceClock, formatArrival, HESITATE_MS, isNewVisit, isNight, pushLast, VISIT_GAP_MS } from "./track";
 
 const T0 = new Date(2026, 10, 4, 14, 30).getTime();
 const seen = (over: Partial<ReturnType<typeof initialMemory>> = {}) => ({ ...initialMemory(T0), visits: 1, lastAt: T0, ...over });
@@ -103,5 +103,14 @@ describe("relógio por lugar", () => {
     const c = createPlaceClock();
     c.tick(5000, null);
     expect(c.flush()).toBeNull();
+  });
+});
+
+describe("memId", () => {
+  it("prefixa o id com a camada e cabe nos 24 caracteres da memória", () => {
+    expect(memId("antessala", "balcao")).toBe("a:balcao");
+    expect(memId("cinza", "mesa")).toBe("c:mesa");
+    expect(memId("antessala", "livro-visitas").length).toBeLessThanOrEqual(24);
+    expect(memId("antessala", "atras-balcao").length).toBeLessThanOrEqual(24);
   });
 });

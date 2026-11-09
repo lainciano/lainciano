@@ -56,3 +56,86 @@ export const GUESTBOOK_ROWS: readonly { name: string; time: string }[] = [
 // sul (bíblia §7, 18; "lainciano · camada 01" é literal da bíblia). Letras de gravura: o desenho decide a caixa.
 export const CLOCK_ENGRAVING = "memento mori";
 export const PLAQUE_TEXT = "lainciano · camada 01";
+
+// RASCUNHO: dono aprova. Falas e rótulos dos objetos (B16). Frases da bíblia ficam em `BIBLIA`; o resto é rascunho curto.
+export const OBJETOS = {
+  verbs: {
+    celular: "pegar o celular",
+    carta: "ler a carta",
+    livro: "ler o livro de visitas",
+    maquina: "salvar na máquina de escrever",
+    relogio: "examinar o relógio",
+    gaveta: "abrir a gaveta",
+    casaco: "revistar o casaco",
+    chapeu: "olhar o chapéu",
+    leitor: "usar o leitor de cartão",
+    quadro: "olhar o quadro de cortiça",
+    shape: "virar o shape",
+    allstar: "olhar o tênis",
+    radio: "pegar o rádio",
+    muda: "regar a muda",
+    regador: "pegar o regador",
+    vitrine: "olhar a vitrine",
+    caneca: "examinar a caneca",
+    porao: "tentar a porta",
+    sofa: "sentar no sofá",
+    placa: "ler a placa",
+    janela: "olhar pela janela",
+  },
+  celularPego: "O celular ainda está quente da base.",
+  salvo: "Salvo no Arquivo.",
+  relogio: "Parado em 04:44. No mostrador, gravado: memento mori.",
+  gaveta: "Trancada. Um cadeado de quatro dígitos.",
+  casacoBolso: "No bolso, um cartão de reconhecimento.",
+  casacoVazio: "O bolso está vazio.",
+  leitorSemCartao: "Um leitor de cartão. O LED está vermelho.",
+  shapeVerso: "No verso, a lápis, a planta de um prédio comprido.",
+  radio: "Um rádio de bolso. Chia de leve.",
+  mudaSemRegador: "O regador está ao lado.",
+  mudaRegada: "A terra escurece, devagar.",
+  mudaUmida: "A terra ainda está úmida.",
+  regador: "Um regador de zinco, leve.",
+  vitrine: "Atrás do vidro, a relíquia que ficou na entrada. Alguém a deixou exposta.",
+  sofa: "O courino está frio. A manta de crochê, não.",
+  placa: "lainciano · camada 01.",
+  quadroTitulo: "quadro de cortiça",
+  quadroVazio: "Barbante vermelho, tachinhas. Os recortes ainda não foram presos.",
+  smsFrom: "rede",
+  smsAt: "agora",
+} as const;
+
+// RASCUNHO: dono aprova. Carta de boas-vindas (bíblia §7, 2): o texto real da Home (disponibilidade e e-mail vêm do site) + o resto.
+export const CARTA_ID = "carta";
+export const DIARIO_ID = "diario";
+export const LIVRO_ID = "livro-visitas";
+export const QUADRO_ID = "quadro";
+
+export function cartaText(site: { email: string; availability: string } | undefined): string {
+  const lines = ["Se você chegou até aqui, entre.", "", "Eu sou o lainciano. Faço software."];
+  if (site) lines.push("", site.availability, `Escreva para ${site.email}.`);
+  lines.push("", "Fique à vontade. A casa é velha, mas a luz aguenta.");
+  return lines.join("\n");
+}
+
+/** Linhas do livro de visitas a partir do ranking real: nome e o dia (dd/mm; o ranking só guarda o dia). */
+export function guestRowsFrom(entries: readonly { nickname: string; createdAt: number }[] | null): { name: string; time: string }[] {
+  if (!entries) return [];
+  return entries.slice(0, 16).map((e) => {
+    const d = new Date(e.createdAt);
+    const dd = String(d.getUTCDate()).padStart(2, "0");
+    const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+    return { name: e.nickname, time: `${dd}/${mm}` };
+  });
+}
+
+export function guestbookText(rows: readonly { name: string; time: string }[]): string {
+  if (rows.length === 0) return "Nome · Chegada\n\n(a página está em branco)";
+  return ["Nome · Chegada", "", ...rows.map((r) => `${r.name} · ${r.time}`)].join("\n");
+}
+
+export function projectsText(projects: readonly { title: string; year: number; kind?: string }[]): string {
+  return projects.map((p) => `${p.title} · ${p.year}${p.kind ? ` · ${p.kind}` : ""}`).join("\n");
+}
+
+/** A linha do Arquivo escrita na máquina: a hora local de quem salvou (decisão 6 do dono). */
+export const diarioLine = (hhmm: string) => `Noite 1, ${hhmm}. Cheguei.`;

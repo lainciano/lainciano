@@ -32,7 +32,7 @@ async function world() {
   const own = Object.assign(<T,>(r: T) => r, { add() {} }) as unknown as Own;
   const save = { get: () => initialSave(0), patch() {}, reset() {}, wipeGame() {} };
   const layer: LayerInstance = await cinzaLayer.load(
-    { three: THREE, scene, camera, kit, audio: silentAudio, say() {}, save },
+    { three: THREE, scene, camera, kit, audio: silentAudio, say() {}, save, post: { mode() {}, glitch() {}, fade() {}, reset() {} } },
     new AbortController().signal,
     own,
   );

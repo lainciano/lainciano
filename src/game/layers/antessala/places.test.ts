@@ -153,7 +153,7 @@ function fakeKit(): MaterialKit {
 function fakeCtx(): GameCtx {
   let state = initialSave(0);
   const save: SaveApi = { get: () => state, patch: (p) => (state = { ...state, ...p }), reset: () => {}, wipeGame: () => {} };
-  return { three: THREE, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), kit: fakeKit(), audio: silentAudio, say() {}, save };
+  return { three: THREE, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), kit: fakeKit(), audio: silentAudio, say() {}, save, post: { mode() {}, glitch() {}, fade() {}, reset() {} } };
 }
 
 function collector() {

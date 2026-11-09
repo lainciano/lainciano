@@ -132,6 +132,8 @@ export function createLayerRunner(ctx: GameCtx, opts: LayerRunnerOptions = {}): 
     });
     guard(onError, () => inst.dispose());
     guard(onError, cur.drain);
+    // volta garantida do pós (a placa em gravura, uma falha de vídeo): nada fica preso para a próxima camada
+    guard(onError, () => ctx.post?.reset());
     return patch;
   }
 

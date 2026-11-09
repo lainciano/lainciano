@@ -107,8 +107,9 @@ export function createMemoryStore(
   };
 
   /** Tudo o que muda a memória passa por aqui: modo leitura não muda nem grava. */
+  let wiped = false;
   const apply = (fn: (m: MemoryV1, t: number) => MemoryV1) => {
-    if (reading()) return;
+    if (reading() || wiped) return;
     const t = now();
     state = { ...fn(state, t), lastAt: t };
     persist();
@@ -117,6 +118,7 @@ export function createMemoryStore(
   return {
     get: () => state,
     visit() {
+      wiped = false; // uma abertura nova depois de apagar começa do zero
       if (reading()) return state;
       const t = now();
       const fresh = isNewVisit(state, t, sessionFlag());
@@ -162,6 +164,8 @@ export function createMemoryStore(
       apply((m, t) => ({ ...m, lastClosedAt: t }));
     },
     wipe() {
+      // sessão aberta não regrava o que acabou de ser apagado (o fechamento e a hesitação chegam depois)
+      wiped = true;
       state = initialMemory(now());
       try {
         storage.removeItem(MEMORY_KEY);

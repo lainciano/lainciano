@@ -1,6 +1,24 @@
+import type * as THREE from "three";
+import { fetchBook, type BookEntry } from "@/interaction/platinum/api";
 import { createMaker } from "../../render/kit";
 import { debugEnabled } from "../../runtime/debug";
-import type { Layer, LayerInstance } from "../types";
+import type { ActApi, Doc, InteractiveObject, Layer, LayerInstance } from "../types";
+import { createDoubleTap, createGaze, FLAGS, GAZE_COS, GAZE_REACH, hhmm } from "./interact";
+import { PLAQUE_AT } from "./models/walls";
+import {
+  BIBLIA,
+  cartaText,
+  CARTA_ID,
+  diarioLine,
+  DIARIO_ID,
+  guestbookText,
+  guestRowsFrom,
+  LIVRO_ID,
+  OBJETOS,
+  projectsText,
+  RASCUNHO,
+  QUADRO_ID,
+} from "./texts";
 import { ANTESSALA_GRAPH, FURNITURE_COLLIDERS, SURFACES, WALL_COLLIDERS, windowLightAt, type WindowLight } from "./places";
 import { buildAntessalaScene } from "./scene";
 
@@ -21,6 +39,25 @@ import { buildAntessalaScene } from "./scene";
 const yieldFrame = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+
+/** Quanto o ranking tem para responder antes de o livro ficar com a página em branco (s). */
+const BOOK_TIMEOUT_MS = 3000;
+/** Duração do kickflip (s). */
+const KICKFLIP_S = 0.65;
+const DIARIO_KEY = "antessala:diario";
+
+/** Lê o livro do ranking (só GET) com prazo de 3 s; qualquer falha vira `null` (página em branco). */
+async function loadBook(): Promise<BookEntry[] | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), BOOK_TIMEOUT_MS);
+  try {
+    return await fetchBook((input, init) => fetch(input, { ...init, signal: controller.signal }));
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 const LIGHTS: readonly WindowLight[] = ["dia", "entardecer", "noite"];
 
@@ -65,16 +102,251 @@ export const antessalaLayer: Layer = {
     const reduced = prefersReducedMotion();
     const { lampPivot, lamp, mist } = built;
     const baseIntensity = lamp.intensity;
+    const { parts, props, walls, living, fixtures } = built;
+    const site = ctx.site;
+
+    // --- helpers do save ---
+    const has = (s: { items: string[] }, id: string) => s.items.includes(id);
+    const flagOn = (s: { flags: Record<string, boolean> }, key: string) => s.flags[key] === true;
+    const give = (api: Pick<ActApi, "save">, id: string) => {
+      const s = api.save.get();
+      if (!has(s, id)) api.save.patch({ items: [...s.items, id] });
+    };
+    const setFlag = (api: Pick<ActApi, "save">, key: string) => api.save.patch({ flags: { [key]: true } });
+    const speak = (api: Pick<ActApi, "say">, text: string) => api.say({ text, kind: "speech" });
+
+    // --- documentos ---
+    const diarioEntries = (): string[] => {
+      const v = ctx.save.get().puzzles[DIARIO_KEY] as { entries?: unknown } | undefined;
+      return Array.isArray(v?.entries) ? (v.entries as string[]) : [];
+    };
+    const carta: Doc = { id: CARTA_ID, title: "carta", text: cartaText(site), look: { tone: "#d9cdb0", seed: 77, folds: 2, signature: "· l." } };
+    const diario: Doc = {
+      id: DIARIO_ID,
+      title: "diário",
+      get text() {
+        return diarioEntries().map(diarioLine).join("\n");
+      },
+      look: { tone: "#d2c8ad", seed: 91, ruled: true },
+    };
+    let bookRows: { name: string; time: string }[] = [];
+    const livro: Doc = {
+      id: LIVRO_ID,
+      title: "livro de visitas",
+      get text() {
+        return guestbookText(bookRows);
+      },
+      look: { tone: "#cfc4a4", seed: 33, ruled: true },
+    };
+    const quadro: Doc = { id: QUADRO_ID, title: OBJETOS.quadroTitulo, text: site && site.projects.length > 0 ? projectsText(site.projects) : OBJETOS.quadroVazio, look: { tone: "#b89a6a", seed: 12 } };
+
+    // O livro de visitas: o ranking real (só leitura, prazo de 3 s); em falha, a página fica em branco. Nada disto roda nas fotos de debug.
+    let bookDone = false;
+    const wantBook = typeof window !== "undefined" && !(debugEnabled(search) && new URLSearchParams(search).get("shot"));
+    if (wantBook) {
+      const ac = new AbortController();
+      own.add(() => ac.abort());
+      void loadBook().then((entries) => {
+        if (ac.signal.aborted || bookDone) return;
+        bookDone = true;
+        bookRows = guestRowsFrom(entries);
+        props.guestbook.spread.setRows(bookRows);
+      });
+    }
+
+    // --- movimentos do shape: virar (exame, depois de 0,4 s) e kickflip (dois E) ---
+    const tap = createDoubleTap();
+    let clock = 0;
+    let pendingFlip: { api: ActApi; at: number } | null = null;
+    let flip: { t: number } | null = null;
+    const deck = living.shape.deck;
+    const rest = { x: deck.rotation.x, z: deck.position.z };
+    const flipDeck = (api: ActApi) => {
+      const s = api.save.get();
+      if (!has(s, "mapa")) {
+        give(api, "mapa");
+        setFlag(api, FLAGS.verso);
+      }
+      api.examine({ root: deck, distance: 0.55, title: "shape", text: OBJETOS.shapeVerso });
+    };
+
+    // --- a placa vira gravura quando se para diante dela ---
+    const gaze = createGaze();
+    let engraved = false;
+    const plaque = new ctx.three.Vector3(PLAQUE_AT.x, PLAQUE_AT.y, PLAQUE_AT.z);
+    const fwd = new ctx.three.Vector3();
+    const toPlaque = new ctx.three.Vector3();
+    const last = { x: NaN, y: NaN, z: NaN, yaw: NaN, pitch: NaN };
+
+    // --- objetos ---
+    const obj = (o: Omit<InteractiveObject, "enabled"> & { enabled?: InteractiveObject["enabled"] }): InteractiveObject => ({ enabled: () => true, ...o });
+    const hit = (id: string): THREE.Object3D[] => (parts.hits[id] ? [parts.hits[id]] : []);
+    const V = OBJETOS.verbs;
+    const objects: InteractiveObject[] = [
+      obj({
+        id: "celular",
+        place: "balcao",
+        roots: [parts.seat],
+        material: "metal",
+        verb: () => V.celular,
+        enabled: (s) => !flagOn(s, FLAGS.celular),
+        act: (api) => {
+          setFlag(api, FLAGS.celular);
+          parts.seat.visible = false;
+          api.say({ text: BIBLIA.sms, label: OBJETOS.smsFrom, kind: "system" });
+        },
+      }),
+      obj({ id: "carta", place: "balcao", roots: [props.letter.root], material: "papel", verb: () => V.carta, hiddenBy: "celular", act: (api) => api.read(carta) }),
+      obj({ id: "livro-visitas", place: "balcao", roots: [props.guestbook.root], material: "papel", verb: () => V.livro, act: (api) => api.read(livro) }),
+      obj({
+        id: "maquina",
+        place: "balcao",
+        roots: [props.typewriter.root],
+        material: "metal",
+        verb: () => V.maquina,
+        act: (api) => {
+          const s = api.save.get();
+          const entries = [...diarioEntries(), hhmm(new Date())].slice(-5);
+          api.save.patch({ puzzles: { ...s.puzzles, [DIARIO_KEY]: { entries } }, flags: { [`lido:${DIARIO_ID}`]: true } });
+          api.sfx("key");
+          api.say({ text: OBJETOS.salvo, kind: "system" });
+        },
+      }),
+      obj({
+        id: "caneca",
+        place: "balcao",
+        roots: [props.mug.root],
+        material: "ceramica",
+        verb: () => V.caneca,
+        act: (api) => api.examine({ root: props.mug.root, distance: 0.32, title: "caneca", text: flagOn(api.save.get(), "antessala:caneca-morna") ? BIBLIA.canecaMorna : BIBLIA.caneca }),
+      }),
+      obj({ id: "gaveta", place: "atras-balcao", roots: [parts.drawer, parts.padlock.root], material: "madeira", verb: () => V.gaveta, act: (api) => speak(api, OBJETOS.gaveta) }),
+      obj({ id: "relogio", place: "relogio", roots: hit("relogio"), material: "madeira", verb: () => V.relogio, act: (api) => speak(api, OBJETOS.relogio) }),
+      obj({
+        id: "casaco",
+        place: "cabideiro",
+        roots: hit("casaco"),
+        material: "tecido",
+        verb: () => V.casaco,
+        act: (api) => {
+          if (has(api.save.get(), "cartao")) return speak(api, OBJETOS.casacoVazio);
+          give(api, "cartao");
+          api.sfx("key");
+          speak(api, OBJETOS.casacoBolso);
+        },
+      }),
+      obj({ id: "chapeu", place: "cabideiro", roots: hit("chapeu"), material: "tecido", verb: () => V.chapeu, act: (api) => speak(api, BIBLIA.chapeu) }),
+      obj({
+        id: "leitor",
+        place: "porta-norte",
+        roots: hit("leitor"),
+        material: "metal",
+        verb: () => V.leitor,
+        act: (api) => {
+          if (!has(api.save.get(), "cartao")) return speak(api, OBJETOS.leitorSemCartao);
+          walls.reader.setLed("verde");
+          setFlag(api, FLAGS.cartaoUsado);
+          api.sfx("unlock");
+          speak(api, BIBLIA.leitor);
+        },
+      }),
+      obj({ id: "quadro", place: "quadro", roots: hit("quadro"), material: "madeira", verb: () => V.quadro, act: (api) => api.read(quadro) }),
+      obj({
+        id: "shape",
+        place: "sofa",
+        roots: [deck, ...hit("shape")],
+        material: "madeira",
+        verb: () => V.shape,
+        act: (api) => {
+          if (tap.tap(clock) === "double") {
+            pendingFlip = null;
+            flip = reduced ? null : { t: 0 };
+            api.sfx("knock");
+            return;
+          }
+          pendingFlip = { api, at: clock };
+        },
+      }),
+      obj({ id: "allstar", place: "sofa", roots: hit("allstar"), material: "tecido", verb: () => V.allstar, act: (api) => speak(api, BIBLIA.allstar) }),
+      obj({
+        id: "radio",
+        place: "sofa",
+        // a antena faz a caixa da peça inteira 27 cm: o alvo é o corpo (a caixa de acerto filha do rádio, que some junto)
+        roots: hit("radio"),
+        material: "metal",
+        verb: () => V.radio,
+        enabled: (s) => !has(s, "radio"),
+        act: (api) => {
+          give(api, "radio");
+          living.radio.root.visible = false;
+          speak(api, OBJETOS.radio);
+        },
+      }),
+      obj({ id: "sofa", place: "sofa", roots: hit("sofa"), material: "tecido", verb: () => V.sofa, act: (api) => {
+        api.sit?.(true);
+        speak(api, OBJETOS.sofa);
+      } }),
+      obj({
+        id: "muda",
+        place: "janela",
+        roots: hit("muda"),
+        material: "ceramica",
+        verb: () => V.muda,
+        act: (api) => {
+          const s = api.save.get();
+          if (flagOn(s, FLAGS.regou)) return speak(api, OBJETOS.mudaUmida);
+          if (!has(s, "regador")) {
+            speak(api, BIBLIA.muda);
+            speak(api, OBJETOS.mudaSemRegador);
+            return;
+          }
+          setFlag(api, FLAGS.regou);
+          api.sfx("knock");
+          speak(api, OBJETOS.mudaRegada);
+        },
+      }),
+      obj({
+        id: "regador",
+        place: "janela",
+        roots: hit("regador"),
+        material: "metal",
+        verb: () => V.regador,
+        enabled: (s) => !has(s, "regador"),
+        act: (api) => {
+          give(api, "regador");
+          fixtures.can.root.visible = false;
+          speak(api, OBJETOS.regador);
+        },
+      }),
+      obj({ id: "janela", place: "janela", roots: hit("janela"), material: "vidro", verb: () => V.janela, act: (api) => speak(api, RASCUNHO.janela) }),
+      obj({ id: "vitrine", place: "vitrine", roots: hit("vitrine"), material: "vidro", verb: () => V.vitrine, act: (api) => speak(api, OBJETOS.vitrine) }),
+      obj({ id: "placa", place: "vitrine", roots: hit("placa"), material: "metal", verb: () => V.placa, act: (api) => speak(api, BIBLIA.placa) }),
+      obj({ id: "porta-porao", place: "porta-porao", roots: [walls.basementDoor.root], material: "madeira", verb: () => V.porao, act: (api) => {
+        api.sfx("knock");
+        speak(api, RASCUNHO.porao);
+      } }),
+    ];
+
     const instance: LayerInstance = {
       places: ANTESSALA_GRAPH,
+      catalog: {
+        docs: [carta, diario, livro],
+        messages: (s) => (flagOn(s, FLAGS.celular) ? [{ id: "bem-vindo", from: OBJETOS.smsFrom, at: OBJETOS.smsAt, text: BIBLIA.sms }] : []),
+      },
       colliders: [...WALL_COLLIDERS, ...FURNITURE_COLLIDERS],
       surfaces: SURFACES,
-      objects: [],
-      enter() {
+      objects,
+      enter(save) {
+        // o estado salvo: o celular e o rádio já pegos, o regador, o leitor aceso
+        if (flagOn(save, FLAGS.celular)) parts.seat.visible = false;
+        if (has(save, "radio")) living.radio.root.visible = false;
+        if (has(save, "regador")) fixtures.can.root.visible = false;
+        if (flagOn(save, FLAGS.cartaoUsado)) walls.reader.setLed("verde");
         ctx.scene.add(root);
         root.updateMatrixWorld(true);
       },
-      update(_dt, t) {
+      update(dt, t) {
+        clock += dt;
         const amp = reduced ? 0.2 : 1;
         // a lâmpada que ele pendurou balança devagar (sombras que respiram)
         lampPivot.rotation.z = Math.sin(t * 0.7) * 0.04 * amp;
@@ -84,8 +356,50 @@ export const antessalaLayer: Layer = {
         lamp.intensity = baseIntensity * dip * (1 + Math.sin(t * 13) * 0.012);
         // a névoa do lago passa diante da janela
         mist.offset.x = (t * 0.006 * amp) % 1;
+        // shape: um E sozinho vira (depois da janela do toque duplo); o kickflip gira a tábua inteira e a devolve à parede
+        if (pendingFlip && clock - pendingFlip.at >= 0.4) {
+          const { api } = pendingFlip;
+          pendingFlip = null;
+          flipDeck(api);
+        }
+        if (flip) {
+          flip.t += dt / KICKFLIP_S;
+          const k = Math.min(1, flip.t);
+          const e = k * k * (3 - 2 * k);
+          deck.rotation.x = rest.x + Math.PI * 2 * e;
+          deck.position.z = rest.z + 0.12 * Math.sin(Math.PI * k);
+          if (k >= 1) {
+            flip = null;
+            deck.rotation.x = rest.x;
+            deck.position.z = rest.z;
+          }
+        }
+        // placa: parado diante dela por 2 s, o mundo vira gravura; ao sair, volta
+        const cam = ctx.camera;
+        const moved = Number.isFinite(last.x) ? Math.hypot(cam.position.x - last.x, cam.position.y - last.y, cam.position.z - last.z) : Infinity;
+        const turned = Number.isFinite(last.yaw) ? Math.hypot(cam.rotation.y - last.yaw, cam.rotation.x - last.pitch) : Infinity;
+        last.x = cam.position.x;
+        last.y = cam.position.y;
+        last.z = cam.position.z;
+        last.yaw = cam.rotation.y;
+        last.pitch = cam.rotation.x;
+        cam.getWorldDirection(fwd);
+        toPlaque.subVectors(plaque, cam.position);
+        const ground = Math.hypot(toPlaque.x, toPlaque.z);
+        const looking = ground <= GAZE_REACH && toPlaque.normalize().dot(fwd) >= GAZE_COS;
+        const want = gaze.update(dt, looking, moved, turned);
+        if (want !== engraved) {
+          engraved = want;
+          if (want) ctx.post.mode(0);
+          else ctx.post.mode(1);
+        }
       },
-      exit: () => ({}),
+      exit() {
+        engraved = false;
+        gaze.reset();
+        ctx.post.reset();
+        return {};
+      },
       dispose() {
         root.removeFromParent();
       },
