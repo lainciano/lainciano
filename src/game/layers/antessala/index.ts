@@ -5,11 +5,15 @@ import { debugEnabled } from "../../runtime/debug";
 import type { ActApi, Doc, InteractiveObject, Layer, LayerInstance } from "../types";
 import { createDoubleTap, createGaze, FLAGS, GAZE_COS, GAZE_REACH, hhmm } from "./interact";
 import { PLAQUE_AT } from "./models/walls";
+import { DOOR_TARGET, MAIN_HINTS, mainPatch, mainPuzzle, mainSteps, MAIN_FLAGS, playMinutes, readMain, type MainAction } from "./puzzleMain";
 import {
   BIBLIA,
   cartaText,
   CARTA_ID,
   diarioLine,
+  fimText,
+  FIM_ID,
+  MAIN_LINES,
   DIARIO_ID,
   guestbookText,
   guestRowsFrom,
@@ -44,6 +48,12 @@ const prefersReducedMotion = () => typeof window !== "undefined" && window.match
 const BOOK_TIMEOUT_MS = 3000;
 /** Duração do kickflip (s). */
 const KICKFLIP_S = 0.65;
+/** Quanto a porta norte abre (rad, para o corredor) e em quanto tempo (s); o cartão final vem logo depois. */
+const NORTH_SWING = 1.5;
+const NORTH_OPEN_S = 2.2;
+const END_CARD_DELAY_S = 1.2;
+/** O celular vibra no balcão depois disto, se ninguém o pegou (s). */
+const BUZZ_AT_S = 30;
 const DIARIO_KEY = "antessala:diario";
 
 /** Lê o livro do ranking (só GET) com prazo de 3 s; qualquer falha vira `null` (página em branco). */
@@ -102,7 +112,7 @@ export const antessalaLayer: Layer = {
     const reduced = prefersReducedMotion();
     const { lampPivot, lamp, mist } = built;
     const baseIntensity = lamp.intensity;
-    const { parts, props, walls, living, fixtures } = built;
+    const { parts, props, walls, living, fixtures, northLeaves } = built;
     const site = ctx.site;
 
     // --- helpers do save ---
@@ -114,6 +124,41 @@ export const antessalaLayer: Layer = {
     };
     const setFlag = (api: Pick<ActApi, "save">, key: string) => api.save.patch({ flags: { [key]: true } });
     const speak = (api: Pick<ActApi, "say">, text: string) => api.say({ text, kind: "speech" });
+
+    // --- puzzle principal (B17): a porta norte abre num ponto só (`openNorth`), onde a Fase 2 pluga a troca de camada ---
+    let swing: { t: number } | null = null;
+    let doorShown = false;
+    let pendingEnd: { api: ActApi; wait: number } | null = null;
+    const setSwing = (k: number) => {
+      northLeaves.forEach((pivot, i) => {
+        pivot.rotation.y = (i === 0 ? 1 : -1) * NORTH_SWING * k;
+        pivot.updateMatrixWorld(true);
+      });
+    };
+    const openNorth = (api: ActApi | null) => {
+      if (doorShown) return;
+      doorShown = true;
+      walls.reader.setLed("verde");
+      if (api && !reduced) swing = { t: 0 };
+      else setSwing(1);
+      if (api) pendingEnd = { api, wait: (reduced ? 0 : NORTH_OPEN_S) + END_CARD_DELAY_S };
+    };
+    const dispatch = (api: ActApi, a: MainAction) => {
+      const save = api.save.get();
+      const prev = readMain(save);
+      const { state, effects } = mainPuzzle.reduce(prev, a);
+      if (state !== prev) api.save.patch(mainPatch(save, state));
+      for (const e of effects) {
+        if (e.type === "say") speak(api, e.text);
+        else if (e.type === "sfx") api.sfx(e.name);
+        else if (e.type === "open" && e.target === DOOR_TARGET) openNorth(api);
+      }
+    };
+    const showEnd = (api: ActApi) => {
+      const s = api.save.get();
+      if (s.flags[MAIN_FLAGS.fim] !== true) setFlag(api, MAIN_FLAGS.fim);
+      api.read({ id: FIM_ID, title: "camada 01", text: fimText(playMinutes(s.playMs)), look: { tone: "#cfc9bd", seed: 5, ruled: false } });
+    };
 
     // --- documentos ---
     const diarioEntries = (): string[] => {
@@ -191,12 +236,17 @@ export const antessalaLayer: Layer = {
         verb: () => V.celular,
         enabled: (s) => !flagOn(s, FLAGS.celular),
         act: (api) => {
-          setFlag(api, FLAGS.celular);
+          dispatch(api, { type: "take-phone" });
           parts.seat.visible = false;
           api.say({ text: BIBLIA.sms, label: OBJETOS.smsFrom, kind: "system" });
         },
       }),
-      obj({ id: "carta", place: "balcao", roots: [props.letter.root], material: "papel", verb: () => V.carta, hiddenBy: "celular", act: (api) => api.read(carta) }),
+      obj({ id: "carta", place: "balcao", roots: [props.letter.root], material: "papel", verb: () => V.carta, hiddenBy: "celular",
+        act: (api) => {
+          api.read(carta);
+          dispatch(api, { type: "read-letter" });
+        },
+      }),
       obj({ id: "livro-visitas", place: "balcao", roots: [props.guestbook.root], material: "papel", verb: () => V.livro, act: (api) => api.read(livro) }),
       obj({
         id: "maquina",
@@ -228,12 +278,7 @@ export const antessalaLayer: Layer = {
         roots: hit("casaco"),
         material: "tecido",
         verb: () => V.casaco,
-        act: (api) => {
-          if (has(api.save.get(), "cartao")) return speak(api, OBJETOS.casacoVazio);
-          give(api, "cartao");
-          api.sfx("key");
-          speak(api, OBJETOS.casacoBolso);
-        },
+        act: (api) => dispatch(api, { type: "take-card" }),
       }),
       obj({ id: "chapeu", place: "cabideiro", roots: hit("chapeu"), material: "tecido", verb: () => V.chapeu, act: (api) => speak(api, BIBLIA.chapeu) }),
       obj({
@@ -242,12 +287,21 @@ export const antessalaLayer: Layer = {
         roots: hit("leitor"),
         material: "metal",
         verb: () => V.leitor,
+        act: (api) => dispatch(api, { type: "use-reader" }),
+      }),
+      obj({
+        id: "porta-norte",
+        place: "porta-norte",
+        roots: northLeaves,
+        material: "metal",
+        verb: (s) => (readMain(s).doorOpen ? V.portaNorteAberta : V.portaNorte),
         act: (api) => {
-          if (!has(api.save.get(), "cartao")) return speak(api, OBJETOS.leitorSemCartao);
-          walls.reader.setLed("verde");
-          setFlag(api, FLAGS.cartaoUsado);
-          api.sfx("unlock");
-          speak(api, BIBLIA.leitor);
+          if (!readMain(api.save.get()).doorOpen) {
+            api.sfx("knock");
+            return speak(api, MAIN_LINES.portaTrancada);
+          }
+          speak(api, MAIN_LINES.portaCorredor);
+          if (api.save.get().flags[MAIN_FLAGS.fim] !== true) showEnd(api);
         },
       }),
       obj({ id: "quadro", place: "quadro", roots: hit("quadro"), material: "madeira", verb: () => V.quadro, act: (api) => api.read(quadro) }),
@@ -327,26 +381,68 @@ export const antessalaLayer: Layer = {
       } }),
     ];
 
+    let buzzed = false;
+    let buzzT = -1;
+    const seatRest = parts.seat.position.clone();
     const instance: LayerInstance = {
       places: ANTESSALA_GRAPH,
       catalog: {
         docs: [carta, diario, livro],
-        messages: (s) => (flagOn(s, FLAGS.celular) ? [{ id: "bem-vindo", from: OBJETOS.smsFrom, at: OBJETOS.smsAt, text: BIBLIA.sms }] : []),
+        messages: (s) => {
+          if (!flagOn(s, FLAGS.celular)) return [];
+          const hints = MAIN_HINTS.slice(0, readMain(s).hints).map((text, i) => ({ id: `dica-${i + 1}`, from: OBJETOS.smsFrom, at: OBJETOS.smsAt, text }));
+          return [{ id: "bem-vindo", from: OBJETOS.smsFrom, at: OBJETOS.smsAt, text: BIBLIA.sms }, ...hints];
+        },
       },
       colliders: [...WALL_COLLIDERS, ...FURNITURE_COLLIDERS],
       surfaces: SURFACES,
       objects,
+      phoneReady: (s) => readMain(s).phoneTaken,
+      puzzle: {
+        hints: MAIN_HINTS,
+        given: (s) => readMain(s).hints,
+        steps: (s) => mainSteps(readMain(s)),
+        solved: (s) => mainPuzzle.solved(readMain(s)),
+        hint: () => dispatch({ save: ctx.save, say: ctx.say, sfx: (n) => ctx.audio.sfx(n), examine() {}, read() {} }, { type: "hint" }),
+      },
       enter(save) {
         // o estado salvo: o celular e o rádio já pegos, o regador, o leitor aceso
         if (flagOn(save, FLAGS.celular)) parts.seat.visible = false;
         if (has(save, "radio")) living.radio.root.visible = false;
         if (has(save, "regador")) fixtures.can.root.visible = false;
-        if (flagOn(save, FLAGS.cartaoUsado)) walls.reader.setLed("verde");
+        if (readMain(save).doorOpen) openNorth(null);
         ctx.scene.add(root);
         root.updateMatrixWorld(true);
       },
       update(dt, t) {
         clock += dt;
+        // o celular vibra no balcão aos ~30 s, se ninguém o pegou (gancho; some com o celular na mão)
+        if (!buzzed && clock >= BUZZ_AT_S && parts.seat.visible && !flagOn(ctx.save.get(), FLAGS.celular)) {
+          buzzed = true;
+          buzzT = 0;
+          ctx.audio.sfx("buzz");
+        }
+        if (buzzT >= 0) {
+          buzzT += dt;
+          parts.seat.position.x = seatRest.x + (reduced ? 0 : Math.sin(buzzT * 90) * 0.0012 * Math.max(0, 1 - buzzT / 0.9));
+          if (buzzT > 0.9) {
+            buzzT = -1;
+            parts.seat.position.x = seatRest.x;
+          }
+        }
+        if (swing) {
+          swing.t = Math.min(1, swing.t + dt / NORTH_OPEN_S);
+          setSwing(swing.t * swing.t * (3 - 2 * swing.t));
+          if (swing.t >= 1) swing = null;
+        }
+        if (pendingEnd) {
+          pendingEnd.wait -= dt;
+          if (pendingEnd.wait <= 0) {
+            const { api } = pendingEnd;
+            pendingEnd = null;
+            showEnd(api);
+          }
+        }
         const amp = reduced ? 0.2 : 1;
         // a lâmpada que ele pendurou balança devagar (sombras que respiram)
         lampPivot.rotation.z = Math.sin(t * 0.7) * 0.04 * amp;

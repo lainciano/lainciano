@@ -105,6 +105,7 @@ export function buildNorthDoor(m: Maker, mats: ShellMaterials): { root: THREE.Gr
     const pivot = new T.Group();
     pivot.name = side < 0 ? NORTH_LEAF.left : NORTH_LEAF.right;
     pivot.position.set(side * (half - JW - 0.004), y0, -0.08);
+    pivot.userData.dynamic = true;
     root.add(pivot);
     const leaf = new T.Group();
     leaf.name = `${pivot.name}-pecas`;

@@ -119,6 +119,15 @@ export const GAME_SFX: Record<GameSfxName, Recipe> = {
       { freq: 85, glideTo: 45, dur: 0.35, type: "sine", gain: 0.22, delay: 0.5 },
     ],
   },
+  // celular vibrando no balcão: três zumbidos curtos de motorzinho sobre o tampo (placeholder, B21 troca)
+  buzz: {
+    bursts: [{ filter: "bandpass", freq: 1500, q: 2, gain: 0.06, dur: 0.12, attack: 0.004 }, { filter: "bandpass", freq: 1500, q: 2, gain: 0.06, dur: 0.12, delay: 0.25, attack: 0.004 }, { filter: "bandpass", freq: 1500, q: 2, gain: 0.06, dur: 0.12, delay: 0.5, attack: 0.004 }],
+    tones: [
+      { freq: 170, dur: 0.14, type: "sawtooth", gain: 0.05, lowpass: 700 },
+      { freq: 170, dur: 0.14, type: "sawtooth", gain: 0.05, lowpass: 700, delay: 0.25 },
+      { freq: 170, dur: 0.14, type: "sawtooth", gain: 0.05, lowpass: 700, delay: 0.5 },
+    ],
+  },
 };
 
 /** Clique da lanterna: estalo agudo seco e um "tec" curto. */

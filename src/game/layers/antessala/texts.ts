@@ -78,6 +78,8 @@ export const OBJETOS = {
     vitrine: "olhar a vitrine",
     caneca: "examinar a caneca",
     porao: "tentar a porta",
+    portaNorte: "empurrar a porta",
+    portaNorteAberta: "olhar o corredor",
     sofa: "sentar no sofá",
     placa: "ler a placa",
     janela: "olhar pela janela",
@@ -139,3 +141,20 @@ export function projectsText(projects: readonly { title: string; year: number; k
 
 /** A linha do Arquivo escrita na máquina: a hora local de quem salvou (decisão 6 do dono). */
 export const diarioLine = (hhmm: string) => `Noite 1, ${hhmm}. Cheguei.`;
+
+// RASCUNHO: dono aprova. Falas do puzzle principal (B17). O saldo do leitor é da bíblia (`BIBLIA.leitor`).
+export const MAIN_LINES = {
+  casacoBolso: OBJETOS.casacoBolso,
+  casacoVazio: OBJETOS.casacoVazio,
+  leitorSemCartao: "Sem cartão. O LED continua vermelho.",
+  leitorAberto: "A porta já cedeu. O corredor está escuro.",
+  portaTrancada: RASCUNHO.portaNorte,
+  portaCorredor: "O corredor das alas, no escuro. Cheira a desinfetante velho.",
+  vibra: "O celular vibra no balcão.",
+} as const;
+
+/** Cartão final da camada (B17): o tempo em minutos, nunca em ms. RASCUNHO. */
+export const FIM_ID = "fim-camada-01";
+export function fimText(minutes: number): string {
+  return ["Camada 01 · Antessala", "", `Tempo: ${minutes} ${minutes === 1 ? "minuto" : "minutos"}`, "", BIBLIA.leitor].join("\n");
+}

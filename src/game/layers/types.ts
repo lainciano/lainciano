@@ -168,6 +168,8 @@ export type LayerInstance = {
   catalog?: { docs?: Doc[]; items?: Record<string, ItemInfo>; messages?: (state: SaveV1) => PhoneMessageInfo[] };
   colliders: Box2[];
   surfaces: SurfaceZone[];
+  /** Gate do celular (B17): `false` e o Tab não abre (a Antessala só o libera depois de pegá-lo). Ausente = sempre pronto. */
+  phoneReady?(state: SaveV1): boolean;
   /** Puzzle da camada para a escada de pistas (T12). Opcional: camada sem puzzle não tem pistas. */
   puzzle?: LayerPuzzle;
   objects: InteractiveObject[];

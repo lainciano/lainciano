@@ -195,7 +195,8 @@ test.describe("@slow antessala · imagem", () => {
     // cabideiro com o casaco e o chapéu entra pela borda direita do quadro, a vitrine e a muda ficam fora); cada malha que projeta sombra conta duas vezes na passada de sombra; a meta
     // da sala inteira é ≤ 150 chamadas e ≤ 25 mil triângulos. O ESTOURO DOS TRIÂNGULOS (29 031 de 25 000) está declarado no
     // ledger e vai para a PORTA item 5 (ruling do orquestrador: não cortar capricho dos modelos); o teto aqui é o medido + folga
-    expect(shell?.calls ?? Infinity).toBeLessThanOrEqual(121);
+    expect(shell?.calls ?? Infinity).toBeLessThanOrEqual(131);
+    // B17: as duas folhas da porta norte saíram do lote (abrem): 119 → 129 chamadas medidas, teto 131
     // B15: o aparelho fechado na base soma +3 chamadas e +1 932 triângulos (o teto de chamadas ainda cabe)
     expect(shell?.scene.triangles ?? Infinity).toBeLessThanOrEqual(31_200);
     expect(logs, logs.join("\n")).toEqual([]);

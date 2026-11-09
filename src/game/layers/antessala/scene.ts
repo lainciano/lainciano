@@ -318,8 +318,7 @@ export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () 
   const mats = shellMaterials(m);
   const north = buildNorthDoor(m, mats);
   root.add(north.root);
-  // as folhas ainda não se mexem (abrem na B17): vão para o lote como o resto (a B17 as marca `dynamic` e soltas,
-  // com a luz assada na pose de repouso, como os tubos da estranheza abaixo)
+  // as folhas abrem na B17: são `dynamic` (soltas do lote), com a luz assada na pose de repouso (`bakeAtRest` abaixo)
   batch.add(north.root);
   const south = buildSouthDoor(m, mats, o.light);
   root.add(south);
@@ -461,7 +460,7 @@ export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () 
   batch.build(root);
   // o que ficou solto e um dia se mexe recebe a mesma luz fixa, assada onde está (sem luz real nova)
   const bakeOpts = { material: (mat: THREE.Material) => m.kit.baked(mat), bake };
-  bakeAtRest(m.T, [ceiling.oddity.tubes, drawer, padlock.root, typewriter.root, guestbook.root, mug.root, letter.root, phone.root, clock.pendulum, clock.door, basementDoor.root, radio.root, shape.deck, seedling.plant, can.root], root, bakeOpts);
+  bakeAtRest(m.T, [...north.leaves, ceiling.oddity.tubes, drawer, padlock.root, typewriter.root, guestbook.root, mug.root, letter.root, phone.root, clock.pendulum, clock.door, basementDoor.root, radio.root, shape.deck, seedling.plant, can.root], root, bakeOpts);
   bakeWheels(m, padlock, bakeOpts);
   bakeKeys(m, typewriter, root, bakeOpts);
   compactMaterialGroups(m.T, root);

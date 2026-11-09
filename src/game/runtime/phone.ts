@@ -187,6 +187,7 @@ export function createPhoneFlow(d: PhoneDeps): PhoneFlow {
     open() {
       const player = d.player();
       if (!player || panels.stack.size() > 0) return false;
+      if (d.layer()?.phoneReady?.(d.save.get()) === false) return false;
       const next = openPhone(data());
       openPanel(panels.stack, { mode: "phone" }, panels.sync, () => {
         player.hands.phone("open");
