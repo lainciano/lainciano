@@ -10,6 +10,7 @@ import { stepInterval } from "../audio/footsteps";
 import { surfaceAt } from "../world/surfaces";
 import { createAim, stepAim } from "./aim";
 import { createHands, type Hands, type HandsUpdate } from "./hands";
+import type { PhoneKind } from "./phone";
 
 /**
  * Jogador em primeira pessoa (valores do brief da T8, verbatim):
@@ -57,6 +58,8 @@ export type PlayerOptions = {
   onFlashClick?: () => void;
   /** Tecla do celular afundou (som). */
   onPhoneKey?: (key: string) => void;
+  /** Só debug: o flip da T11 no lugar do slider. */
+  phoneKind?: PhoneKind;
 };
 
 export type Player = {
@@ -136,6 +139,7 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
     flashOn: true,
     onClick: opts.onFlashClick,
     onKey: opts.onPhoneKey,
+    phoneKind: opts.phoneKind,
   });
   const still = opts.still === true;
   let sway = bobSetting && !reduced && !still;

@@ -14,7 +14,7 @@ import type { ActApi, GameCtx, InteractiveObject, Layer, Line } from "../layers/
 import { createPlayer, type Player } from "../player/controller";
 import type { PhoneKey } from "../player/phone";
 import { createSaveStore, type SaveApi } from "../save/store";
-import { debugEnabled, installDebug, layerShot, loadShot, standaloneShot } from "./debug";
+import { debugEnabled, installDebug, layerShot, loadShot, phoneKindFrom, standaloneShot } from "./debug";
 import { createEngine, type Engine } from "./engine";
 import { createHintDriver, hintClockRuns, hintGapFrom, type HintDriver } from "./hints";
 import { createPanels, type PanelsUi } from "./panels";
@@ -356,6 +356,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
       audio: ctx.audio,
       onFlashClick: () => audio.flashClick(),
       onPhoneKey: (key) => audio.phoneKey(key),
+      phoneKind: phoneKindFrom(search),
       // Foto de referência: sem balanço nem respiração, quadro igual a cada execução.
       still: !!shot,
       onPlace: (id) => {

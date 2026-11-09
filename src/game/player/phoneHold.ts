@@ -1,6 +1,6 @@
 import type * as THREE from "three";
 import { MAX_PRESSES, type HandsPose, type Pose6 } from "./handsAnim";
-import { PHONE, type PhoneKey, type PhoneModel } from "./phone";
+import type { PhoneKey, PhoneKind, PhoneModel } from "./phone";
 
 /**
  * Pegada do celular na mão esquerda (T11), tirada de `hands.ts`: onde a tela fica no quadro, o encaixe dela no FOV
@@ -33,6 +33,18 @@ export const LTHUMB = { proximal: 0.028, distal: 0.021, tip: 0.0062, hover: 0.00
  * (no espaço do aparelho): o metacarpo sai do tenar até ela, e as duas falanges alcançam o teclado.
  */
 export const THUMB_MCP_ON_PHONE = { x: -0.03, y: 0.002, z: 0.0 } as const;
+/**
+ * Pegada do slider (B15, das quatro fotos do dono): o aparelho no meio da palma, dedos dando a volta na borda direita e
+ * nas costas, e a base do polegar mais baixa que no flip, para ele cruzar na diagonal até o D-pad.
+ */
+export const GRIP_SLIDER = { x: 0.018, y: -0.0208, z: -0.0855 } as const;
+export const GRIP_SLIDER_TWIST = -0.32;
+export const THUMB_MCP_SLIDER = { x: -0.031, y: -0.012, z: 0.0 } as const;
+/** Encaixe na palma e base do polegar de cada aparelho. */
+export const GRIP_OF: Record<PhoneKind, { at: { x: number; y: number; z: number }; twist: number; mcp: { x: number; y: number; z: number } }> = {
+  flip: { at: GRIP, twist: GRIP_TWIST, mcp: THUMB_MCP_ON_PHONE },
+  slider: { at: GRIP_SLIDER, twist: GRIP_SLIDER_TWIST, mcp: THUMB_MCP_SLIDER },
+};
 /** Base do metacarpo do polegar esquerdo, dentro do tenar (no `handL`). */
 export const THUMB_CMC = { x: 0.03, y: -0.006, z: -0.012 } as const;
 
@@ -118,15 +130,12 @@ export function createPhoneHold(
     fitFrac = frac;
     moving = true;
     const tanH = Math.tan((fov * Math.PI) / 360);
-    const d = PHONE.screen.h / (2 * tanH * frac);
+    const d = model.screenH / (2 * tanH * frac);
     S.set(HOLD.x * tanH * aspect * d, HOLD.y * tanH * d, -d);
     dir.copy(S).normalize();
     center.copy(S);
-    // moldura da tela no aparelho, com a tampa aberta
-    const lidNow = model.lid.rotation.x;
-    model.setLid(1);
-    const c = model.screenCorners(cornerBuf);
-    model.lid.rotation.x = lidNow;
+    // moldura da tela no aparelho, aberto
+    const c = model.screenCorners(cornerBuf, 1);
     mid.set(0, 0, 0).add(c[0]).add(c[1]).add(c[2]).add(c[3]).multiplyScalar(0.25);
     xr.subVectors(c[1], c[0]).normalize();
     ur.subVectors(c[0], c[3]).normalize();
@@ -232,6 +241,12 @@ export function createThumbSolver(T: typeof THREE): ThumbSolver {
     target(pose, m, out) {
       const ph = pose.phone;
       const lift = LTHUMB.tip * 0.92;
+      if (m.kind === "slider" && ph.lid < 1) {
+        // as pegadas do slider: esperando em cima da lâmina, empurrando e puxando com a polpa no vidro (o ponto anda com ela)
+        m.lidEdge(out);
+        out.z += ph.lid === 0 && ph.raise < 1 && ph.flick === 0 ? lift + LTHUMB.hover : lift;
+        return out;
+      }
       if (ph.lid === 0 && ph.raise < 1 && ph.flick === 0) {
         // subindo com a tampa fechada: o polegar já espera embaixo da ponta livre, pronto para empurrar
         return m.lidEdge(out).add(tmp2.set(-0.004, -0.006, 0.0015));
@@ -246,7 +261,7 @@ export function createThumbSolver(T: typeof THREE): ThumbSolver {
       if (!aim) return rest(m, lift, out);
       let depth = 0;
       for (let i = 0; i < MAX_PRESSES; i++) if (ph.presses[i].key === aim) depth = Math.max(depth, ph.presses[i].depth);
-      return m.keyTop(aim, out).add(tmp2.set(0, 0, lift + LTHUMB.hover * (1 - depth) - PHONE.travel * depth));
+      return m.keyTop(aim, out).add(tmp2.set(0, 0, lift + LTHUMB.hover * (1 - depth) - m.travel * depth));
     },
   };
 }

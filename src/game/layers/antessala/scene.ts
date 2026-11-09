@@ -30,7 +30,8 @@ import { buildCounter, buildCounterDrawer, PADLOCK_AT } from "./models/counter";
 import { buildGuestbook, type GuestbookParts } from "./models/guestbook";
 import { buildLetter, type LetterParts } from "./models/letter";
 import { buildMug, type MugParts } from "./models/mug";
-import { GUESTBOOK_AT, LETTER_AT, MUG_AT, PHONE_DOCK, TYPEWRITER_AT } from "./models/onCounter";
+import { GUESTBOOK_AT, LETTER_AT, MUG_AT, PHONE_DOCK, PHONE_SEAT, TYPEWRITER_AT } from "./models/onCounter";
+import { createPhoneModel, type PhoneModel } from "../../player/phone";
 import { buildPadlock, wheelCenter } from "./models/padlock";
 import { buildPhoneDock, type PhoneDockParts } from "./models/phoneDock";
 import { buildPlaque, type PlaqueParts } from "./models/plaque";
@@ -180,7 +181,7 @@ export type AntessalaScene = {
   oddity: { fixture: THREE.Group; tube: THREE.MeshPhongMaterial };
   light: WindowLight;
   /** O que há sobre o balcão (B10): as peças de cada objeto, para as interações (B16) e as estranhezas (B19) agirem nelas. */
-  props: { typewriter: TypewriterParts; guestbook: GuestbookParts; mug: MugParts; letter: LetterParts; dock: PhoneDockParts };
+  props: { typewriter: TypewriterParts; guestbook: GuestbookParts; mug: MugParts; letter: LetterParts; dock: PhoneDockParts; phone: PhoneModel };
   /** As peças de parede (B11): o pêndulo e a portinhola do relógio, o LED do leitor e a folha do Porão são soltos (B16/B18/B19 os usam). */
   walls: { clock: ClockParts; corkboard: CorkboardParts; plaque: PlaqueParts; reader: CardReaderParts; basementDoor: BasementDoorParts };
   /** O canto do estar (B12): o rádio e o shape (o `deck` é solto) são os que a B16 mexe; o resto é estático (no lote). */
@@ -330,6 +331,18 @@ export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () 
   const dock = buildPhoneDock(m);
   place(dock.root, PHONE_DOCK);
   batch.add(dock.root);
+  // o aparelho na base (B15), fechado e solto do lote (a B16 liga o "pegar" e o esconde daqui)
+  const phone = createPhoneModel(m.T, m.kit);
+  phone.root.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) m.own((o as THREE.Mesh).geometry);
+  });
+  const seat = new m.T.Group();
+  seat.name = "celular-na-base";
+  seat.userData.dynamic = true;
+  place(seat, PHONE_DOCK);
+  phone.root.position.set(PHONE_SEAT.local.x, PHONE_SEAT.local.y, PHONE_SEAT.local.z);
+  phone.root.rotation.x = -PHONE_SEAT.lean;
+  seat.add(phone.root);
   await step();
   // peças de parede (B11): o relógio, o quadro e o leitor na parede norte, a placa na sul. O estático vai para o lote; o pêndulo
   // e a portinhola do relógio, o LED do leitor e a folha do Porão ficam soltos (a B16/B18/B19 mexem neles)
@@ -401,12 +414,12 @@ export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () 
   batch.build(root);
   // o que ficou solto e um dia se mexe recebe a mesma luz fixa, assada onde está (sem luz real nova)
   const bakeOpts = { material: (mat: THREE.Material) => m.kit.baked(mat), bake };
-  bakeAtRest(m.T, [ceiling.oddity.tubes, drawer, padlock.root, typewriter.root, guestbook.root, mug.root, letter.root, clock.pendulum, clock.door, basementDoor.root, radio.root, shape.deck, seedling.plant], root, bakeOpts);
+  bakeAtRest(m.T, [ceiling.oddity.tubes, drawer, padlock.root, typewriter.root, guestbook.root, mug.root, letter.root, phone.root, clock.pendulum, clock.door, basementDoor.root, radio.root, shape.deck, seedling.plant], root, bakeOpts);
   bakeWheels(m, padlock, bakeOpts);
   bakeKeys(m, typewriter, root, bakeOpts);
   compactMaterialGroups(m.T, root);
   // o material que está de fato nos tubos (o gêmeo assado): é ele que a estranheza acende
   const tubeMesh = ceiling.oddity.tubes.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh | undefined;
   const tube = (tubeMesh?.material ?? ceiling.oddity.tube) as THREE.MeshPhongMaterial;
-  return { lamp, lampPivot: pivot, mist: win.mist, northLeaves: north.leaves, oddity: { fixture: ceiling.oddity.fixture, tube }, light: o.light, props: { typewriter, guestbook, mug, letter, dock }, walls: { clock, corkboard, plaque, reader, basementDoor }, living: { rug, sofa, sideTable, radio, heater, shape, sneakers }, fixtures: { coatRack, vitrine, seedling, can } };
+  return { lamp, lampPivot: pivot, mist: win.mist, northLeaves: north.leaves, oddity: { fixture: ceiling.oddity.fixture, tube }, light: o.light, props: { typewriter, guestbook, mug, letter, dock, phone }, walls: { clock, corkboard, plaque, reader, basementDoor }, living: { rug, sofa, sideTable, radio, heater, shape, sneakers }, fixtures: { coatRack, vitrine, seedling, can } };
 }

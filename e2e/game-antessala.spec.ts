@@ -196,7 +196,8 @@ test.describe("@slow antessala · imagem", () => {
     // da sala inteira é ≤ 150 chamadas e ≤ 25 mil triângulos. O ESTOURO DOS TRIÂNGULOS (29 031 de 25 000) está declarado no
     // ledger e vai para a PORTA item 5 (ruling do orquestrador: não cortar capricho dos modelos); o teto aqui é o medido + folga
     expect(shell?.calls ?? Infinity).toBeLessThanOrEqual(114);
-    expect(shell?.scene.triangles ?? Infinity).toBeLessThanOrEqual(30_500);
+    // B15: o aparelho fechado na base soma +3 chamadas e +1 932 triângulos (o teto de chamadas ainda cabe)
+    expect(shell?.scene.triangles ?? Infinity).toBeLessThanOrEqual(31_200);
     expect(logs, logs.join("\n")).toEqual([]);
     if (ACCEPT) await expect(page).toHaveScreenshot("antessala-entrada.png", { maxDiffPixelRatio: 0.005, animations: "disabled" });
   });

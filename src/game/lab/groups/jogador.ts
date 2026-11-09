@@ -1,10 +1,10 @@
 import type * as THREE from "three";
 import { createHands } from "../../player/hands";
-import { createPhoneModel } from "../../player/phone";
+import { createPhoneModel, type PhoneKind } from "../../player/phone";
 import type { LabBuild, LabId } from "../registry";
 
-const phone = (open: number): LabBuild => (m) => {
-  const model = createPhoneModel(m.T, m.kit);
+const phone = (open: number, kind: PhoneKind = "slider"): LabBuild => (m) => {
+  const model = createPhoneModel(m.T, m.kit, kind);
   model.setLid(open);
   model.root.userData.labDispose = () => model.dispose();
   return model.root;
@@ -29,4 +29,5 @@ export const builders: Partial<Record<LabId, LabBuild>> = {
   maos: hands,
   "celular-fechado": phone(0),
   "celular-aberto": phone(1),
+  "celular-flip": phone(1, "flip"),
 };

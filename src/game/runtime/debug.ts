@@ -140,6 +140,11 @@ export function labRequested(search: string): boolean {
   return debugEnabled(search) && new URLSearchParams(search).get("lab") === "1";
 }
 
+/** O aparelho na mão: slider, ou o flip da T11 com `?celular=flip` (só com o debug ligado). */
+export function phoneKindFrom(search: string): "slider" | "flip" {
+  return debugEnabled(search) && new URLSearchParams(search).get("celular") === "flip" ? "flip" : "slider";
+}
+
 /** Só em dev ou com `?debug=1` na URL de quando o jogo abriu. */
 export function debugEnabled(search: string): boolean {
   return process.env.NODE_ENV !== "production" || new URLSearchParams(search).get("debug") === "1";

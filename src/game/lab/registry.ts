@@ -29,8 +29,10 @@ export const LAB_MODELS = {
   tapete: { label: "tapete", group: "cinza", budget: { triangles: 1760, calls: 7 } },
   lampada: { label: "luminária pendente", group: "cinza", budget: { triangles: 720, calls: 6 } },
   maos: { label: "mão da lanterna (a esquerda só sai com o celular)", group: "jogador", budget: { triangles: 1900, calls: 5 }, goal: { triangles: 4000, calls: 8 } },
-  "celular-fechado": { label: "celular flip (fechado)", group: "jogador", budget: { triangles: 4270, calls: 4 }, goal: { triangles: 3500, calls: 4 } },
-  "celular-aberto": { label: "celular flip (aberto)", group: "jogador", budget: { triangles: 4270, calls: 4 }, goal: { triangles: 3500, calls: 4 } },
+  "celular-fechado": { label: "celular slider (fechado)", group: "jogador", budget: { triangles: 1940, calls: 3 }, goal: { triangles: 3500, calls: 4 } },
+  "celular-aberto": { label: "celular slider (aberto)", group: "jogador", budget: { triangles: 2440, calls: 4 }, goal: { triangles: 3500, calls: 4 } },
+  // O flip da T11 segue como prova do motor (`?celular=flip`): fora da meta, é o orçamento que ele já tinha.
+  "celular-flip": { label: "celular flip (aberto, prova do motor)", group: "jogador", budget: { triangles: 4270, calls: 4 } },
   // Casca da Antessala (B8), sem o lote: na sala o estático vira uma malha por material (o número da sala é outro).
   // O vidro aramado é transparente dos dois lados: o three o desenha em duas passadas (+1 chamada por vidro).
   fluorescente: { label: "fluorescente apagada", group: "antessala", budget: { triangles: 450, calls: 5 }, size: [126, 9, 20] },

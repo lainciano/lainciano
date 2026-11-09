@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { lightGame } from "./helpers/light";
 
-// T11: celular de 2005. Desktop com teclado e mouse (o toque tem os mesmos botões; o marco mobile roda no fim da
+// T11: celular de 2005 (desde a B15 o slider; o comportamento é o mesmo do flip). Desktop com teclado e mouse (o toque tem os mesmos botões; o marco mobile roda no fim da
 // fase). `window.__cripta.interact.phone` (debug) dá a tela, o item e onde está a tela do aparelho; a pilha vem de
 // `mode`/`panels`; o resto é a tela de `[data-game-phone]`/`[data-lcd-*]`. Quadro leve (helpers/light.ts).
 
@@ -329,6 +329,19 @@ test.describe("celular de 2005", () => {
     expect((await interact(page))?.mode).toBe("walk");
     await expect.poll(() => lock(page)).toMatchObject({ requests: 2, locked: true });
   });
+
+  // B15: estúdio do slider (fundo liso, sem sala): modelo, pintura e o curso da lâmina
+  for (const [name, lid] of [["fechado", 0], ["aberto", 1]] as const) {
+    test(`@slow estúdio do slider ${name}`, async ({ page }, testInfo) => {
+      await lightGame(page, testInfo, { place: "mesa" });
+      await openGame(page);
+      await page.evaluate((l) => (window as unknown as { __cripta: { handsDebug(o: unknown): void } }).__cripta.handsDebug({ still: true, paused: true, view: { hand: "phone", angle: "front", lid: l } }), lid);
+      await page.evaluate(() => (window as unknown as { __cripta: { handsDebug(o: unknown): void } }).__cripta.handsDebug({ step: 1 / 60 }));
+      const f0 = (await w(page))!.renderer.frames;
+      await expect.poll(async () => (await w(page))!.renderer.frames, { timeout: 20_000 }).toBeGreaterThan(f0 + 3);
+      await expect(page).toHaveScreenshot(`celular-slider-${name}.png`, { clip: { x: 200, y: 60, width: 400, height: 380 }, threshold: 0.05, maxDiffPixelRatio: 0.002, animations: "disabled" });
+    });
+  }
 
   test("@slow celular em movimento: só os pixels do aparelho, dois quadros com a câmera deslocada, não nadam nem cintilam", async ({ page }, testInfo) => {
     await lightGame(page, testInfo, { place: "mesa" });

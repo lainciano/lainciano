@@ -31,9 +31,10 @@ export const LETTER_AT: Pose = { x: 1.06, y: TOP, z: 0.06, ry: Math.PI / 2 };
 export const PHONE_DOCK: Pose = { x: 1.06, y: TOP + LETTER.lift + LETTER.t + 0.0011 + 0.0005, z: 0.07, ry: WEST };
 /**
  * Onde o celular fica quando está na base, no quadro LOCAL da base (+z frente, +y para cima): o centro do aparelho e o
- * quanto ele deita para trás (rad, em x). A B15 pousa o modelo aqui; a B16 liga o "pegar".
+ * quanto ele deita para trás (rad, em x). Medidas do slider (B15): o pé dele encosta no tampo da base, atrás do lábio, e o
+ * verso apoia no encosto. A B16 liga o "pegar".
  */
-export const PHONE_SEAT = { local: { x: 0, y: 0.04, z: 0.002 }, lean: 0.5 } as const;
+export const PHONE_SEAT = { local: { x: 0, y: 0.0596, z: -0.0114 }, lean: 0.5 } as const;
 /** A tomada na parede leste, onde o fio da base termina (posição do centro da placa). */
 export const SOCKET_AT = { x: 2.25, y: 0.3, z: -0.06 } as const;
 

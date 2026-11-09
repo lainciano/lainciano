@@ -4,8 +4,8 @@ import { chamferBox } from "../render/shapes";
 import { createHandsAnim, MAX_PRESSES, type HandsInput, type HandsPose, type IdleKind, type PhoneState } from "./handsAnim";
 import { createSkinBuilder, mergePieces, pieceMatrix, ringWeight, WHOLE_UV, type MergePiece, type PieceOptions, type SkinSelection, type UvRect } from "./handSkin";
 import { ATLAS, drawSkinAtlas, drawSleeveAtlas, drawTorchAtlas, knob, nailCap, palmGeo, phalanx, SKIN_TILES, sleeveGeo, SLEEVE_TILES, TORCH_TILES } from "./handsParts";
-import { createPhoneModel, type PhoneKey, type PhoneModel } from "./phone";
-import { createPhoneHold, createThumbSolver, GRIP, GRIP_TWIST, LID_CLEARANCE, LTHUMB, THUMB_CMC, THUMB_MCP_ON_PHONE } from "./phoneHold";
+import { createPhoneModel, type PhoneKey, type PhoneKind, type PhoneModel } from "./phone";
+import { createPhoneHold, createThumbSolver, GRIP_OF, LID_CLEARANCE, LTHUMB, THUMB_CMC } from "./phoneHold";
 
 /**
  * Mãos presas à câmera e o corpo que só projeta sombra (T8, rodadas 3 e 4: a lanterna fica NA mão).
@@ -98,6 +98,8 @@ export type HandsOptions = {
   reduced: boolean;
   still: boolean;
   flashOn: boolean;
+  /** Aparelho na mão: o slider, ou o flip da T11 (`?debug=1&celular=flip`). */
+  phoneKind?: PhoneKind;
   onClick?: () => void;
   /** Uma tecla do celular afundou (som): vem do evento `key:<nome>` do rig, no quadro em que ela cede. */
   onKey?: (key: string) => void;
@@ -464,11 +466,13 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
   let phoneModel: PhoneModel | null = null;
   const phoneMount = new T.Group();
   phoneMount.name = "celular-na-mao";
-  phoneMount.position.set(GRIP.x, GRIP.y, GRIP.z);
+  const phoneKind: PhoneKind = o.phoneKind ?? "slider";
+  const phoneGrip = GRIP_OF[phoneKind];
+  phoneMount.position.set(phoneGrip.at.x, phoneGrip.at.y, phoneGrip.at.z);
   phoneMount.quaternion
     .setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3(0, 0, -1), new T.Vector3(1, 0, 0), new T.Vector3(0, -1, 0)))
     // na diagonal da palma (o pé do aparelho vai para o lado do pulso): a palma fica atrás dele, não sobra ao lado
-    .multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), GRIP_TWIST));
+    .multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), phoneGrip.twist));
   // a mão inteira está em escala HAND_SCALE: o aparelho volta ao tamanho real
   phoneMount.scale.setScalar(1 / HAND_SCALE);
   phoneMount.visible = false;
@@ -476,7 +480,7 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
   const hold = createPhoneHold(T, camera, phoneMount, () => phoneModel, (p) => anim.setPhoneHold(p));
   const ensurePhone = (): PhoneModel => {
     if (phoneModel) return phoneModel;
-    phoneModel = createPhoneModel(T, kit);
+    phoneModel = createPhoneModel(T, kit, phoneKind);
     phoneMount.add(phoneModel.root);
     hold.fit();
     return phoneModel;
@@ -507,7 +511,7 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
     lThumbBase.copy(lThumbRest);
     if (raise > 0) {
       phoneMount.updateMatrix();
-      mcpPhone.set(THUMB_MCP_ON_PHONE.x, THUMB_MCP_ON_PHONE.y, THUMB_MCP_ON_PHONE.z).applyMatrix4(phoneMount.matrix);
+      mcpPhone.set(phoneGrip.mcp.x, phoneGrip.mcp.y, phoneGrip.mcp.z).applyMatrix4(phoneMount.matrix);
       lThumbBase.lerp(mcpPhone, raise);
     }
     lThumb.position.copy(lThumbBase);
@@ -586,7 +590,7 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
   let studio: StudioView | null = null;
   let studioScene: { hidden: THREE.Object3D[]; fog: THREE.Scene["fog"]; background: THREE.Scene["background"] } | null = null;
   const STUDIO_ROT: Record<StudioView["angle"], [number, number]> = { front: [0.15, Math.PI], left: [0.1, Math.PI / 2], right: [0.1, -Math.PI / 2], top: [1.25, 0], back: [0.1, 0] };
-  /** Estúdio do celular sozinho: três quartos de frente, de trás, de lado, a dobradiça de cima. */
+  /** Estúdio do celular sozinho: três quartos de frente, de trás, de lado, o topo. */
   const PHONE_STUDIO: Record<StudioView["angle"], [number, number]> = { front: [-0.2, 0.38], back: [-0.15, Math.PI + 0.4], left: [-0.1, Math.PI / 2 - 0.25], right: [-0.1, -Math.PI / 2 + 0.25], top: [0.9, 0.3] };
   const qBase = new T.Quaternion();
   const qStudio = new T.Quaternion();
@@ -613,15 +617,15 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
       const b = pose.leftBase;
       qBase.setFromEuler(eul.set(b.rx, b.ry, b.rz, "XYZ"));
       left.quaternion.slerpQuaternions(qBase, hold.quat, raise);
-      // a tampa passa perto do olho no meio do giro: a mão recua e volta (nunca cruza o plano próximo)
-      left.position.addScaledVector(hold.dir, LID_CLEARANCE * Math.sin(Math.PI * pose.phone.lid) * raise);
+      // a tampa do flip passa perto do olho no meio do giro: a mão recua e volta (nunca cruza o plano próximo)
+      if (phoneKind === "flip") left.position.addScaledVector(hold.dir, LID_CLEARANCE * Math.sin(Math.PI * pose.phone.lid) * raise);
     } else left.rotation.set(l.rx, l.ry, l.rz, "XYZ");
     gripMix = raise;
     curlLeft(l.curl, 0);
     left.visible = l.y > -0.52 || raise > 0;
     if (phoneModel) {
       phoneMount.visible = pose.phone.visible && visible;
-      phoneModel.setLid(pose.phone.lid);
+      phoneModel.setLid(pose.phone.lid, reduced);
       for (const key of phoneModel.keys) {
         let depth = 0;
         for (let p = 0; p < MAX_PRESSES; p++) if (pose.phone.presses[p].key === key) depth = Math.max(depth, pose.phone.presses[p].depth);

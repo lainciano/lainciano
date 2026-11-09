@@ -22,7 +22,7 @@ function setup() {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(62, 1.6, 0.02, 60);
   scene.add(camera);
-  return { scene, hands: createHands(THREE, kit, camera, scene, { seed: 1, reduced: false, still: false, flashOn: true }) };
+  return { scene, hands: createHands(THREE, kit, camera, scene, { seed: 1, reduced: false, still: false, flashOn: true, phoneKind: "flip" }) };
 }
 
 type Grab = (name: string) => void;

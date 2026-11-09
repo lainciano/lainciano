@@ -4,6 +4,7 @@ import type { InputBinding } from "../input/adapters";
 import type { Doc, LayerInstance } from "../layers/types";
 import type { Player } from "../player/controller";
 import type { PhoneKey } from "../player/phone";
+import { NAV_KEY } from "../player/phoneSlider";
 import type { SaveV1, Settings } from "../save/schema";
 import type { SaveApi } from "../save/store";
 import { openPhone, phoneReducer, type PhoneAction, type PhoneData, type PhoneState } from "../shell/phone-menu";
@@ -78,7 +79,7 @@ export type PhoneFlow = {
 };
 
 /** Tecla que o polegar aperta em cada passo. */
-const KEY_FOR: Record<PhoneAction["type"], PhoneKey> = { up: "up", down: "down", ok: "ok", select: "ok", back: "softR" };
+const KEY_FOR: Record<PhoneAction["type"], PhoneKey> = { up: NAV_KEY.up, down: NAV_KEY.down, ok: NAV_KEY.ok, select: NAV_KEY.ok, back: NAV_KEY.back };
 /** O LCD não cai abaixo disto (px de altura): em janela baixa a tela sobe na fração do quadro. */
 const LCD_MIN_PX = 200;
 

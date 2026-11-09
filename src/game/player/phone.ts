@@ -2,9 +2,11 @@ import type * as THREE from "three";
 import type { MaterialKit } from "../render/materials";
 import { blotches, edgeWear, grain, mulberry, type Draw, type Rng } from "../render/paint";
 import { mergeGeometries, ringSector, roundedSlab, type SlabPart, type V3 } from "../render/slab";
+import { createSliderModel } from "./phoneSlider";
 
 /**
- * Celular de flip de 2005 (T11), modelado em código, sem asset externo: base com o teclado, tampa articulada numa
+ * Celular de flip de 2005 (T11), o primeiro aparelho do motor (desde a B15 só com `?debug=1&celular=flip`; o aparelho
+ * do jogo é o slider, `phoneSlider.ts`), modelado em código, sem asset externo: base com o teclado, tampa articulada numa
  * dobradiça de três nós (dois da base, um da tampa), antena curta de borracha, tela interna (a tela do jogo é DOM
  * por cima, como no protótipo 7) e o visor externo pintado na tampa. Grafite com aro prateado, teclas prateadas com
  * a serigrafia escura; desgaste de uso pintado (brilho onde o polegar passa, lascas no aro, riscos no verso).
@@ -456,20 +458,31 @@ const drawKeys: Draw = (g, w) => {
 
 /* ------------------------------------------------ montagem */
 
+export type PhoneKind = "slider" | "flip";
+
 export type PhoneModel = {
+  kind: PhoneKind;
   root: THREE.Group;
+  /** A parte que se mexe ao abrir: a tampa do flip, a lâmina de cima do slider. */
   lid: THREE.Group;
   screen: THREE.Mesh;
-  /** 0 fechada, 1 aberta (≈160°). */
-  setLid(open: number): void;
+  /** Altura da tela (m): a pegada encaixa por ela. */
+  screenH: number;
+  /** Curso da tecla ao afundar (m). */
+  travel: number;
+  /** 0 fechado, 1 aberto. `reduced`: sem o repique da mola (o flip ignora). */
+  setLid(open: number, reduced?: boolean): void;
   /** Profundidade (0..1) de uma tecla; só reescreve os vértices quando muda. */
   setKey(key: PhoneKey, depth: number): void;
   /** Centro do tampo da tecla (no `root`, sem o afundamento). */
   keyTop(key: PhoneKey, out: THREE.Vector3): THREE.Vector3;
-  /** Ponta livre da tampa, no meio da borda (onde o polegar empurra para abrir), no `root`. */
+  /** Onde o polegar faz força para abrir, no `root`: a ponta livre da tampa; no slider, um ponto na lâmina. */
   lidEdge(out: THREE.Vector3): THREE.Vector3;
-  /** Cantos da tela interna no `root` (aberta ou não): sup.-esq., sup.-dir., inf.-dir., inf.-esq. de quem olha. */
-  screenCorners(out: THREE.Vector3[]): THREE.Vector3[];
+  /**
+   * Cantos da tela no `root`: sup.-esq., sup.-dir., inf.-dir., inf.-esq. de quem olha. Sem `openAt`, na posição atual;
+   * com ele, onde estariam naquele curso (sem mexer no aparelho).
+   */
+  screenCorners(out: THREE.Vector3[], openAt?: number): THREE.Vector3[];
   /** Tela acesa (luz de fundo do LCD por baixo do DOM) ou apagada. */
   setBacklight(on: boolean): void;
   /** Triângulos e malhas (orçamento). */
@@ -478,7 +491,12 @@ export type PhoneModel = {
   dispose(): void;
 };
 
-export function createPhoneModel(three: typeof THREE, kit: MaterialKit): PhoneModel {
+/** O aparelho do jogo é o slider; o flip fica como prova do motor. */
+export function createPhoneModel(three: typeof THREE, kit: MaterialKit, kind: PhoneKind = "slider"): PhoneModel {
+  return kind === "flip" ? createFlipModel(three, kit) : createSliderModel(three, kit);
+}
+
+function createFlipModel(three: typeof THREE, kit: MaterialKit): PhoneModel {
   const T = three;
   const geometries: THREE.BufferGeometry[] = [];
   const own = <G extends THREE.BufferGeometry>(geo: G) => {
@@ -630,9 +648,12 @@ export function createPhoneModel(three: typeof THREE, kit: MaterialKit): PhoneMo
   const v = new T.Vector3();
 
   return {
+    kind: "flip",
     root,
     lid,
     screen,
+    screenH: PHONE.screen.h,
+    travel: PHONE.travel,
     setLid(open) {
       lid.rotation.x = -Math.min(1, Math.max(0, open)) * PHONE.open;
     },
@@ -659,7 +680,9 @@ export function createPhoneModel(three: typeof THREE, kit: MaterialKit): PhoneMo
       lid.updateMatrix();
       return out.set(0, -L.h, lidZ).applyMatrix4(lid.matrix);
     },
-    screenCorners(out) {
+    screenCorners(out, openAt) {
+      const lidNow = lid.rotation.x;
+      if (openAt !== undefined) lid.rotation.x = -Math.min(1, Math.max(0, openAt)) * PHONE.open;
       lid.updateMatrix();
       screen.updateMatrix();
       const hw = PHONE.screen.w / 2;
@@ -676,6 +699,10 @@ export function createPhoneModel(three: typeof THREE, kit: MaterialKit): PhoneMo
         v.set(x, y, z).applyMatrix4(lid.matrix);
         (out[i] ??= new T.Vector3()).copy(v);
       });
+      if (openAt !== undefined) {
+        lid.rotation.x = lidNow;
+        lid.updateMatrix();
+      }
       return out;
     },
     setBacklight(on) {
