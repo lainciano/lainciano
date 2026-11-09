@@ -334,7 +334,11 @@ export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () 
   // o aparelho na base (B15), fechado e solto do lote (a B16 liga o "pegar" e o esconde daqui)
   const phone = createPhoneModel(m.T, m.kit);
   phone.root.traverse((o) => {
-    if ((o as THREE.Mesh).isMesh) m.own((o as THREE.Mesh).geometry);
+    if ((o as THREE.Mesh).isMesh) {
+      m.own((o as THREE.Mesh).geometry);
+      // o modelo fixa castShadow=false (certo na mão); pousado na base, na sala, projeta sombra no tampo
+      (o as THREE.Mesh).castShadow = true;
+    }
   });
   const seat = new m.T.Group();
   seat.name = "celular-na-base";
