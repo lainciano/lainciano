@@ -1,6 +1,7 @@
 import type * as THREE from "three";
 import { blotches, edgeWear, grain, mulberry, type Draw } from "../render/paint";
 import { chamferBox } from "../render/shapes";
+import type { UvRect } from "./handSkin";
 
 /**
  * Pintura (canvas) e geometrias das mãos, tiradas de `hands.ts` (T8): pele, dorso, unha, manga, serrilha e
@@ -124,6 +125,61 @@ export const drawAnodized: Draw = (g, w, h) => {
   edgeWear(g, w, h, r, [120, 120, 126], 3, 0.6);
 };
 
+/* ------------------------------------------------ atlas (B14: um material por parte da mão) */
+
+const ATLAS_SIZE = 128;
+const TILE = 64;
+/** Recuo da região (meio texel): o filtro não puxa a cor do ladrilho vizinho na costura. */
+const INSET = 0.5 / ATLAS_SIZE;
+const tileRect = (col: number, row: number): UvRect => {
+  const s = TILE / ATLAS_SIZE;
+  return [col * s + INSET, 1 - (row + 1) * s + INSET, (col + 1) * s - INSET, 1 - row * s - INSET];
+};
+
+/** Regiões do atlas: pele (pele, dorso, unha), manga (sarja, punho) e lanterna (serrilha, anodizado, aro, refletor). */
+export const SKIN_TILES = { skin: tileRect(0, 0), back: tileRect(1, 0), nail: tileRect(0, 1) } as const;
+export const SLEEVE_TILES = { sleeve: tileRect(0, 0), cuff: tileRect(1, 0) } as const;
+export const TORCH_TILES = { knurl: tileRect(0, 0), anodized: tileRect(1, 0), bezel: tileRect(0, 1), reflector: tileRect(1, 1) } as const;
+export const ATLAS = ATLAS_SIZE as 128;
+
+const solid = (color: string): Draw => (g, w, h) => {
+  g.fillStyle = color;
+  g.fillRect(0, 0, w, h);
+};
+
+/** Cada ladrilho se pinta num canvas próprio: `grain` e `edgeWear` leem o canvas inteiro (0,0). */
+const atlas =
+  (tiles: readonly (readonly [Draw, number, number])[]): Draw =>
+  (g) => {
+    for (const [draw, col, row] of tiles) {
+      const c = document.createElement("canvas");
+      c.width = TILE;
+      c.height = TILE;
+      const cg = c.getContext("2d", { willReadFrequently: true });
+      if (!cg) throw new Error("mãos: sem contexto 2D para o atlas");
+      draw(cg, TILE, TILE);
+      g.drawImage(c, col * TILE, row * TILE);
+    }
+  };
+
+export const drawSkinAtlas = atlas([
+  [drawSkin, 0, 0],
+  [drawSkinBack, 1, 0],
+  [drawNail, 0, 1],
+]);
+/** O punho é a cor lisa que era o material dele (0x3d3d38). */
+export const drawSleeveAtlas = atlas([
+  [drawSleeve, 0, 0],
+  [solid("#3d3d38"), 1, 0],
+]);
+/** O aro e o refletor são as cores lisas que eram os materiais deles. */
+export const drawTorchAtlas = atlas([
+  [drawKnurl, 0, 0],
+  [drawAnodized, 1, 0],
+  [solid("#77777e"), 0, 1],
+  [solid("#b8b4a8"), 1, 1],
+]);
+
 /* ------------------------------------------------ geometria */
 
 /**
@@ -148,6 +204,20 @@ export function phalanx(T: typeof THREE, len: number, r0: number, r1: number, bo
 export function knob(T: typeof THREE, r: number): THREE.BufferGeometry {
   const geo = new T.SphereGeometry(r, 5, 3);
   geo.scale(1, 0.92, 0.88);
+  return geo;
+}
+
+/**
+ * Unha em calota: domo baixo com a ponta livre em +x e o dorso em +y (`along`/`across` são os meios-eixos, `height` a
+ * altura). A UV é plana, para a borda livre do `drawNail` (alto do canvas) cair na ponta do dedo.
+ */
+export function nailCap(T: typeof THREE, along: number, across: number, height: number): THREE.BufferGeometry {
+  const geo = new T.SphereGeometry(1, 6, 2, 0, Math.PI * 2, 0, Math.PI / 2);
+  const pos = geo.getAttribute("position");
+  const uv = geo.getAttribute("uv");
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getZ(i) + 1) / 2, (pos.getX(i) + 1) / 2);
+  geo.scale(along, height, across);
+  geo.computeVertexNormals();
   return geo;
 }
 

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import type { MaterialKit } from "../render/materials";
 import { createHands, TORCH } from "./hands";
+import type { SkinSelection } from "./handSkin";
 
 // Rig real (three em Node, kit falso sem canvas): o que o olho do dono veria como "dedo atravessando a lanterna"
 // vira uma conta de distância ao eixo do tubo.
@@ -30,22 +31,24 @@ function setup() {
   return { hands, scene, camera, materials };
 }
 
-/** Menor distância ao eixo do tubo entre os vértices dos dedos que ficam na altura do tubo. */
-function minFingerClearance(hands: ReturnType<typeof setup>["hands"]) {
+/** Vértices já com os ossos aplicados, no espaço da lanterna (o `grip`). */
+function forEachVertex(hands: ReturnType<typeof setup>["hands"], sel: SkinSelection, visit: (v: THREE.Vector3) => void) {
   const rig = hands.debug.rig();
-  rig.grip.updateWorldMatrix(true, true);
+  sel.mesh.parent?.parent?.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(rig.grip.matrixWorld).invert();
   const v = new THREE.Vector3();
-  let min = Infinity;
-  for (const m of rig.fingers) {
-    m.updateWorldMatrix(true, false);
-    const pos = m.geometry.getAttribute("position");
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld).applyMatrix4(inv);
-      if (v.z < TORCH.band[0] || v.z > TORCH.tail[1]) continue;
-      min = Math.min(min, Math.hypot(v.x, v.y));
-    }
+  for (const { start, count } of sel.ranges) {
+    for (let i = start; i < start + count; i++) visit(sel.mesh.getVertexPosition(i, v).applyMatrix4(sel.mesh.matrixWorld).applyMatrix4(inv));
   }
+}
+
+/** Menor distância ao eixo do tubo entre os vértices dos dedos que ficam na altura do tubo. */
+function minFingerClearance(hands: ReturnType<typeof setup>["hands"]) {
+  let min = Infinity;
+  forEachVertex(hands, hands.debug.rig().fingers, (v) => {
+    if (v.z < TORCH.band[0] || v.z > TORCH.tail[1]) return;
+    min = Math.min(min, Math.hypot(v.x, v.y));
+  });
   return min;
 }
 
@@ -83,7 +86,65 @@ describe("mãos · empunhadura (geometria)", () => {
     const { right, left } = hands.debug.rig().triangles;
     expect(right).toBeGreaterThan(200);
     expect(right).toBeLessThan(1000);
-    expect(left).toBeLessThan(1000);
+    // as unhas em calota (B14) custam ~6 triângulos a mais cada: a esquerda passa de 980 para ~1000
+    expect(left).toBeLessThan(1100);
+  });
+});
+
+describe("mãos · malha com ossos (B14)", () => {
+  const skinned = (camera: THREE.Camera) => {
+    const list: THREE.SkinnedMesh[] = [];
+    camera.traverse((o) => o instanceof THREE.SkinnedMesh && list.push(o));
+    return list;
+  };
+
+  it("cada mão é uma malha só, com pele e manga, e a lanterna uma malha com 2 materiais mais a cúpula", () => {
+    const { camera } = setup();
+    const hands = skinned(camera);
+    expect(hands.map((m) => m.name).sort()).toEqual(["mao-direita-malha", "mao-esquerda-malha"]);
+    for (const m of hands) {
+      expect(m.geometry.groups.length).toBe(2);
+      expect(m.frustumCulled).toBe(false);
+      expect(m.castShadow).toBe(false);
+    }
+    const meshes: THREE.Mesh[] = [];
+    camera.traverse((o) => o instanceof THREE.Mesh && meshes.push(o));
+    expect(meshes.length).toBe(4);
+    const calls = meshes.reduce((sum, m) => sum + (Array.isArray(m.material) ? m.geometry.groups.length : 1), 0);
+    expect(calls).toBeLessThanOrEqual(8);
+  });
+
+  it("todo vértice das duas mãos: pesos somam 1 e no máximo 2 ossos, todos válidos", () => {
+    const { camera } = setup();
+    for (const m of skinned(camera)) {
+      const idx = m.geometry.getAttribute("skinIndex");
+      const w = m.geometry.getAttribute("skinWeight");
+      let shared = 0;
+      for (let i = 0; i < w.count; i++) {
+        const ws = [w.getX(i), w.getY(i), w.getZ(i), w.getW(i)];
+        expect(ws.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 6);
+        expect(ws.filter((x) => x > 0).length).toBeLessThanOrEqual(2);
+        for (const b of [idx.getX(i), idx.getY(i)]) expect(b).toBeLessThan(m.skeleton.bones.length);
+        if (ws[1] > 0) shared += 1;
+      }
+      // os anéis das juntas dividem peso: a pele não abre ao dobrar
+      expect(shared).toBeGreaterThan(50);
+    }
+  });
+
+  it("o que os ossos desenham bate com a pose: a ponta da malha fica no marcador da ponta, dobrada e com o celular", () => {
+    const { hands, scene, camera } = setup();
+    hands.phone("open");
+    hands.debug.step(1.2, {});
+    scene.updateMatrixWorld(true);
+    const [left] = skinned(camera).filter((m) => m.name === "mao-esquerda-malha");
+    const tip = hands.debug.rig().tips[9].getWorldPosition(new THREE.Vector3());
+    const v = new THREE.Vector3();
+    let nearest = Infinity;
+    const count = left.geometry.getAttribute("position").count;
+    for (let i = 0; i < count; i++) nearest = Math.min(nearest, left.getVertexPosition(i, v).applyMatrix4(left.matrixWorld).distanceTo(tip));
+    // a ponta do polegar é uma esfera de raio 6,2 mm (× escala da mão): os vértices dela ficam a esse raio do centro
+    expect(nearest).toBeLessThan(0.0062 * 1.12 + 0.0005);
   });
 });
 
@@ -96,14 +157,22 @@ describe("mãos · descarte", () => {
     const collect = (o: THREE.Object3D) => o.traverse((c) => c instanceof THREE.Mesh && geos.add(c.geometry));
     camera.children.forEach(collect);
     collect(hands.body);
-    expect(geos.size).toBeGreaterThan(60);
+    expect(geos.size).toBeGreaterThan(10);
     const disposed = new Set<THREE.BufferGeometry>();
     for (const geo of geos) geo.addEventListener("dispose", () => disposed.add(geo));
     let materialDisposes = 0;
     for (const m of materials) m.addEventListener("dispose", () => (materialDisposes += 1));
+    // os esqueletos também saem (a textura de ossos é da GPU e não passa pelo kit)
+    let boneTextures = 0;
+    camera.traverse((o) => {
+      if (!(o instanceof THREE.SkinnedMesh)) return;
+      o.skeleton.computeBoneTexture();
+      o.skeleton.boneTexture?.addEventListener("dispose", () => (boneTextures += 1));
+    });
     const cameraBefore = camera.children.length;
     hands.dispose();
     expect(disposed.size).toBe(geos.size);
+    expect(boneTextures).toBe(2);
     expect(camera.children.length).toBe(cameraBefore - 2);
     expect(scene.getObjectByName("corpo-sombra")).toBeUndefined();
     expect(materialDisposes).toBe(0);
@@ -113,16 +182,8 @@ describe("mãos · descarte", () => {
 describe("mãos · polegar", () => {
   it("o polegar fica junto do tubo (nenhum vértice a mais de 5,5 cm do eixo; o tenar chega a 4,6): sem falange torta para fora", () => {
     const { hands } = setup();
-    const rig = hands.debug.rig();
-    rig.grip.updateWorldMatrix(true, true);
-    const inv = new THREE.Matrix4().copy(rig.grip.matrixWorld).invert();
-    const v = new THREE.Vector3();
     let max = 0;
-    for (const m of rig.thumb) {
-      m.updateWorldMatrix(true, false);
-      const pos = m.geometry.getAttribute("position");
-      for (let i = 0; i < pos.count; i++) max = Math.max(max, Math.hypot(...v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld).applyMatrix4(inv).toArray().slice(0, 2)));
-    }
+    forEachVertex(hands, hands.debug.rig().thumb, (v) => (max = Math.max(max, Math.hypot(v.x, v.y))));
     expect(max).toBeLessThan(0.055);
   });
 });

@@ -28,7 +28,7 @@ export const LAB_MODELS = {
   porta: { label: "porta", group: "cinza", budget: { triangles: 2210, calls: 43 } },
   tapete: { label: "tapete", group: "cinza", budget: { triangles: 1760, calls: 7 } },
   lampada: { label: "luminária pendente", group: "cinza", budget: { triangles: 720, calls: 6 } },
-  maos: { label: "mão da lanterna (a esquerda só sai com o celular)", group: "jogador", budget: { triangles: 1860, calls: 53 }, goal: { triangles: 4000, calls: 8 } },
+  maos: { label: "mão da lanterna (a esquerda só sai com o celular)", group: "jogador", budget: { triangles: 1900, calls: 5 }, goal: { triangles: 4000, calls: 8 } },
   "celular-fechado": { label: "celular flip (fechado)", group: "jogador", budget: { triangles: 4270, calls: 4 }, goal: { triangles: 3500, calls: 4 } },
   "celular-aberto": { label: "celular flip (aberto)", group: "jogador", budget: { triangles: 4270, calls: 4 }, goal: { triangles: 3500, calls: 4 } },
   // Casca da Antessala (B8), sem o lote: na sala o estático vira uma malha por material (o número da sala é outro).

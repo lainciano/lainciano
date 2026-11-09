@@ -3,7 +3,7 @@ import { createInertia, INERTIA } from "./inertia";
 
 /**
  * Máquina de estados das mãos (lógica pura, sem three): devolve a pose de cada quadro e os eventos. O `hands.ts`
- * só aplica a pose a grupos já montados (nada de geometria por quadro).
+ * só aplica a pose aos ossos já montados (nada de geometria por quadro).
  *
  * - Mão direita: `held` → `holstering` → `holstered` (painel ou celular aberto: a lanterna desce e sai do quadro)
  *   → `drawing` → `held`. Reverter no meio continua de onde está (o fator `holster` é contínuo).

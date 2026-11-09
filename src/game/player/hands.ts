@@ -2,7 +2,8 @@ import type * as THREE from "three";
 import { protoColor, type MaterialKit } from "../render/materials";
 import { chamferBox } from "../render/shapes";
 import { createHandsAnim, MAX_PRESSES, type HandsInput, type HandsPose, type IdleKind, type PhoneState } from "./handsAnim";
-import { drawAnodized, drawKnurl, drawNail, drawSkin, drawSkinBack, drawSleeve, knob, palmGeo, phalanx, sleeveGeo } from "./handsParts";
+import { createSkinBuilder, mergePieces, pieceMatrix, ringWeight, WHOLE_UV, type MergePiece, type PieceOptions, type SkinSelection, type UvRect } from "./handSkin";
+import { ATLAS, drawSkinAtlas, drawSleeveAtlas, drawTorchAtlas, knob, nailCap, palmGeo, phalanx, SKIN_TILES, sleeveGeo, SLEEVE_TILES, TORCH_TILES } from "./handsParts";
 import { createPhoneModel, type PhoneKey, type PhoneModel } from "./phone";
 import { createPhoneHold, createThumbSolver, GRIP, GRIP_TWIST, LID_CLEARANCE, LTHUMB, THUMB_CMC, THUMB_MCP_ON_PHONE } from "./phoneHold";
 
@@ -19,6 +20,9 @@ import { createPhoneHold, createThumbSolver, GRIP, GRIP_TWIST, LID_CLEARANCE, LT
  * pegada não fecha mais as juntas (só afrouxar abre); o aperto aparece no polegar.
  * - A `SpotLight` (sombra 512²) sai da cabeça; apagada, intensidade 0 e o mapa de sombra não é redesenhado.
  * - A animação é toda do `handsAnim.ts` (puro); aqui só se aplica a pose (sem alocar por quadro).
+ * - Desenho (B14, `handSkin.ts`): cada mão é uma `SkinnedMesh` (pele e manga, 2 chamadas); as juntas e os pedaços do
+ *   polegar são ossos. A lanterna é uma malha só (atlas e lente) e a cúpula do botão, que afunda, a única peça solta.
+ *   Elas não projetam sombra (quem projeta é o corpo), então a malha com ossos não entra na passada de sombra.
  * - Corpo: tronco, braços e pernas com `colorWrite`/`depthWrite` desligados (só a sombra aparece).
  */
 
@@ -28,17 +32,19 @@ export type StudioView = { hand: "right" | "left" | "phone" | "grip"; angle: "fr
 export type HandsRig = {
   grip: THREE.Group;
   tubeR: number;
-  /** Falanges, nós e pontas dos dedos que abraçam o tubo. */
-  fingers: THREE.Mesh[];
+  /** Falanges, nós e pontas dos dedos que abraçam o tubo (vértices na malha da mão). */
+  fingers: SkinSelection;
   thumbTip: THREE.Object3D;
-  /** Tenar, falanges, nó, ponta e unha do polegar. */
-  thumb: THREE.Mesh[];
+  /** Tenar, falanges, nó, ponta e unha do polegar (vértices na malha da mão). */
+  thumb: SkinSelection;
   button: THREE.Object3D;
   flash: THREE.SpotLight;
   /** z (no `grip`) da frente da cabeça. */
   headFront: number;
   /** Triângulos de cada mão (sem a manga e sem a lanterna). */
   triangles: { right: number; left: number };
+  /** Marcadores nas pontas: 4 dedos e polegar da direita, 4 dedos e polegar da esquerda (o teste de poses lê daqui). */
+  tips: THREE.Object3D[];
 };
 
 export type Hands = {
@@ -132,7 +138,11 @@ const KNUCKLE_ANGLE = -0.7;
 /** Escala das mãos no quadro (a silhueta precisa ler no canto sem tapar a cena). */
 const HAND_SCALE = 1.12;
 
-const triangles = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.getAttribute("position").count) / 3;
+/** Índices dos materiais das mãos e da lanterna. */
+const SKIN = 0;
+const SLEEVE = 1;
+const TORCH_BODY = 0;
+const TORCH_LENS = 1;
 
 export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE.Camera, scene: THREE.Scene, o: HandsOptions): Hands {
   const T = three;
@@ -142,32 +152,14 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
     return geo;
   };
   const meshes: THREE.Mesh[] = [];
-  let counting: "right" | "left" | null = null;
-  const tri = { right: 0, left: 0 };
-  const mesh = (geo: THREE.BufferGeometry, mat: THREE.Material, parent: THREE.Object3D, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
-    const m = new T.Mesh(g(geo), mat);
-    m.position.set(x, y, z);
-    m.rotation.set(rx, ry, rz);
-    m.castShadow = false;
-    m.receiveShadow = true;
-    parent.add(m);
-    meshes.push(m);
-    if (counting) tri[counting] += triangles(geo);
-    return m;
-  };
   const cbox = (w: number, h: number, d: number, c: number) => chamferBox(T, w, h, d, { chamfer: c, seg: 20, uv: { mode: "face" } });
 
-  // pele um pouco mais clara e com um leve brilho próprio: a silhueta lê contra o fundo escuro
-  const skin = kit.phong({ map: kit.texture("jogador:pele", drawSkin, 64), shininess: 16, specular: 0x1a100c, emissive: 0x120a07 });
-  const skinBack = kit.phong({ map: kit.texture("jogador:dorso", drawSkinBack, 64), shininess: 16, specular: 0x1a100c, emissive: 0x120a07 });
-  const nail = kit.phong({ map: kit.texture("jogador:unha", drawNail, 64), shininess: 50, emissive: 0x100806 });
-  const sleeve = kit.phong({ map: kit.texture("jogador:manga", drawSleeve, 64), shininess: 4, emissive: 0x050505 });
-  const cuff = kit.phong({ color: 0x3d3d38, shininess: 4, emissive: 0x050505 });
-  const knurl = kit.phong({ map: kit.texture("jogador:lanterna", drawKnurl, 64), shininess: 30 });
-  const anodized = kit.phong({ map: kit.texture("jogador:anodizado", drawAnodized, 64), shininess: 45, specular: 0x202024 });
+  // pele um pouco mais clara e com um leve brilho próprio: a silhueta lê contra o fundo escuro. Pele, dorso e unha
+  // dividem um atlas (um material, uma chamada de desenho); o mesmo para a manga e o punho e para o corpo da lanterna.
+  const skin = kit.phong({ map: kit.texture("jogador:pele", drawSkinAtlas, ATLAS), shininess: 16, specular: 0x1a100c, emissive: 0x120a07 });
+  const sleeve = kit.phong({ map: kit.texture("jogador:manga", drawSleeveAtlas, ATLAS), shininess: 4, emissive: 0x050505 });
+  const torchBody = kit.phong({ map: kit.texture("jogador:lanterna", drawTorchAtlas, ATLAS), shininess: 45, specular: 0x202024 });
   const rubber = kit.phong({ color: 0x0e0e0e, shininess: 4 });
-  const bezel = kit.phong({ color: 0x77777e, specular: 0x404040, shininess: 70 });
-  const reflector = kit.phong({ color: 0xb8b4a8, specular: 0x606060, shininess: 90 });
   const lens = kit.basic({ color: 0x4a4740 });
 
   /* ------------------------------------------------ mão direita com a lanterna */
@@ -179,30 +171,49 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
   right.add(grip);
 
   const along = Math.PI / 2;
-  const tube = (r0: number, r1: number, z0: number, z1: number, mat: THREE.Material, seg = 12, hs = 1) =>
-    mesh(new T.CylinderGeometry(r1, r0, z1 - z0, seg, hs), mat, grip, 0, 0, (z0 + z1) / 2, along);
-  tube(TORCH.r, TORCH.r, TORCH.knurl[0], TORCH.knurl[1], knurl, 12, 3);
-  tube(TORCH.r, TORCH.r, TORCH.band[0], TORCH.band[1], anodized, 12, 2);
+  const torchPieces: MergePiece[] = [];
+  const torchPiece = (geo: THREE.BufferGeometry, rect: UvRect, o: PieceOptions, material = TORCH_BODY, parent?: THREE.Matrix4) => {
+    const matrix = pieceMatrix(T, o);
+    if (parent) matrix.premultiply(parent);
+    torchPieces.push({ geo, matrix, material, rect });
+  };
+  const tube = (r0: number, r1: number, z0: number, z1: number, rect: UvRect, seg = 12, hs = 1) =>
+    torchPiece(new T.CylinderGeometry(r1, r0, z1 - z0, seg, hs), rect, { at: [0, 0, (z0 + z1) / 2], rot: [along, 0, 0] });
+  tube(TORCH.r, TORCH.r, TORCH.knurl[0], TORCH.knurl[1], TORCH_TILES.knurl, 12, 3);
+  tube(TORCH.r, TORCH.r, TORCH.band[0], TORCH.band[1], TORCH_TILES.anodized, 12, 2);
   const bellProfile = [
     [TORCH.r, 0],
     [TORCH.r + 0.0008, 0.012],
     [TORCH.headR - 0.001, 0.034],
     [TORCH.headR, TORCH.head[1] - TORCH.head[0]],
   ].map(([r, y]) => new T.Vector2(r, y));
-  mesh(new T.LatheGeometry(bellProfile, 14), anodized, grip, 0, 0, TORCH.head[1], -along);
-  mesh(new T.TorusGeometry(TORCH.headR - 0.0015, 0.0022, 6, 18), bezel, grip, 0, 0, TORCH.head[0]);
-  mesh(new T.RingGeometry(0.0075, TORCH.headR - 0.003, 16), reflector, grip, 0, 0, TORCH.head[0] + 0.0012, 0, Math.PI);
-  mesh(new T.CircleGeometry(0.0078, 12), lens, grip, 0, 0, TORCH.head[0] + 0.0008, 0, Math.PI);
-  tube(TORCH.r + 0.001, TORCH.r + 0.001, TORCH.tail[0], TORCH.tail[1], anodized, 12, 1);
-  mesh(new T.TorusGeometry(0.0055, 0.0013, 5, 10), bezel, grip, 0, -0.004, TORCH.tail[1] + 0.004, 0, Math.PI / 2);
+  torchPiece(new T.LatheGeometry(bellProfile, 14), TORCH_TILES.anodized, { at: [0, 0, TORCH.head[1]], rot: [-along, 0, 0] });
+  torchPiece(new T.TorusGeometry(TORCH.headR - 0.0015, 0.0022, 6, 18), TORCH_TILES.bezel, { at: [0, 0, TORCH.head[0]] });
+  torchPiece(new T.RingGeometry(0.0075, TORCH.headR - 0.003, 16), TORCH_TILES.reflector, { at: [0, 0, TORCH.head[0] + 0.0012], rot: [0, Math.PI, 0] });
+  torchPiece(new T.CircleGeometry(0.0078, 12), WHOLE_UV, { at: [0, 0, TORCH.head[0] + 0.0008], rot: [0, Math.PI, 0] }, TORCH_LENS);
+  tube(TORCH.r + 0.001, TORCH.r + 0.001, TORCH.tail[0], TORCH.tail[1], TORCH_TILES.anodized, 12, 1);
+  torchPiece(new T.TorusGeometry(0.0055, 0.0013, 5, 10), TORCH_TILES.bezel, { at: [0, -0.004, TORCH.tail[1] + 0.004], rot: [0, Math.PI / 2, 0] });
   const btn = new T.Group();
   const ba = TORCH.button.angle;
   btn.position.set(Math.cos(ba) * TORCH.r, Math.sin(ba) * TORCH.r, TORCH.button.z);
   btn.rotation.z = ba - Math.PI / 2;
+  btn.updateMatrix();
   grip.add(btn);
-  mesh(cbox(0.013, 0.004, 0.02, 0.0012), anodized, btn, 0, 0.0015, 0);
-  const dome = mesh(new T.SphereGeometry(0.0055, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), rubber, btn, 0, 0.0034, 0);
+  torchPiece(cbox(0.013, 0.004, 0.02, 0.0012), TORCH_TILES.anodized, { at: [0, 0.0015, 0] }, TORCH_BODY, btn.matrix);
+  const torchMerged = mergePieces(T, torchPieces, false);
+  for (const p of torchPieces) p.geo.dispose();
+  const torch = new T.Mesh(g(torchMerged.geometry), [torchBody, lens]);
+  torch.name = "lanterna-malha";
+  torch.receiveShadow = true;
+  grip.add(torch);
+  meshes.push(torch);
+  // a cúpula afunda com o polegar: é a única peça solta da mão
+  const dome = new T.Mesh(g(new T.SphereGeometry(0.0055, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2)), rubber);
+  dome.position.set(0, 0.0034, 0);
   dome.scale.set(1, 0.55, 1.25);
+  dome.receiveShadow = true;
+  btn.add(dome);
+  meshes.push(dome);
 
   const flash = new T.SpotLight(protoColor(T, FLASH.color), 0, FLASH.distance, FLASH.angle, FLASH.penumbra, FLASH.decay);
   flash.name = "lanterna";
@@ -219,138 +230,166 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
   flash.shadow.camera.far = FLASH_SHADOW.far;
   flash.shadow.autoUpdate = false;
 
-  counting = "right";
-  const handR = new T.Group();
-  grip.add(handR);
+  const skinR = createSkinBuilder(T);
+  const handR = skinR.bone(grip);
   const palmAngle = 0.05;
   const palmR = TORCH.r + 0.0145;
-  mesh(palmGeo(T, 0.028, 0.046, 0.088, "x"), skinBack, handR, Math.cos(palmAngle) * palmR, Math.sin(palmAngle) * palmR, 0.008, 0, 0, palmAngle);
+  const skinPiece = (rect: UvRect = SKIN_TILES.skin) => ({ material: SKIN, rect });
+  skinR.piece(palmGeo(T, 0.028, 0.046, 0.088, "x"), handR, { ...skinPiece(SKIN_TILES.back), at: [Math.cos(palmAngle) * palmR, Math.sin(palmAngle) * palmR, 0.008], rot: [0, 0, palmAngle] });
 
-  type Chain = { joints: THREE.Group[]; bends: number[] };
+  const tips: THREE.Object3D[] = [];
+  const tipMark = (parent: THREE.Object3D, x: number, y: number, z: number) => {
+    const t = new T.Object3D();
+    t.position.set(x, y, z);
+    parent.add(t);
+    return t;
+  };
+  type Chain = { joints: THREE.Bone[]; bends: number[] };
   const chains: Chain[] = [];
-  const fingerMeshes: THREE.Mesh[] = [];
+  const fingerPieces: MergePiece[] = [];
   for (const f of FINGERS) {
     // folga: o nó (1,06·r0) também fica fora do tubo
     const d = TORCH.r + f.r0 * 1.06 + 0.0004;
     const alphas = f.l.map((l) => 2 * Math.atan(l / (2 * d)));
     const kr = d / Math.cos(alphas[0] / 2);
-    const root = new T.Group();
+    const root = skinR.bone(handR);
     root.position.set(Math.cos(KNUCKLE_ANGLE) * kr, Math.sin(KNUCKLE_ANGLE) * kr, f.z);
     root.rotation.z = KNUCKLE_ANGLE - alphas[0] / 2 - Math.PI / 2;
-    handR.add(root);
-    const joints: THREE.Group[] = [];
-    let parent: THREE.Object3D = root;
+    const bones = [root];
+    for (let i = 1; i < f.l.length; i++) {
+      const joint = skinR.bone(bones[i - 1]);
+      joint.position.set(f.l[i - 1], 0, 0);
+      bones.push(joint);
+    }
     let r: number = f.r0;
     f.l.forEach((l, i) => {
-      if (i > 0) {
-        const joint = new T.Group();
-        joint.position.set(f.l[i - 1], 0, 0);
-        parent.add(joint);
-        joints.push(joint);
-        parent = joint;
-      }
+      const bone = bones[i];
+      const id = skinR.index(bone);
+      const prev = i > 0 ? skinR.index(bones[i - 1]) : null;
+      const next = i < f.l.length - 1 ? skinR.index(bones[i + 1]) : null;
       const rEnd = f.r0 + ((f.r1 - f.r0) * (i + 1)) / 3;
-      fingerMeshes.push(mesh(knob(T, r * 1.06), skin, parent));
-      fingerMeshes.push(mesh(phalanx(T, l, r, rEnd, 0.06), skin, parent));
+      fingerPieces.push(skinR.piece(knob(T, r * 1.06), bone, skinPiece()));
+      fingerPieces.push(skinR.piece(phalanx(T, l, r, rEnd, 0.06), bone, { ...skinPiece(), weight: (x) => ringWeight(x / l, id, prev, next) }));
       if (i === 2) {
-        fingerMeshes.push(mesh(knob(T, rEnd * 1.02), skin, parent, l));
-        mesh(new T.BoxGeometry(l * 0.5, 0.0016, rEnd * 1.25), nail, parent, l * 0.66, rEnd * 0.92, 0);
+        fingerPieces.push(skinR.piece(knob(T, rEnd * 1.02), bone, { ...skinPiece(), at: [l, 0, 0] }));
+        skinR.piece(nailCap(T, l * 0.27, rEnd * 0.66, 0.0012), bone, { ...skinPiece(SKIN_TILES.nail), at: [l * 0.7, rEnd * 0.98, 0] });
+        tips.push(tipMark(bone, l, 0, 0));
       }
       r = rEnd;
     });
-    chains.push({ joints, bends: alphas.slice(1).map((a, i) => -(alphas[i] + a) / 2) });
+    chains.push({ joints: bones.slice(1), bends: alphas.slice(1).map((a, i) => -(alphas[i] + a) / 2) });
   }
 
   // polegar: base carnuda (tenar) no alto da palma, duas falanges por cima do tubo até o botão
   const thumbBase = new T.Vector3(Math.cos(0.75) * (TORCH.r + 0.016), Math.sin(0.75) * (TORCH.r + 0.016), 0.012);
-  const thenar = mesh(knob(T, 0.013), skin, handR, thumbBase.x + 0.004, thumbBase.y - 0.004, thumbBase.z + 0.008);
-  thenar.scale.set(1.25, 0.95, 1.6);
-  // comprimento 1 ao longo de +z (o `bone` estica só em z): o arco tem de ser absoluto (~1,5 mm), não 5 % de 1 m
-  const thumbGeo = (r0: number, r1: number, sides = 6) => {
-    const geo = phalanx(T, 1, r0, r1, 0.0015, sides);
+  const thumbMid = new T.Vector3(Math.cos(1.2) * (TORCH.r + 0.017), Math.sin(1.2) * (TORCH.r + 0.017), -0.012);
+  const tipPos = new T.Vector3();
+  const thumbTipAt = (press: number) => {
+    const tipR = TORCH.r + 0.0062 + 0.0074 - press * 0.002;
+    return tipPos.set(Math.cos(ba) * tipR, Math.sin(ba) * tipR, TORCH.button.z - 0.004);
+  };
+  const thenar = skinR.piece(knob(T, 0.013), handR, { ...skinPiece(), at: [thumbBase.x + 0.004, thumbBase.y - 0.004, thumbBase.z + 0.008], scale: [1.25, 0.95, 1.6] });
+  // falange ao longo de +z (o `bone` estica só em z), no comprimento de descanso: o arco é absoluto (~1,5 mm)
+  const thumbGeo = (len: number, r0: number, r1: number, sides = 6) => {
+    const geo = phalanx(T, len, r0, r1, 0.0015 / len, sides);
     geo.rotateY(-Math.PI / 2);
     return geo;
   };
-  const thumbProx = mesh(thumbGeo(0.0098, 0.0088), skin, handR);
-  const thumbDist = mesh(thumbGeo(0.0088, 0.0074), skin, handR);
-  const thumbJoint = mesh(knob(T, 0.0098), skin, handR);
-  const thumbTip = mesh(knob(T, 0.0076), skin, handR);
-  const thumbNail = mesh(new T.BoxGeometry(0.011, 0.0016, 0.011), nail, handR);
-  counting = null;
+  const thumbProxLen = thumbBase.distanceTo(thumbMid);
+  const thumbDistLen = thumbMid.distanceTo(thumbTipAt(0));
+  const thumbProx = skinR.bone(handR);
+  const thumbDist = skinR.bone(handR);
+  const thumbJoint = skinR.bone(handR);
+  const thumbTip = skinR.bone(handR);
+  const thumbNail = skinR.bone(handR);
+  const thumbPieces = [
+    thenar,
+    skinR.piece(thumbGeo(thumbProxLen, 0.0098, 0.0088), thumbProx, skinPiece()),
+    skinR.piece(thumbGeo(thumbDistLen, 0.0088, 0.0074), thumbDist, skinPiece()),
+    skinR.piece(knob(T, 0.0098), thumbJoint, skinPiece()),
+    skinR.piece(knob(T, 0.0076), thumbTip, skinPiece()),
+    // a ponta livre vai para a frente da lanterna (−z)
+    skinR.piece(nailCap(T, 0.0052, 0.0052, 0.0013), thumbNail, { ...skinPiece(SKIN_TILES.nail), rot: [0, Math.PI / 2, 0] }),
+  ];
 
   const target = new T.Vector3();
-  const thumbMid = new T.Vector3(Math.cos(1.2) * (TORCH.r + 0.017), Math.sin(1.2) * (TORCH.r + 0.017), -0.012);
-  const tipPos = new T.Vector3();
   const tipDir = new T.Vector3();
-  /** Liga dois pontos (no espaço de `frame`) com uma falange (geometria de comprimento 1 ao longo de +z). */
-  const boneIn = (m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3, frame: THREE.Object3D) => {
+  /** Liga dois pontos (no espaço de `frame`) com uma falange de comprimento `rest` ao longo de +z. */
+  const boneIn = (m: THREE.Bone, a: THREE.Vector3, b: THREE.Vector3, frame: THREE.Object3D, rest: number) => {
     m.position.copy(a);
-    m.scale.set(1, 1, a.distanceTo(b));
+    m.scale.set(1, 1, a.distanceTo(b) / rest);
     m.lookAt(target.copy(b).applyMatrix4(frame.matrixWorld));
   };
-  const bone = (m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3) => boneIn(m, a, b, handR);
   const placeThumb = (press: number) => {
-    const tipR = TORCH.r + 0.0062 + 0.0074 - press * 0.002;
-    tipPos.set(Math.cos(ba) * tipR, Math.sin(ba) * tipR, TORCH.button.z - 0.004);
+    thumbTipAt(press);
     handR.updateWorldMatrix(true, false);
-    bone(thumbProx, thumbBase, thumbMid);
-    bone(thumbDist, thumbMid, tipPos);
+    boneIn(thumbProx, thumbBase, thumbMid, handR, thumbProxLen);
+    boneIn(thumbDist, thumbMid, tipPos, handR, thumbDistLen);
     thumbJoint.position.copy(thumbMid);
     thumbTip.position.copy(tipPos);
     // unha no dorso da ponta, voltada para fora do tubo
     tipDir.set(Math.cos(ba), Math.sin(ba), 0);
-    thumbNail.position.copy(tipPos).addScaledVector(tipDir, 0.0068);
+    thumbNail.position.copy(tipPos).addScaledVector(tipDir, 0.0066);
     thumbNail.rotation.set(0, 0, ba - Math.PI / 2);
     dome.position.y = 0.0034 - press * 0.0015;
   };
 
   // pulso afilando para o antebraço, punho e manga (atrás, abaixo e à direita, sem encostar na tampa)
-  const wrist = new T.Group();
+  const wrist = skinR.bone();
   wrist.position.set(0.044, -0.026, 0.064);
   wrist.lookAt(0.044 + 0.25, -0.026 - 0.38, 0.064 + 1);
   handR.add(wrist);
-  mesh(new T.CylinderGeometry(0.0225, 0.027, 0.06, 8, 1, true), skin, wrist, 0, 0, 0.004, along);
-  mesh(new T.CylinderGeometry(0.0465, 0.048, 0.034, 10, 1, true), cuff, wrist, 0, 0, 0.045, along);
-  mesh(sleeveGeo(T, 0.044, 0.052, 0.32), sleeve, wrist, 0, 0, 0.2, along);
+  const sleevePiece = (rect: UvRect) => ({ material: SLEEVE, rect });
+  /**
+   * Boca da manga, do pulso até dentro do punho: o tubo aberto deixava ver o fundo por dentro (achado da B2). A borda
+   * larga entra no punho em vez de encostar na dele: duas bordas coincidentes abrem fresta com o tremor PSX.
+   */
+  const sleeveMouth = (rWrist: number, rCuff: number, depth: number) => new T.CylinderGeometry(rCuff, rWrist, depth, 10, 1, true);
+  skinR.piece(new T.CylinderGeometry(0.0225, 0.027, 0.06, 8, 1, true), wrist, { ...skinPiece(), at: [0, 0, 0.004], rot: [along, 0, 0] });
+  skinR.piece(sleeveMouth(0.023, 0.046, 0.0135), wrist, { ...sleevePiece(SLEEVE_TILES.cuff), at: [0, 0, 0.0255], rot: [along, 0, 0] });
+  skinR.piece(new T.CylinderGeometry(0.0465, 0.048, 0.034, 10, 1, true), wrist, { ...sleevePiece(SLEEVE_TILES.cuff), at: [0, 0, 0.045], rot: [along, 0, 0] });
+  skinR.piece(sleeveGeo(T, 0.044, 0.052, 0.32), wrist, { ...sleevePiece(SLEEVE_TILES.sleeve), at: [0, 0, 0.2], rot: [along, 0, 0] });
 
   /* ------------------------------------------------ mão esquerda (livre, relaxada) */
   const left = new T.Group();
   left.name = "mao-esquerda";
   left.scale.setScalar(HAND_SCALE);
   camera.add(left);
-  const handL = new T.Group();
-  left.add(handL);
-  mesh(sleeveGeo(T, 0.044, 0.052, 0.34), sleeve, handL, 0, -0.004, 0.21, along);
-  mesh(new T.CylinderGeometry(0.0475, 0.048, 0.035, 10, 1, true), cuff, handL, 0, -0.004, 0.035, along);
-  counting = "left";
-  mesh(new T.CylinderGeometry(0.026, 0.03, 0.03, 8, 1, true), skin, handL, 0, -0.002, 0.005, along);
-  mesh(palmGeo(T, 0.076, 0.03, 0.082, "y"), skinBack, handL, 0, 0, -0.035);
-  const leftChains: THREE.Group[][] = [];
+  const skinL = createSkinBuilder(T);
+  const handL = skinL.bone(left);
+  skinL.piece(sleeveGeo(T, 0.044, 0.052, 0.34), handL, { ...sleevePiece(SLEEVE_TILES.sleeve), at: [0, -0.004, 0.21], rot: [along, 0, 0] });
+  skinL.piece(new T.CylinderGeometry(0.0475, 0.048, 0.035, 10, 1, true), handL, { ...sleevePiece(SLEEVE_TILES.cuff), at: [0, -0.004, 0.035], rot: [along, 0, 0] });
+  skinL.piece(sleeveMouth(0.0255, 0.047, 0.0135), handL, { ...sleevePiece(SLEEVE_TILES.cuff), at: [0, -0.004, 0.01725], rot: [along, 0, 0] });
+  skinL.piece(new T.CylinderGeometry(0.026, 0.03, 0.03, 8, 1, true), handL, { ...skinPiece(), at: [0, -0.002, 0.005], rot: [along, 0, 0] });
+  skinL.piece(palmGeo(T, 0.076, 0.03, 0.082, "y"), handL, { ...skinPiece(SKIN_TILES.back), at: [0, 0, -0.035] });
+  const leftTips: THREE.Object3D[] = [];
+  const leftChains: THREE.Bone[][] = [];
   for (let i = 0; i < 4; i++) {
     const f = FINGERS[i];
-    const base = new T.Group();
+    const base = skinL.bone(handL);
     base.position.set((i - 1.5) * -0.0185, 0.002, -0.074);
-    handL.add(base);
-    const chain: THREE.Group[] = [base];
-    let parent: THREE.Object3D = base;
+    const chain: THREE.Bone[] = [base];
+    for (let k = 1; k < f.l.length; k++) {
+      const joint = skinL.bone(chain[k - 1]);
+      joint.position.set(0, 0, -f.l[k - 1] * 0.86);
+      chain.push(joint);
+    }
     let r: number = f.r0;
     f.l.forEach((l, k) => {
       const len = l * 0.86;
-      if (k > 0) {
-        const joint = new T.Group();
-        joint.position.set(0, 0, -f.l[k - 1] * 0.86);
-        parent.add(joint);
-        chain.push(joint);
-        parent = joint;
-      }
+      const bone = chain[k];
+      const id = skinL.index(bone);
+      const prev = skinL.index(k > 0 ? chain[k - 1] : handL);
+      const next = k < f.l.length - 1 ? skinL.index(chain[k + 1]) : null;
       const rEnd = f.r0 + ((f.r1 - f.r0) * (k + 1)) / 3;
-      mesh(knob(T, r * 1.05), skin, parent);
+      skinL.piece(knob(T, r * 1.05), bone, skinPiece());
       const geo = phalanx(T, len, r, rEnd, 0.06);
       geo.rotateY(Math.PI / 2);
-      mesh(geo, skin, parent);
+      skinL.piece(geo, bone, { ...skinPiece(), weight: (_x, _y, z) => ringWeight(-z / len, id, prev, next) });
       if (k === 2) {
-        mesh(knob(T, rEnd), skin, parent, 0, 0, -len);
-        mesh(new T.BoxGeometry(rEnd * 1.25, 0.0016, len * 0.5), nail, parent, 0, rEnd * 0.92, -len * 0.66);
+        skinL.piece(knob(T, rEnd), bone, { ...skinPiece(), at: [0, 0, -len] });
+        skinL.piece(nailCap(T, len * 0.27, rEnd * 0.66, 0.0012), bone, { ...skinPiece(SKIN_TILES.nail), at: [0, rEnd * 0.98, -len * 0.7], rot: [0, Math.PI / 2, 0] });
+        leftTips.push(tipMark(bone, 0, 0, -len));
       }
       r = rEnd;
     });
@@ -363,22 +402,38 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
   lThumb.position.set(0.036, -0.004, -0.028);
   lThumb.rotation.y = -0.6;
   handL.add(lThumb);
-  const lThenar = mesh(knob(T, 0.012), skin, handL, 0.03, -0.004, -0.018);
-  lThenar.scale.set(1.2, 0.9, 1.6);
+  skinL.piece(knob(T, 0.012), handL, { ...skinPiece(), at: [0.03, -0.004, -0.018], scale: [1.2, 0.9, 1.6] });
   const lThumbTip = new T.Group();
   lThumbTip.position.set(0, 0, -LTHUMB.proximal);
   lThumb.add(lThumbTip);
-  const lMeta = mesh(thumbGeo(0.0118, 0.0098), skin, handL);
-  const lMcp = mesh(knob(T, 0.0099), skin, handL);
+  const lMetaLen = lThumb.position.distanceTo(new T.Vector3(THUMB_CMC.x, THUMB_CMC.y, THUMB_CMC.z));
+  const lMeta = skinL.bone(handL);
+  const lMcp = skinL.bone(handL);
+  const lProx = skinL.bone(handL);
+  const lDist = skinL.bone(handL);
+  const lJoint = skinL.bone(handL);
+  const lTip = skinL.bone(handL);
+  const lNail = skinL.bone(handL);
+  skinL.piece(thumbGeo(lMetaLen, 0.0118, 0.0098), lMeta, skinPiece());
+  skinL.piece(knob(T, 0.0099), lMcp, skinPiece());
   // polegar afilado (8 lados: não lê como cunha de perto), ponta mais fina e unha pequena e curva
-  const lProx = mesh(thumbGeo(0.0092, 0.0082, 8), skin, handL);
-  const lDist = mesh(thumbGeo(0.008, 0.0062, 8), skin, handL);
-  const lJoint = mesh(knob(T, 0.0085), skin, handL);
-  const lTip = mesh(new T.SphereGeometry(LTHUMB.tip, 7, 4), skin, handL);
-  const nailGeo = new T.SphereGeometry(1, 6, 2, 0, Math.PI * 2, 0, Math.PI / 2);
-  nailGeo.scale(0.0037, 0.0011, 0.0047);
-  const lNail = mesh(nailGeo, nail, handL);
-  counting = null;
+  skinL.piece(thumbGeo(LTHUMB.proximal, 0.0092, 0.0082, 8), lProx, skinPiece());
+  skinL.piece(thumbGeo(LTHUMB.distal, 0.008, 0.0062, 8), lDist, skinPiece());
+  skinL.piece(knob(T, 0.0085), lJoint, skinPiece());
+  skinL.piece(new T.SphereGeometry(LTHUMB.tip, 7, 4), lTip, skinPiece());
+  // o `lNail` tem z para a ponta do polegar
+  skinL.piece(nailCap(T, 0.0047, 0.0037, 0.0011), lNail, { ...skinPiece(SKIN_TILES.nail), rot: [0, -Math.PI / 2, 0] });
+
+  // funde as peças com os ossos ainda na pose de ligação (a 1ª pose vem no fim da montagem)
+  const skinMats = [skin, sleeve];
+  const rightSkin = skinR.build(right, skinMats, "mao-direita-malha");
+  const leftSkin = skinL.build(left, skinMats, "mao-esquerda-malha");
+  g(rightSkin.mesh.geometry);
+  g(leftSkin.mesh.geometry);
+  meshes.push(rightSkin.mesh, leftSkin.mesh);
+  const fingerSelection = rightSkin.select(fingerPieces);
+  const thumbSelection = rightSkin.select(thumbPieces);
+  const tri = { right: rightSkin.triangles(SKIN), left: leftSkin.triangles(SKIN) };
   const LEFT_BENDS = [0.6, 0.9, 0.7] as const;
   /**
    * Segurando o celular: a primeira falange corre rente ao verso, a do meio dobra em ~85° pela borda direita e a
@@ -480,10 +535,10 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
       thumb.solve(lThumbBase, fkTip, fkHint);
     }
     handL.updateWorldMatrix(true, false);
-    boneIn(lMeta, lCmc, lThumbBase, handL);
+    boneIn(lMeta, lCmc, lThumbBase, handL, lMetaLen);
     lMcp.position.copy(lThumbBase);
-    boneIn(lProx, lThumbBase, ikMid, handL);
-    boneIn(lDist, ikMid, tipNow, handL);
+    boneIn(lProx, lThumbBase, ikMid, handL, LTHUMB.proximal);
+    boneIn(lDist, ikMid, tipNow, handL, LTHUMB.distal);
     lJoint.position.copy(ikMid);
     lTip.position.copy(tipNow);
     // unha no dorso da ponta (o lado oposto ao da tecla)
@@ -749,13 +804,15 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
           thumbBones: { proximal: lThumbBase.distanceTo(ikMid), distal: ikMid.distanceTo(tipNow) },
         };
       },
-      rig: () => ({ grip, tubeR: TORCH.r, fingers: fingerMeshes, thumbTip, thumb: [thenar, thumbProx, thumbDist, thumbJoint, thumbTip, thumbNail], button: dome, flash, headFront: TORCH.head[0], triangles: { ...tri } }),
+      rig: () => ({ grip, tubeR: TORCH.r, fingers: fingerSelection, thumbTip, thumb: thumbSelection, button: dome, flash, headFront: TORCH.head[0], triangles: { ...tri }, tips: [...tips, thumbTip, ...leftTips, lTip] }),
     },
     dispose() {
       right.removeFromParent();
       left.removeFromParent();
       body.removeFromParent();
       flash.dispose();
+      rightSkin.mesh.skeleton.dispose();
+      leftSkin.mesh.skeleton.dispose();
       phoneModel?.dispose();
       phoneModel = null;
       for (const geo of geometries) geo.dispose();
