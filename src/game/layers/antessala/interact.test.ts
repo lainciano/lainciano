@@ -25,8 +25,8 @@ function fakeKit(): MaterialKit {
   } as unknown as MaterialKit;
 }
 
-async function load() {
-  let state = initialSave(0);
+async function load(initial: Partial<ReturnType<typeof initialSave>> = {}) {
+  let state = { ...initialSave(0), ...initial };
   const save: SaveApi = {
     get: () => state,
     patch: (p) => (state = { ...state, ...p, flags: { ...state.flags, ...(p.flags ?? {}) } }),
@@ -86,6 +86,14 @@ describe("antessala · objetos (B16)", () => {
       expect(o!.roots.length, `${id} tem o que mirar`).toBeGreaterThan(0);
       expect(reach.find((r) => r.id === id)!.ok, `${id} a ${reach.find((r) => r.id === id)!.distance.toFixed(2)} m`).toBe(true);
     }
+  });
+
+  it("recarregar com o save: celular, rádio e regador já pegos somem da sala, e o leitor volta aceso", async () => {
+    const { instance, get } = await load({ flags: { "antessala:celular": true }, items: ["radio", "regador", "cartao"] });
+    expect(get("celular").roots[0].visible).toBe(false);
+    expect(get("radio").roots[0].parent?.visible).toBe(false);
+    expect(get("regador").roots[0].parent?.visible).toBe(false);
+    expect(instance.objects.find((o) => o.id === "celular")!.enabled({ ...initialSave(0), flags: { "antessala:celular": true } })).toBe(false);
   });
 
   it("a carta fica fora do ciclo enquanto o celular está no balcão", async () => {

@@ -19,6 +19,7 @@ import { createEngine, type Engine } from "./engine";
 import { createPostControl } from "./post";
 import { createHintDriver, hintClockRuns, hintGapFrom, type HintDriver } from "./hints";
 import { createPanels, type PanelsUi } from "./panels";
+import { createSeatWatch } from "./seat";
 import { createPhoneFlow, readFlag, type PhoneUi } from "./phone";
 import { createSettingsApplier } from "./settingsApply";
 import type { PhoneAction } from "../shell/phone-menu";
@@ -150,6 +151,8 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
   let layerId: string = save.get().layer;
   let disconnected = false;
   const cleanups: (() => void)[] = [];
+  /** Sentou/levantou: a trilha baixa e volta (também quando o controlador levanta sozinho). */
+  const seat = createSeatWatch((on) => audio.hush(on));
   /** Contexto perdido: o engine (canvas e slot) fica de pé só para ouvir a restauração; `teardown` o solta. */
   let heldEngine: Engine | null = null;
 
@@ -161,6 +164,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
       () => input?.(),
       () => interaction?.dispose(),
       () => examine?.dispose(),
+      () => seat.reset(),
       () => player?.dispose(),
       () => runner?.dispose(),
       ...cleanups.splice(0).reverse(),
@@ -312,7 +316,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     },
     sit: (on) => {
       player?.setSeated(on);
-      audio.hush(on);
+      seat.update(on);
     },
   };
   const post = createPostControl(eng);
@@ -581,6 +585,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
         post.tick(dt);
         runner?.current()?.update(dt, t);
         player?.update(dt);
+        if (player) seat.update(player.seated);
         examine?.update(dt);
         interaction?.update(dt, t);
         hints?.update(dt, hintClockRuns(mode(), paused));

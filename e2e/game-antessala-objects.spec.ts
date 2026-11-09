@@ -88,6 +88,8 @@ test("balcão: celular, carta (só depois do celular), livro com a API em erro, 
   await hydrated(page);
   await expect(page.locator("[data-game-loading]")).toHaveCount(0, { timeout: 60_000 });
   expect((await savedGame(page)).flags["antessala:celular"]).toBe(true);
+  // a sala restaurada esconde o celular pego: não há mais o que mirar
+  expect(await aimAt(page, "celular")).toBe(false);
 });
 
 test("cabideiro, leitor, relógio, gaveta e quadro", async ({ page }, testInfo) => {
