@@ -20,7 +20,9 @@ import {
 } from "./places";
 import { buildBasementDoor, type BasementDoorParts } from "./models/basementDoor";
 import { buildCardReader, type CardReaderParts } from "./models/cardReader";
-import { buildClock, type ClockParts } from "./models/clock";
+import { buildClock, RELIC_SEAT, type ClockParts } from "./models/clock";
+import { buildRelic, RELIC, type RelicParts } from "./models/relic";
+import { buildDrawerContents, type WindingParts } from "./models/winding";
 import { buildCoatRack, type CoatRackParts } from "./models/coatRack";
 import { CAN_AT, COAT_AT, SEEDLING_AT, VITRINE_AT } from "./models/fixtures";
 import { buildSeedling, buildWateringCan, stage as seedlingStageFor, type CanParts, type SeedlingParts, type SeedlingStage } from "./models/seedling";
@@ -32,7 +34,7 @@ import { buildLetter, type LetterParts } from "./models/letter";
 import { buildMug, type MugParts } from "./models/mug";
 import { GUESTBOOK_AT, LETTER_AT, MUG_AT, PHONE_DOCK, PHONE_SEAT, TYPEWRITER_AT } from "./models/onCounter";
 import { createPhoneModel, type PhoneModel } from "../../player/phone";
-import { buildPadlock, wheelCenter } from "./models/padlock";
+import { buildPadlock, PADLOCK, WHEELS, wheelCenter } from "./models/padlock";
 import { buildPhoneDock, type PhoneDockParts } from "./models/phoneDock";
 import { buildPlaque, type PlaqueParts } from "./models/plaque";
 import { buildHeater, type HeaterParts } from "./models/heater";
@@ -189,7 +191,7 @@ export type AntessalaScene = {
   /** O lado sul/leste e o parapeito (B13): o cabideiro com o casaco e o chapéu, a vitrine e a muda com o regador (a B20 troca o estágio com `seedling.setStage`). */
   fixtures: { coatRack: CoatRackParts; vitrine: AntessalaVitrineParts; seedling: SeedlingParts; can: CanParts };
   /** Para as interações (B16): o celular na base (esconde ao pegar), a gaveta e o cadeado, e a caixa de acerto de cada objeto estático. */
-  parts: { seat: THREE.Group; drawer: THREE.Group; padlock: ReturnType<typeof buildPadlock>; hits: Record<string, THREE.Object3D> };
+  parts: { seat: THREE.Group; drawer: THREE.Group; padlock: ReturnType<typeof buildPadlock>; hits: Record<string, THREE.Object3D>; winding: WindingParts; relic: RelicParts; lockPieces: THREE.Object3D[]; lockShackle: THREE.Object3D };
 };
 
 /** Caixa de acerto invisível por objeto estático (id → malha). Material `visible: false`: nada desenha, a mira acerta. */
@@ -349,6 +351,26 @@ export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () 
   padlock.root.position.set(PADLOCK_AT.x, PADLOCK_AT.y, PADLOCK_AT.z);
   padlock.root.rotation.y = PADLOCK_AT.ry;
   root.add(padlock.root);
+  const winding = buildDrawerContents(m, drawer);
+  // alvos do painel de foco do cadeado (B18): uma caixa invisível por roda (um pouco à frente, para o raio pegar) e uma na argola
+  const lockMat = m.own(new m.T.MeshBasicMaterial({ visible: false }));
+  const lockPieces: THREE.Object3D[] = [];
+  for (let i = 0; i < WHEELS; i++) {
+    const [wx, wy, wz] = wheelCenter(i);
+    const box = new m.T.Mesh(m.own(new m.T.BoxGeometry(PADLOCK.wheel.pitch * 0.94, PADLOCK.wheel.r * 2.2, PADLOCK.wheel.r * 2.2)), lockMat);
+    box.position.set(wx, wy, wz + 0.006);
+    box.name = `alvo:roda-${i}`;
+    box.castShadow = false;
+    box.receiveShadow = false;
+    padlock.root.add(box);
+    lockPieces.push(box);
+  }
+  const lockShackle = new m.T.Mesh(m.own(new m.T.BoxGeometry(PADLOCK.shackle.legX * 2.3, 0.024, 0.016)), lockMat);
+  lockShackle.position.set(0, PADLOCK.shackle.topY - 0.004, 0);
+  lockShackle.name = "alvo:argola";
+  lockShackle.castShadow = false;
+  lockShackle.receiveShadow = false;
+  padlock.root.add(lockShackle);
   await step();
   // sobre o balcão (B10): a máquina, o livro, a caneca e a carta ficam soltos (a B16 os torna interativos, a B19 mexe na caneca
   // e na folha) com a luz fixa assada onde estão; a base do celular e o fio são estáticos e vão para o lote
@@ -457,15 +479,28 @@ export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () 
   // Alvos da mira (B16): o que vai para o lote perde as malhas, então cada objeto estático interativo ganha uma caixa de acerto
   // invisível (nenhuma chamada de desenho) do tamanho dele, medida ANTES de o lote esvaziar as peças.
   const hits = buildHitBoxes(m, root, { relogio: clock.root, quadro: corkboard.root, leitor: reader.root, placa: plaque.root, allstar: sneakers.root, muda: seedling.root, vitrine: vitrine.root, sofa: sofa.root, janela: win.root, shape: shape.root }, { casaco: { obj: coatRack.coat, size: [0.5, 0.75, 0.42], offset: [0, -0.4, 0] }, chapeu: { obj: coatRack.hat, size: [0.34, 0.18, 0.34], offset: [0, 0.04, 0] }, radio: { obj: radio.root, size: [0.12, 0.05, 0.08], offset: [0, 0.02, 0] }, regador: { obj: can.root, size: [0.13, 0.2, 0.26], offset: [0, 0.09, 0.03] } });
+  // a relíquia no compartimento (escondida até a portinhola abrir) e a caixa de acerto dela, à frente da portinhola: a caixa
+  // do relógio inteiro (alvo:relogio) fica atrás desta e a tamparia
+  const relic = buildRelic(m);
+  relic.root.position.set(RELIC_SEAT.x, RELIC_SEAT.y + RELIC.r + 0.003, RELIC_SEAT.z);
+  relic.root.rotation.x = -0.28;
+  relic.root.visible = false;
+  clock.root.add(relic.root);
+  const relicHit = new m.T.Mesh(m.own(new m.T.BoxGeometry(0.22, 0.325, 0.06)), m.own(new m.T.MeshBasicMaterial({ visible: false })));
+  relicHit.position.set(0, 0.2375, 0.13);
+  relicHit.name = "alvo:reliquia";
+  relicHit.castShadow = false;
+  relicHit.receiveShadow = false;
+  clock.root.add(relicHit);
   batch.build(root);
   // o que ficou solto e um dia se mexe recebe a mesma luz fixa, assada onde está (sem luz real nova)
   const bakeOpts = { material: (mat: THREE.Material) => m.kit.baked(mat), bake };
-  bakeAtRest(m.T, [...north.leaves, ceiling.oddity.tubes, drawer, padlock.root, typewriter.root, guestbook.root, mug.root, letter.root, phone.root, clock.pendulum, clock.door, basementDoor.root, radio.root, shape.deck, seedling.plant, can.root], root, bakeOpts);
+  bakeAtRest(m.T, [...north.leaves, ceiling.oddity.tubes, drawer, padlock.root, typewriter.root, guestbook.root, mug.root, letter.root, phone.root, clock.pendulum, clock.door, basementDoor.root, radio.root, relic.root, shape.deck, seedling.plant, can.root], root, bakeOpts);
   bakeWheels(m, padlock, bakeOpts);
   bakeKeys(m, typewriter, root, bakeOpts);
   compactMaterialGroups(m.T, root);
   // o material que está de fato nos tubos (o gêmeo assado): é ele que a estranheza acende
   const tubeMesh = ceiling.oddity.tubes.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh | undefined;
   const tube = (tubeMesh?.material ?? ceiling.oddity.tube) as THREE.MeshPhongMaterial;
-  return { lamp, lampPivot: pivot, mist: win.mist, northLeaves: north.leaves, oddity: { fixture: ceiling.oddity.fixture, tube }, light: o.light, props: { typewriter, guestbook, mug, letter, dock, phone }, walls: { clock, corkboard, plaque, reader, basementDoor }, living: { rug, sofa, sideTable, radio, heater, shape, sneakers }, fixtures: { coatRack, vitrine, seedling, can }, parts: { seat, drawer, padlock, hits } };
+  return { lamp, lampPivot: pivot, mist: win.mist, northLeaves: north.leaves, oddity: { fixture: ceiling.oddity.fixture, tube }, light: o.light, props: { typewriter, guestbook, mug, letter, dock, phone }, walls: { clock, corkboard, plaque, reader, basementDoor }, living: { rug, sofa, sideTable, radio, heater, shape, sneakers }, fixtures: { coatRack, vitrine, seedling, can }, parts: { seat, drawer, padlock, hits: { ...hits, reliquia: relicHit }, winding, relic, lockPieces, lockShackle } };
 }

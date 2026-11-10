@@ -85,7 +85,7 @@ export function bindInput(target: HTMLElement, onAction: (a: Action) => void, op
   };
 
   /* ------------------------------------------------ gestos do ponteiro solto (declarado antes: releaseAll limpa) */
-  const gestures = createTouchGestures({ target, coarse: opts.coarse, mode, onAction, onTap: opts.onTap, onHoldStart: opts.onHoldStart, onHoldMove: opts.onHoldMove, onHoldEnd: opts.onHoldEnd });
+  const gestures = createTouchGestures({ target, coarse: opts.coarse, mode, onAction, onTap: opts.onTap, onPanelPress: opts.onPanelPress, onPanelTap: opts.onPanelTap, onHoldStart: opts.onHoldStart, onHoldMove: opts.onHoldMove, onHoldEnd: opts.onHoldEnd });
 
   /* ------------------------------------------------ ponteiro travado */
   let relock = false;

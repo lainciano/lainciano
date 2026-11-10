@@ -217,3 +217,38 @@ export function buildPadlock(m: Maker, digits: readonly number[] = PADLOCK_REST)
   setDigits(digits);
   return { root, body, wheels, angles, setAngles, setDigits };
 }
+
+/**
+ * Os dígitos que as quatro rodas mostram para a câmera, lidos SÓ do grafo de cena (B18, R4): para cada roda, a matriz de
+ * mundo da instância e a normal de cada face numerada; vence a face mais alinhada com o vetor até a câmera. Não lê o estado
+ * do puzzle: pega roda invertida, deslocada ou com UV errada que o estado interno não vê.
+ */
+export function visibleDigits(T: typeof THREE, wheels: THREE.InstancedMesh, camera: THREE.Object3D): number[] {
+  wheels.updateWorldMatrix(true, false);
+  camera.updateWorldMatrix(true, false);
+  const inst = new T.Matrix4();
+  const world = new T.Matrix4();
+  const eye = new T.Vector3().setFromMatrixPosition(camera.matrixWorld);
+  const center = new T.Vector3();
+  const toEye = new T.Vector3();
+  const n = new T.Vector3();
+  const out: number[] = [];
+  for (let i = 0; i < WHEELS; i++) {
+    wheels.getMatrixAt(i, inst);
+    world.multiplyMatrices(wheels.matrixWorld, inst);
+    center.setFromMatrixPosition(world);
+    toEye.subVectors(eye, center).normalize();
+    let best = -Infinity;
+    let digit = 0;
+    for (let d = 0; d < FACES; d++) {
+      const [x, y, z] = wheelFaceNormal(d);
+      const dot = n.set(x, y, z).transformDirection(world).dot(toEye);
+      if (dot > best) {
+        best = dot;
+        digit = d;
+      }
+    }
+    out.push(digit);
+  }
+  return out;
+}

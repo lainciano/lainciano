@@ -5,6 +5,7 @@ import type { Action, InputMode } from "./actions";
  * está segurado. Regras:
  * - andando, Esc e ⌫ não fazem nada (o Esc é do navegador: solta o mouse e sai da tela cheia, bíblia 12b.5);
  * - nos painéis (exame, leitura, celular), E e ⌫ voltam; Esc também, por tolerância, sem rótulo na tela;
+ * - no painel de foco (B18): setas/WASD navegam, E age, ⌫ volta;
  * - no exame, as setas giram o objeto e +/− ampliam;
  * - no menu (lista de lugares), Tab, setas, Enter e espaço ficam com o foco e os botões nativos; L fecha como abriu;
  * - agachar é segurar C (Ctrl é do navegador: ver `isBrowserChord`).
@@ -85,8 +86,26 @@ function walkKey(code: string, down: boolean): Action | null {
   return null;
 }
 
+/** Painel de foco (B18): setas e WASD navegam (cima = +1), E e Enter agem, ⌫ e Esc voltam. */
+const FOCUS_KEYS: Record<string, Action> = {
+  ArrowUp: { type: "nav", dx: 0, dy: 1 },
+  KeyW: { type: "nav", dx: 0, dy: 1 },
+  ArrowDown: { type: "nav", dx: 0, dy: -1 },
+  KeyS: { type: "nav", dx: 0, dy: -1 },
+  ArrowLeft: { type: "nav", dx: -1, dy: 0 },
+  KeyA: { type: "nav", dx: -1, dy: 0 },
+  ArrowRight: { type: "nav", dx: 1, dy: 0 },
+  KeyD: { type: "nav", dx: 1, dy: 0 },
+};
+
 export function keyToAction(code: string, down: boolean, mode: InputMode): Action | null {
   if (mode === "walk") return walkKey(code, down);
+  if (mode === "focus") {
+    if (code === "Backspace" || code === "Escape") return down ? { type: "back" } : null;
+    if (code === "KeyE" || code === "Enter") return { type: "interact", down };
+    if (!down) return null;
+    return Object.hasOwn(FOCUS_KEYS, code) ? { ...FOCUS_KEYS[code] } : null;
+  }
   if (!down) return null;
   if (mode === "menu") {
     if (code === "KeyL") return { type: "places" };

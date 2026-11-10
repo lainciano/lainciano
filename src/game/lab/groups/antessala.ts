@@ -5,6 +5,8 @@ import { buildCoatRack } from "../../layers/antessala/models/coatRack";
 import { buildClock } from "../../layers/antessala/models/clock";
 import { buildCorkboard } from "../../layers/antessala/models/corkboard";
 import { buildCounter, buildCounterDrawer } from "../../layers/antessala/models/counter";
+import { buildRelic } from "../../layers/antessala/models/relic";
+import { buildDrawerContents } from "../../layers/antessala/models/winding";
 import { buildPadlock } from "../../layers/antessala/models/padlock";
 import { buildGuestbook } from "../../layers/antessala/models/guestbook";
 import { buildLetter } from "../../layers/antessala/models/letter";
@@ -52,6 +54,16 @@ export const builders: Partial<Record<LabId, LabBuild>> = {
   balcao: (m) => buildCounter(m).root,
   "balcao-gaveta": (m) => buildCounterDrawer(m),
   cadeado: (m) => buildPadlock(m).root,
+  reliquia: (m) => buildRelic(m).root,
+  "gaveta-conteudo": (m) => {
+    const holder = new m.T.Group();
+    const { key, note } = buildDrawerContents(m, holder);
+    key.position.set(-0.05, 0, 0);
+    key.rotation.y = 0;
+    note.position.set(0.05, 0, 0);
+    note.rotation.y = 0;
+    return holder;
+  },
   maquina: (m) => buildTypewriter(m).root,
   livro: (m) => buildGuestbook(m).root,
   caneca: (m) => buildMug(m).root,

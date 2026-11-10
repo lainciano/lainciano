@@ -55,6 +55,9 @@ export const LAB_MODELS = {
   // Paredes (B11): relógio de pêndulo (corpo, mostrador, pêndulo e portinhola), quadro de cortiça, placa, leitor de cartão e a
   // folha do Porão (moldura, painel do sigilo, ferragem). Valores medidos no laboratório (a GPU desenha o que o painel conta): relógio 848/4, quadro 304/2, placa 68/1, leitor 208/2, porta 536/3.
   relogio: { label: "relógio de parede de pêndulo", group: "antessala", budget: { triangles: 870, calls: 4 }, size: [36, 93.4, 12.4] },
+  // Puzzle opcional (B18): a relíquia do relógio (disco chanfrado + argola) e o que a gaveta guarda (chave de corda, bilhete).
+  reliquia: { label: "relíquia memento mori", group: "antessala", budget: { triangles: 260, calls: 2 }, size: [6.4, 8.2, 0.8] },
+  "gaveta-conteudo": { label: "chave de corda e bilhete (da gaveta)", group: "antessala", budget: { triangles: 260, calls: 2 } },
   quadro: { label: "quadro de cortiça com barbante", group: "antessala", budget: { triangles: 320, calls: 2 }, size: [80, 60, 3.2] },
   placa: { label: "placa lainciano · camada 01", group: "antessala", budget: { triangles: 80, calls: 1 }, size: [40, 12.5, 0.9] },
   leitor: { label: "leitor de cartão (LED)", group: "antessala", budget: { triangles: 220, calls: 2 } },

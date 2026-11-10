@@ -119,6 +119,16 @@ export const GAME_SFX: Record<GameSfxName, Recipe> = {
       { freq: 85, glideTo: 45, dur: 0.35, type: "sine", gain: 0.22, delay: 0.5 },
     ],
   },
+  // clique de roda de cadeado / tique do relógio (placeholder, B21 troca)
+  tick: {
+    bursts: [{ filter: "bandpass", freq: 2400, q: 5, gain: 0.1, dur: 0.02, attack: 0.001 }],
+    tones: [{ freq: 520, glideTo: 380, dur: 0.05, type: "square", gain: 0.03, lowpass: 1400 }],
+  },
+  // dar corda: catraca de cinco cliques que sobem (placeholder, B21 troca)
+  wind: {
+    bursts: [0, 0.12, 0.24, 0.36, 0.48].map((delay, i) => ({ filter: "bandpass" as const, freq: 1500 + i * 220, q: 4, gain: 0.09, dur: 0.03, delay, attack: 0.001 })),
+    tones: [{ freq: 180, glideTo: 260, dur: 0.55, type: "sawtooth", gain: 0.03, lowpass: 700 }],
+  },
   // celular vibrando no balcão: três zumbidos curtos de motorzinho sobre o tampo (placeholder, B21 troca)
   buzz: {
     bursts: [{ filter: "bandpass", freq: 1500, q: 2, gain: 0.06, dur: 0.12, attack: 0.004 }, { filter: "bandpass", freq: 1500, q: 2, gain: 0.06, dur: 0.12, delay: 0.25, attack: 0.004 }, { filter: "bandpass", freq: 1500, q: 2, gain: 0.06, dur: 0.12, delay: 0.5, attack: 0.004 }],

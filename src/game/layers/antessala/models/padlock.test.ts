@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { DIGIT_ATLAS, digitCell } from "../textures";
-import { FACES, STEP, WHEELS, digitAtRotation, rotationForDigit, wheelFaceNormal, wheelGeometry, wheelRotationX } from "./padlock";
+import { FACES, STEP, WHEELS, digitAtRotation, rotationForDigit, wheelFaceNormal, wheelGeometry, wheelRotationX, visibleDigits, wheelCenter } from "./padlock";
 
 const DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
@@ -117,5 +117,36 @@ describe("cadeado · a roda do modelo obedece o sinal", () => {
 
   it("40 triângulos por roda", () => {
     expect(index.count / 3).toBe(40);
+  });
+});
+
+describe("visibleDigits (lido da cena, não do estado)", () => {
+  const rig = (digits: number[], ry = Math.PI / 2) => {
+    const root = new THREE.Group();
+    root.rotation.y = ry;
+    const wheels = new THREE.InstancedMesh(new THREE.BoxGeometry(0.01, 0.01, 0.01), new THREE.MeshBasicMaterial(), WHEELS);
+    const q = new THREE.Quaternion();
+    digits.forEach((d, i) => {
+      const [x, y, z] = wheelCenter(i);
+      q.setFromAxisAngle(new THREE.Vector3(1, 0, 0), wheelRotationX(rotationForDigit(d)));
+      wheels.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, 1, 1)));
+    });
+    root.add(wheels);
+    root.updateMatrixWorld(true);
+    // a câmera à frente do cadeado (a frente local +z vira +x com ry = 90°), na altura das rodas
+    const cam = new THREE.PerspectiveCamera();
+    cam.position.set(0.3, wheelCenter(0)[1], 0);
+    cam.updateMatrixWorld(true);
+    return { wheels, cam };
+  };
+  it("devolve o dígito de cada roda de frente para a câmera", () => {
+    for (const digits of [[0, 4, 4, 4], [5, 1, 8, 2], [9, 0, 3, 7]]) {
+      const { wheels, cam } = rig(digits);
+      expect(visibleDigits(THREE, wheels, cam)).toEqual(digits);
+    }
+  });
+  it("uma roda girada três passos para cima a partir do 0 mostra 3", () => {
+    const { wheels, cam } = rig([3, 3, 3, 3]);
+    expect(visibleDigits(THREE, wheels, cam)).toEqual([3, 3, 3, 3]);
   });
 });

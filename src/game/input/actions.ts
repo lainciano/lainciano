@@ -8,6 +8,8 @@
  * - `interact`: apertar/soltar (ações de segurar).
  * - `run`, `crouch`, `peek`: estado enquanto a tecla é segurada.
  * - `back`: fecha painéis (E, ⌫ ou botão direito; Esc só por tolerância, bíblia 12b.5).
+ * - `nav`: só no painel de foco (B18): setas/WASD movem o foco entre as peças (`dx` direita +1, `dy` para cima +1) e, na
+ *   peça que trata (as rodas do cadeado), giram. Arrastar no painel de foco manda `rotate` em pixels.
  * - `rotate`, `zoom`: só no exame (T9). `rotate` é arrasto em pixels (setas mandam passos de 24 px); `zoom` tem o
  *   sinal da roda: negativo aproxima, positivo afasta.
  */
@@ -25,10 +27,11 @@ export type Action =
   | { type: "back" }
   | { type: "read" }
   | { type: "rotate"; dx: number; dy: number }
-  | { type: "zoom"; delta: number };
+  | { type: "zoom"; delta: number }
+  | { type: "nav"; dx: -1 | 0 | 1; dy: -1 | 0 | 1 };
 
-/** Em que o jogo está: andar, um dos painéis (exame, leitura, celular) ou um menu (lista de lugares). */
-export type InputMode = "walk" | "examine" | "read" | "phone" | "menu";
+/** Em que o jogo está: andar, um dos painéis (exame, leitura, celular, foco) ou um menu (lista de lugares). */
+export type InputMode = "walk" | "examine" | "read" | "phone" | "menu" | "focus";
 
 
 export const isPanel = (mode: InputMode): boolean => mode !== "walk";

@@ -6,18 +6,19 @@ import { antessalaLayer } from "../layers/antessala";
 import { browserEnv, createMemoryStore } from "../memory/store";
 import { createHesitationTracker, createPlaceClock, memId } from "../memory/track";
 import { createExamine, type Examine } from "../interaction/examine";
+import { createFocus, type Focus } from "../interaction/focusPanel";
 import { createInteraction, type Interaction, type InteractionUi } from "../interaction/interaction";
 import type { PromptModel } from "../interaction/targeting";
 import { createLayerRunner, type LayerRunner } from "../layers/loader";
 import { layerEntry, layerForPath } from "../layers/route";
-import type { ActApi, GameCtx, InteractiveObject, Layer, Line, SiteInfo } from "../layers/types";
+import type { ActApi, GameCtx, InteractiveObject, Layer, LayerPuzzle, Line, SiteInfo } from "../layers/types";
 import { createPlayer, type Player } from "../player/controller";
 import type { PhoneKey } from "../player/phone";
 import { createSaveStore, type SaveApi } from "../save/store";
 import { debugEnabled, installDebug, layerShot, loadShot, phoneKindFrom, standaloneShot } from "./debug";
 import { createEngine, type Engine } from "./engine";
 import { createPostControl } from "./post";
-import { createHintDriver, hintClockRuns, hintGapFrom, type HintDriver } from "./hints";
+import { createHintDriver, HINT_GAP, hintClockRuns, hintGapFrom, type HintDriver } from "./hints";
 import { createPanels, type PanelsUi } from "./panels";
 import { createSeatWatch } from "./seat";
 import { createPhoneFlow, readFlag, type PhoneUi } from "./phone";
@@ -139,8 +140,10 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
   let input: InputBinding | null = null;
   let interaction: Interaction | null = null;
   let examine: Examine | null = null;
+  let focus: Focus | null = null;
   /** Escada de pistas do puzzle da camada (T12): o relógio só corre andando, sem painel. */
   let hints: HintDriver | null = null;
+  let hintsOptional: HintDriver | null = null;
   /** "Pausado" (o mouse caiu pelo Esc): a escada não anda (a pista sairia invisível sob o aviso). */
   let paused = false;
   let lastPrompt: PromptModel | null = null;
@@ -164,6 +167,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
       () => input?.(),
       () => interaction?.dispose(),
       () => examine?.dispose(),
+      () => focus?.dispose(),
       () => seat.reset(),
       () => player?.dispose(),
       () => runner?.dispose(),
@@ -180,6 +184,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     input = null;
     interaction = null;
     examine = null;
+    focus = null;
     player = null;
     runner = null;
     engine = null;
@@ -265,6 +270,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     player: () => player,
     interaction: () => interaction,
     examine: () => examine,
+    focus: () => focus,
     input: () => input,
     layer: () => runner?.current() ?? null,
   });
@@ -318,6 +324,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
       player?.setSeated(on);
       seat.update(on);
     },
+    focus: (panel) => panels.openFocus(panel),
   };
   const post = createPostControl(eng);
   const ctx: GameCtx = { three: eng.three, scene: eng.scene, camera: eng.camera, kit: eng.kit, audio, say, save, post, site };
@@ -381,6 +388,18 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
       onAct: (o) => interaction?.activate(o),
     });
     examine = createExamine(eng, { reduced: () => player?.reduced ?? false });
+    focus = createFocus({
+      three: eng.three,
+      scene: eng.scene,
+      camera: eng.camera,
+      kit: eng.kit,
+      save,
+      say,
+      sfx: (n) => audio.sfx(n),
+      setPose: (p) => player?.setFocusPose(p),
+      reduced: () => player?.reduced ?? false,
+      onClose: () => panels.closeFocus(),
+    });
     interaction = createInteraction({
       three: eng.three,
       camera: eng.camera,
@@ -394,8 +413,11 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
         } finally {
           acting = null;
         }
-        // Forçar a saída (puzzle da camada): a memória anota uma vez.
-        if (inst.puzzle?.forced?.(save.get()) && !memory.get().forced.includes(layer.id)) memory.record({ type: "force", id: layer.id });
+        // Forçar a saída (puzzle da camada, principal ou opcional): a memória anota uma vez por id de puzzle.
+        for (const p of [inst.puzzle, inst.optional]) {
+          const id = p?.id ?? layer.id;
+          if (p?.forced?.(save.get()) && !memory.get().forced.includes(id)) memory.record({ type: "force", id });
+        }
       },
       coarse,
       ui: {
@@ -407,18 +429,22 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
         notice: (n) => ui.notice(n),
       },
     });
-    const puzzle = inst.puzzle;
-    // Cada pista dada entra na memória do site (a escada em si não sabe dela).
-    const counted = puzzle
-      ? {
-          ...puzzle,
-          hint: () => {
-            puzzle.hint();
-            memory.record({ type: "hint", id: layer.id });
-          },
-        }
-      : null;
-    hints = counted ? createHintDriver(counted, save.get, hintGapFrom(search, debugEnabled(search)), say) : null;
+    // Cada pista dada entra na memória do site, por id de puzzle (a escada em si não sabe dela).
+    const counted = (puzzle: LayerPuzzle | undefined): LayerPuzzle | null =>
+      puzzle
+        ? {
+            ...puzzle,
+            hint: () => {
+              puzzle.hint();
+              memory.record({ type: "hint", id: puzzle.id ?? layer.id });
+            },
+          }
+        : null;
+    const mainPuzzle = counted(inst.puzzle);
+    const optionalPuzzle = counted(inst.optional);
+    const gap = hintGapFrom(search, debugEnabled(search));
+    hints = mainPuzzle ? createHintDriver(mainPuzzle, save.get, gap, say) : null;
+    hintsOptional = optionalPuzzle ? createHintDriver(optionalPuzzle, save.get, gap === HINT_GAP ? (optionalPuzzle.gap ?? gap) : gap, say) : null;
     // Debug: erro depois do jogador nascer (prova que nada vaza: engine, contexto, mãos).
     if (debugFailure(search, "jogador")) throw new Error("falha de teste (?falha=jogador)");
     const saved = save.get().place;
@@ -448,6 +474,14 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
       onTap: (cx, cy, run) => {
         const p = ndc(cx, cy);
         player?.tap(p.x, p.y, run);
+      },
+      onPanelPress: (cx, cy) => {
+        const p = ndc(cx, cy);
+        focus?.press(p.x, p.y);
+      },
+      onPanelTap: (cx, cy) => {
+        const p = ndc(cx, cy);
+        focus?.tap(p.x, p.y);
       },
       onHoldStart: (cx, cy) => {
         const p = ndc(cx, cy);
@@ -557,6 +591,11 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
                 cameraChildren: eng.camera.children.length,
               }
             : null,
+        lockDigits: () => runner?.current()?.debug?.lockDigits() ?? null,
+        focusState: () => {
+          const f = focus?.state();
+          return f ? { open: f.open, id: f.id, focused: f.focused, moving: f.moving } : null;
+        },
         aimAt: (id) => {
           const o = runner?.current()?.objects.find((x) => x.id === id);
           if (!o || !interaction) return false;
@@ -587,8 +626,10 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
         player?.update(dt);
         if (player) seat.update(player.seated);
         examine?.update(dt);
+        focus?.update(dt);
         interaction?.update(dt, t);
         hints?.update(dt, hintClockRuns(mode(), paused));
+        hintsOptional?.update(dt, hintClockRuns(mode(), paused));
         noteMemory(dt);
         // rede de segurança: um passo da fila que fechou o celular (fora de gesto) ainda sincroniza a entrada
         if (phone.frame().emptied) input?.panelClosed();

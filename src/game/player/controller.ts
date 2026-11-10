@@ -79,6 +79,8 @@ export type Player = {
   pickAt(ndcX: number, ndcY: number): InteractiveObject | null;
   /** Debug: câmera presa numa pose (sem balanço nem espiar); `null` solta. */
   debugPose(pose: CameraPose | null): void;
+  /** Painel de foco (B18): prende a câmera numa pose (sem balanço); `null` devolve a câmera ao jogador. */
+  setFocusPose(pose: CameraPose | null): void;
   /** Debug/fotos: esconde as mãos. */
   setHandsVisible(v: boolean): void;
   /** Painel aberto (lista, leitor, exame, celular): a lanterna é guardada; ao voltar a andar, sacada. */
@@ -185,6 +187,7 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
   let time = 0;
   let route: Route | null = null;
   let pose: CameraPose | null = null;
+  let focusPose: CameraPose | null = null;
   let disposed = false;
 
   const isOpen = (id: string) => {
@@ -369,9 +372,10 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
   let turn: { y0: number; dy: number; p0: number; dp: number; t: number; dur: number } | null = null;
 
   const applyCamera = () => {
-    if (pose) {
-      camera.position.set(pose.x, pose.y, pose.z);
-      camera.rotation.set(pose.pitch, pose.yaw, 0, "YXZ");
+    const fixed = focusPose ?? pose;
+    if (fixed) {
+      camera.position.set(fixed.x, fixed.y, fixed.z);
+      camera.rotation.set(fixed.pitch, fixed.yaw, 0, "YXZ");
       camera.updateMatrixWorld();
       return;
     }
@@ -590,6 +594,10 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
       if (!raycaster.ray.intersectPlane(floorPlane, hit)) return;
       if (hit.distanceTo(camera.position) > 8) return;
       walkToPoint(hit.x, hit.z, run);
+    },
+    setFocusPose(p) {
+      focusPose = p && [p.x, p.y, p.z, p.yaw, p.pitch].every(Number.isFinite) ? { ...p } : null;
+      applyCamera();
     },
     debugPose(p) {
       pose = p && [p.x, p.y, p.z, p.yaw, p.pitch].every(Number.isFinite) ? { ...p } : null;

@@ -1,7 +1,7 @@
 import type { SurfaceMaterial } from "../world/surfaces";
 
 /** Sons nomeados que o puzzle e os objetos pedem (`ActApi.sfx`); nome desconhecido não toca nada. */
-export type GameSfxName = "knock" | "key" | "unlock" | "force" | "buzz";
+export type GameSfxName = "knock" | "key" | "unlock" | "force" | "buzz" | "tick" | "wind";
 
 /**
  * Superfície de áudio que as camadas e a sessão enxergam (contrato §3, completada na T13). Tudo procedural

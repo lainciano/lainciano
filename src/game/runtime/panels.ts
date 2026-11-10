@@ -1,8 +1,9 @@
 import { isRelease, type Action, type InputMode } from "../input/actions";
 import type { InputBinding } from "../input/adapters";
 import type { Examine } from "../interaction/examine";
+import type { Focus } from "../interaction/focusPanel";
 import type { Interaction } from "../interaction/interaction";
-import type { ActApi, Doc, LayerInstance } from "../layers/types";
+import type { ActApi, Doc, FocusPanel, LayerInstance } from "../layers/types";
 import type { Player } from "../player/controller";
 import type { SaveApi } from "../save/store";
 import { createPanelStack, openPanel, type PanelStack } from "../shell/panelStack";
@@ -38,6 +39,8 @@ export type PanelsDeps = {
   player(): Player | null;
   interaction(): Interaction | null;
   examine(): Examine | null;
+  /** Painel de foco (B18). */
+  focus?(): Focus | null;
   input(): InputBinding | null;
   layer(): LayerInstance | null;
 };
@@ -54,6 +57,8 @@ export type Panels = {
   closeExamine(): void;
   openPlaces(): void;
   closePlaces(): void;
+  openFocus(panel: FocusPanel): void;
+  closeFocus(): void;
   /**
    * Ação com um painel no topo (lista, exame, leitor). Devolve `true` se o painel tratou; `false` para os modos que
    * não são daqui (`walk` e `phone`). Soltar (parar de andar, de correr…) chega sempre ao jogador.
@@ -107,6 +112,23 @@ export function createPanels(d: PanelsDeps): Panels {
     d.ui.examine(null);
   };
 
+  function openFocus(panel: FocusPanel) {
+    const focus = d.focus?.();
+    if (!focus || stack.has("focus")) return;
+    openPanel(stack, { mode: "focus", id: panel.id }, sync, () => focus.open(panel));
+    // Aberto por um aperto (adaptador já viu) ou por um segurar que completou no quadro (não viu): solta o mouse.
+    d.input()?.panelOpened();
+  }
+
+  const closeFocus = () => {
+    if (stack.top()?.mode !== "focus") return;
+    d.focus?.()?.close();
+    stack.pop();
+    sync();
+    // Fechado por dentro (abriu a gaveta) ou pelo gesto: o mouse pode travar de novo no mesmo gesto.
+    d.input()?.panelClosed();
+  };
+
   const openPlaces = () => {
     const player = d.player();
     const inst = d.layer();
@@ -138,6 +160,15 @@ export function createPanels(d: PanelsDeps): Panels {
       else if (isRelease(a)) player?.apply(a);
       return true;
     }
+    if (m === "focus") {
+      const focus = d.focus?.();
+      if (a.type === "back") closeFocus();
+      else if (a.type === "nav") focus?.nav(a.dx, a.dy);
+      else if (a.type === "interact" && a.down) focus?.act();
+      else if (a.type === "rotate") focus?.drag(a.dx, a.dy);
+      else if (isRelease(a)) player?.apply(a);
+      return true;
+    }
     if (m === "read") {
       if (a.type === "back") closeReader();
       else if (a.type === "read") reader.toggle();
@@ -147,5 +178,5 @@ export function createPanels(d: PanelsDeps): Panels {
     return false;
   };
 
-  return { stack, reader, mode, sync, openReader, closeReader, openExamine, closeExamine, openPlaces, closePlaces, handle };
+  return { stack, reader, mode, sync, openReader, closeReader, openExamine, closeExamine, openPlaces, closePlaces, openFocus, closeFocus, handle };
 }

@@ -25,6 +25,9 @@ export type TouchHooks = {
   onHoldMove?: (clientX: number, clientY: number) => boolean;
   /** Fim do segurar por toque: soltou (`false`) ou cancelou (`true`). */
   onHoldEnd?: (cancelled: boolean) => void;
+  /** Painel de foco (B18): o dedo/clique pousou no palco (em coordenadas de cliente) e, sem arrastar, soltou (`onPanelTap`). */
+  onPanelPress?: (clientX: number, clientY: number) => void;
+  onPanelTap?: (clientX: number, clientY: number) => void;
 };
 
 /** Arrastar no toque gira mais que o mouse (o dedo anda pouco): fator do protótipo (0,0055 / 0,0022). */
@@ -129,6 +132,7 @@ export function createTouchGestures(d: TouchDeps): TouchGestures {
       const touch = isTouch(e);
       down = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, touch, hold: false };
       if (touch && d.mode() === "walk" && d.onHoldStart?.(e.clientX, e.clientY)) down.hold = true;
+      if (d.mode() === "focus") d.onPanelPress?.(e.clientX, e.clientY);
       try {
         d.target.setPointerCapture(e.pointerId);
       } catch {
@@ -161,7 +165,7 @@ export function createTouchGestures(d: TouchDeps): TouchGestures {
       if (down.moved && m === "walk") {
         const k = down.touch ? -TOUCH_LOOK : 1;
         d.onAction({ type: "look", dx: (e.clientX - down.lx) * k, dy: (e.clientY - down.ly) * k });
-      } else if (down.moved && m === "examine") {
+      } else if (down.moved && (m === "examine" || m === "focus")) {
         d.onAction({ type: "rotate", dx: e.clientX - down.lx, dy: e.clientY - down.ly });
       }
       down.lx = e.clientX;
@@ -181,6 +185,10 @@ export function createTouchGestures(d: TouchDeps): TouchGestures {
       down = null;
       if (gesture.hold) {
         d.onHoldEnd?.(e.type !== "pointerup");
+        return;
+      }
+      if (e.type === "pointerup" && !gesture.moved && d.mode() === "focus") {
+        d.onPanelTap?.(e.clientX, e.clientY);
         return;
       }
       if (e.type !== "pointerup" || gesture.moved || d.mode() !== "walk") return;

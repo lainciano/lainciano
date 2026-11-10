@@ -33,6 +33,11 @@ export function createHintDriver(puzzle: LayerPuzzle, save: () => SaveV1, gap: n
     update(dt, active) {
       const s = save();
       if (puzzle.solved(s)) return;
+      // puzzle opcional: a escada só corre depois de a pessoa ter visto o relógio ou a gaveta
+      if (puzzle.ready && !puzzle.ready(s)) {
+        ladder.progress();
+        return;
+      }
       const now = puzzle.steps(s);
       if (now !== steps) {
         steps = now;
@@ -42,7 +47,7 @@ export function createHintDriver(puzzle: LayerPuzzle, save: () => SaveV1, gap: n
       const text = ladder.update(dt);
       if (text === null) return;
       puzzle.hint();
-      say({ text, kind: "speech", hint: true });
+      say({ text, kind: "speech", hint: true, ...(puzzle.voice ? { label: puzzle.voice } : {}) });
     },
   };
 }

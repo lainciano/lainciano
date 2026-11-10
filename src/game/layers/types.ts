@@ -110,6 +110,42 @@ export type ActApi = {
   read(doc: Doc): void;
   /** Senta (a câmera desce e a trilha baixa) ou levanta. Andar levanta sozinho. */
   sit?(on: boolean): void;
+  /** Abre um painel de foco (B18): a câmera vai a uma pose e as setas/arrasto mexem nas peças (o cadeado de rodas). */
+  focus?(panel: FocusPanel): void;
+};
+
+/** Uma peça do painel de foco. As vizinhas (`left`…`down`, ids) montam o grafo de navegação (`interaction/focusNav.ts`). */
+export type FocusPiece = {
+  id: string;
+  /** O que o raio do toque/clique acerta (caixa de acerto invisível ou a própria peça). */
+  root: THREE.Object3D;
+  label: string;
+  /** Tocar (sem arrastar) nesta peça age em vez de só focar. */
+  tap?: boolean;
+  left?: string;
+  right?: string;
+  up?: string;
+  down?: string;
+};
+
+/** O que o painel de foco entrega à camada quando age. */
+export type FocusApi = Pick<ActApi, "save" | "say" | "sfx"> & { close(): void };
+
+/**
+ * Painel de foco (B18): a câmera vai à `pose`, as mãos se guardam, setas/WASD navegam entre `pieces` e E age. Nenhum DOM
+ * novo sobre o canvas. `nav` pode tratar o gesto na peça (as rodas giram com cima/baixo): devolve `true` se tratou, e
+ * então o foco não anda. `fill` são as peças que ganham uma luz local (emissivo) enquanto o painel está aberto.
+ */
+export type FocusPanel = {
+  id: string;
+  pose: { position: [number, number, number]; target: [number, number, number] };
+  pieces: FocusPiece[];
+  start: string;
+  fill?: THREE.Object3D[];
+  act(pieceId: string, api: FocusApi): void;
+  nav?(pieceId: string, dx: -1 | 0 | 1, dy: -1 | 0 | 1, api: FocusApi): boolean;
+  /** Texto dito quando o foco muda ou a peça muda (leitor de tela e legenda). */
+  announce?(pieceId: string, state: SaveV1): string;
 };
 
 /** O segurar de um objeto: quanto tempo e o verbo do aviso ("forçar a porta"). */
@@ -151,6 +187,14 @@ export type LayerPuzzle = {
   forced?(state: SaveV1): boolean;
   /** A escada soltou mais uma pista: a camada grava (e a 3ª libera a saída). */
   hint(): void;
+  /** Id gravado na memória do site (pistas e saída forçada); sem ele vale o id da camada. */
+  id?: string;
+  /** A escada só corre quando isto é verdadeiro (ex.: depois de ver o relógio). Ausente = sempre. */
+  ready?(state: SaveV1): boolean;
+  /** Segundos entre pistas (o opcional é mais lento que o principal). Ausente = o da sessão. */
+  gap?: number;
+  /** Rótulo da voz que fala as pistas (o rádio). */
+  voice?: string;
 };
 
 /** SMS do celular (B16): o `read` vem do save (`flags["sms:<id>"]`), não daqui. */
@@ -172,6 +216,10 @@ export type LayerInstance = {
   phoneReady?(state: SaveV1): boolean;
   /** Puzzle da camada para a escada de pistas (T12). Opcional: camada sem puzzle não tem pistas. */
   puzzle?: LayerPuzzle;
+  /** Puzzle opcional (B18): escada própria, sem prender a camada; a memória o anota por `id`. */
+  optional?: LayerPuzzle;
+  /** Provas de aparência (só debug): os dígitos que o cadeado mostra de frente, lidos da cena. */
+  debug?: { lockDigits(): number[] | null };
   objects: InteractiveObject[];
   /** Aplica o estado salvo (portas abertas, itens pegos). */
   enter(save: SaveV1): void;

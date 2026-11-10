@@ -1,13 +1,23 @@
 import type * as THREE from "three";
+import { createLockPanel } from "./lockPanel";
 import { fetchBook, type BookEntry } from "@/interaction/platinum/api";
 import { createMaker } from "../../render/kit";
 import { debugEnabled } from "../../runtime/debug";
 import type { ActApi, Doc, InteractiveObject, Layer, LayerInstance } from "../types";
 import { createDoubleTap, createGaze, FLAGS, GAZE_COS, GAZE_REACH, hhmm } from "./interact";
-import { PLAQUE_AT } from "./models/walls";
-import { DOOR_TARGET, MAIN_HINTS, mainPatch, mainPuzzle, mainSteps, MAIN_FLAGS, playMinutes, readMain, type MainAction } from "./puzzleMain";
+import { COUNTER_DRAWER } from "./models/counter";
+import { CLOCK_AT, PLAQUE_AT } from "./models/walls";
+import { STEP, rotationForDigit, visibleDigits } from "./models/padlock";
+import { clockPatch, clockPuzzle, clockSeen, clockSteps, CLOCK_KEY, NOTE_ID, OPEN_DRAWER, OPEN_HATCH, readClock, SEEN_FLAG, type ClockAction } from "./puzzleClock";
+import { DOOR_TARGET, MAIN_HINTS, MAIN_KEY, mainPatch, mainPuzzle, mainSteps, MAIN_FLAGS, playMinutes, readMain, type MainAction } from "./puzzleMain";
 import {
   BIBLIA,
+  CLOCK_HINTS,
+  CLOCK_VERBS,
+  NOTE_TEXT,
+  NOTE_TITLE,
+  RADIO_LABEL,
+  RELIC_TEXT,
   cartaText,
   CARTA_ID,
   diarioLine,
@@ -55,6 +65,18 @@ const END_CARD_DELAY_S = 1.2;
 /** O celular vibra no balcão depois disto, se ninguém o pegou (s). */
 const BUZZ_AT_S = 30;
 const DIARIO_KEY = "antessala:diario";
+/** Gaveta: quanto leva para abrir (s); portinhola: quanto abre (rad) e em quanto tempo (s); pêndulo: amplitude (rad) e período (s). */
+const DRAWER_OPEN_S = 0.9;
+const HATCH_OPEN = 1.9;
+const HATCH_S = 1.0;
+const PENDULUM_AMP = 0.1;
+const PENDULUM_PERIOD = 2;
+/** Escada do opcional (rádio): mais lenta que a do principal (s). */
+const OPTIONAL_GAP_S = 90;
+/** "Viu o relógio ou a gaveta": a mira dentro deste cone e alcance por este tempo (s). */
+const SEEN_COS = 0.9;
+const SEEN_REACH = 4.5;
+const SEEN_AFTER_S = 1.5;
 
 /** Lê o livro do ranking (só GET) com prazo de 3 s; qualquer falha vira `null` (página em branco). */
 async function loadBook(): Promise<BookEntry[] | null> {
@@ -160,6 +182,58 @@ export const antessalaLayer: Layer = {
       api.read({ id: FIM_ID, title: "camada 01", text: fimText(playMinutes(s.playMs)), look: { tone: "#cfc9bd", seed: 5, ruled: false } });
     };
 
+    // --- puzzle opcional do relógio (B18): cadeado → gaveta → chave de corda → corda → portinhola → relíquia ---
+    const { padlock, drawer: counterDrawer, winding, relic, lockPieces, lockShackle } = parts;
+    const clockParts = built.walls.clock;
+    const wheelTarget = readClock(ctx.save.get()).wheels.map(rotationForDigit);
+    const wheelAngle = [...wheelTarget];
+    const drawerX0 = counterDrawer.position.x;
+    const anim = { drawer: { k: 0, to: 0 }, hatch: { k: 0, to: 0 }, swing: 0 };
+    const easeK = (k: number) => k * k * (3 - 2 * k);
+    const applyDrawer = () => {
+      counterDrawer.position.x = drawerX0 + COUNTER_DRAWER.travel * easeK(anim.drawer.k);
+      counterDrawer.updateMatrixWorld(true);
+    };
+    const applyHatch = () => {
+      clockParts.door.rotation.y = -HATCH_OPEN * easeK(anim.hatch.k);
+      clockParts.door.updateMatrixWorld(true);
+    };
+    const openDrawer = (animate: boolean) => {
+      padlock.root.visible = false;
+      anim.drawer.to = 1;
+      if (!animate || reduced) anim.drawer.k = 1;
+      applyDrawer();
+    };
+    const openHatch = (animate: boolean, s: ReturnType<typeof readClock>) => {
+      anim.hatch.to = 1;
+      if (!animate || reduced) anim.hatch.k = 1;
+      anim.swing = animate && !reduced ? 0 : 1;
+      relic.root.visible = !s.relicTaken;
+      applyHatch();
+    };
+    const dispatchClock = (api: Pick<ActApi, "save" | "say" | "sfx">, a: ClockAction) => {
+      const save = api.save.get();
+      const prev = readClock(save);
+      const { state, effects } = clockPuzzle.reduce(prev, a);
+      const grant = effects.find((e) => e.type === "relic");
+      if (state !== prev) api.save.patch(clockPatch(save, state, grant && grant.type === "relic" ? { clean: grant.clean } : undefined));
+      if (a.type === "turn" && state !== prev) wheelTarget[a.wheel] += a.dir * STEP;
+      for (const e of effects) {
+        if (e.type === "say") speak(api, e.text);
+        else if (e.type === "sfx") api.sfx(e.name);
+        else if (e.type === "open" && e.target === OPEN_DRAWER) openDrawer(true);
+        else if (e.type === "open" && e.target === OPEN_HATCH) openHatch(true, state);
+      }
+      if (state.keyTaken) winding.key.visible = false;
+      if (state.relicTaken) relic.root.visible = false;
+    };
+    const lockPanel = createLockPanel({ padlock, pieces: lockPieces, shackle: lockShackle, dispatch: dispatchClock });
+    const noteDoc: Doc = { id: NOTE_ID, title: NOTE_TITLE, text: NOTE_TEXT, look: { tone: "#d9cdb0", seed: 58, ruled: false, signature: "· l." } };
+    let seenFor = 0;
+    const clockAim = new ctx.three.Vector3(CLOCK_AT.x, CLOCK_AT.y + 0.55, CLOCK_AT.z);
+    const drawerAim = new ctx.three.Vector3(COUNTER_DRAWER.x, COUNTER_DRAWER.y, COUNTER_DRAWER.z);
+    const toAim = new ctx.three.Vector3();
+
     // --- documentos ---
     const diarioEntries = (): string[] => {
       const v = ctx.save.get().puzzles[DIARIO_KEY] as { entries?: unknown } | undefined;
@@ -227,6 +301,7 @@ export const antessalaLayer: Layer = {
     const obj = (o: Omit<InteractiveObject, "enabled"> & { enabled?: InteractiveObject["enabled"] }): InteractiveObject => ({ enabled: () => true, ...o });
     const hit = (id: string): THREE.Object3D[] => (parts.hits[id] ? [parts.hits[id]] : []);
     const V = OBJETOS.verbs;
+    const CV = CLOCK_VERBS;
     const objects: InteractiveObject[] = [
       obj({
         id: "celular",
@@ -270,8 +345,69 @@ export const antessalaLayer: Layer = {
         verb: () => V.caneca,
         act: (api) => api.examine({ root: props.mug.root, distance: 0.32, title: "caneca", text: flagOn(api.save.get(), "antessala:caneca-morna") ? BIBLIA.canecaMorna : BIBLIA.caneca }),
       }),
-      obj({ id: "gaveta", place: "atras-balcao", roots: [parts.drawer, parts.padlock.root], material: "madeira", verb: () => V.gaveta, act: (api) => speak(api, OBJETOS.gaveta) }),
-      obj({ id: "relogio", place: "relogio", roots: hit("relogio"), material: "madeira", verb: () => V.relogio, act: (api) => speak(api, OBJETOS.relogio) }),
+      obj({ id: "cadeado", place: "atras-balcao", roots: [padlock.root], material: "metal", verb: () => CV.cadeado, enabled: (s) => !readClock(s).drawerOpen, act: (api) => api.focus?.(lockPanel) }),
+      obj({
+        id: "gaveta",
+        place: "atras-balcao",
+        roots: [counterDrawer],
+        material: "madeira",
+        verb: () => V.gaveta,
+        enabled: (s) => !readClock(s).drawerOpen,
+        // depois da 3ª pista a saída aparece: segurar para forçar o cadeado (antes disso, só diz que está trancada)
+        hold: (s) => (readClock(s).hints >= 3 && !readClock(s).drawerOpen ? { seconds: 1.6, verb: CV.forcar } : undefined),
+        act: (api) => (readClock(api.save.get()).hints >= 3 ? dispatchClock(api, { type: "force" }) : speak(api, OBJETOS.gaveta)),
+      }),
+      obj({
+        id: "chave-corda",
+        place: "atras-balcao",
+        roots: [winding.key],
+        material: "metal",
+        verb: () => CV.chave,
+        enabled: (s) => readClock(s).drawerOpen && !readClock(s).keyTaken,
+        act: (api) => dispatchClock(api, { type: "take-key" }),
+      }),
+      obj({
+        id: "bilhete-corda",
+        place: "atras-balcao",
+        roots: [winding.note],
+        material: "papel",
+        verb: () => CV.bilhete,
+        enabled: (s) => readClock(s).drawerOpen,
+        act: (api) => {
+          api.read(noteDoc);
+          dispatchClock(api, { type: "read-note" });
+        },
+      }),
+      obj({
+        id: "relogio",
+        place: "relogio",
+        roots: hit("relogio"),
+        material: "madeira",
+        verb: (s) => (readClock(s).keyTaken && !readClock(s).wound ? CV.corda : V.relogio),
+        // com a chave na mão, dar corda é segurar (1,4 s; no toque, o dedo parado sobre o relógio)
+        hold: (s) => (readClock(s).keyTaken && !readClock(s).wound ? { seconds: 1.4, verb: CV.corda } : undefined),
+        act: (api) => {
+          const c = readClock(api.save.get());
+          if (c.keyTaken && !c.wound) return dispatchClock(api, { type: "wind" });
+          if (!c.keyTaken && !c.wound && c.drawerOpen) return dispatchClock(api, { type: "wind" });
+          speak(api, OBJETOS.relogio);
+        },
+      }),
+      obj({
+        id: "reliquia",
+        place: "relogio",
+        roots: hit("reliquia"),
+        material: "metal",
+        verb: () => CV.reliquia,
+        enabled: (s) => readClock(s).wound && !readClock(s).relicTaken,
+        act: (api) => {
+          dispatchClock(api, { type: "take-relic" });
+          const clean = !readClock(api.save.get()).forced;
+          relic.setClean(clean);
+          relic.root.visible = false;
+          api.examine({ root: relic.root, distance: 0.3, title: "memento mori", text: clean ? RELIC_TEXT.clean : RELIC_TEXT.cracked });
+        },
+      }),
       obj({
         id: "casaco",
         place: "cabideiro",
@@ -392,7 +528,7 @@ export const antessalaLayer: Layer = {
     const instance: LayerInstance = {
       places: ANTESSALA_GRAPH,
       catalog: {
-        docs: [carta, diario, livro],
+        docs: [carta, diario, livro, noteDoc],
         messages: (s) => {
           if (!flagOn(s, FLAGS.celular)) return [];
           const hints = MAIN_HINTS.slice(0, readMain(s).hints).map((text, i) => ({ id: `dica-${i + 1}`, from: OBJETOS.smsFrom, at: OBJETOS.smsAt, text }));
@@ -403,7 +539,21 @@ export const antessalaLayer: Layer = {
       surfaces: SURFACES,
       objects,
       phoneReady: (s) => readMain(s).phoneTaken,
+      debug: { lockDigits: () => (padlock.wheels.parent ? visibleDigits(ctx.three, padlock.wheels, ctx.camera) : null) },
+      optional: {
+        id: CLOCK_KEY,
+        hints: CLOCK_HINTS,
+        given: (s) => readClock(s).hints,
+        steps: (s) => clockSteps(readClock(s)),
+        solved: (s) => clockPuzzle.solved(readClock(s)),
+        forced: (s) => readClock(s).forced,
+        ready: clockSeen,
+        gap: OPTIONAL_GAP_S,
+        voice: RADIO_LABEL,
+        hint: () => dispatchClock({ save: ctx.save, say: ctx.say, sfx: (n) => ctx.audio.sfx(n) }, { type: "hint" }),
+      },
       puzzle: {
+        id: MAIN_KEY,
         hints: MAIN_HINTS,
         given: (s) => readMain(s).hints,
         steps: (s) => mainSteps(readMain(s)),
@@ -416,6 +566,12 @@ export const antessalaLayer: Layer = {
         if (has(save, "radio")) living.radio.root.visible = false;
         if (has(save, "regador")) fixtures.can.root.visible = false;
         if (readMain(save).doorOpen) openNorth(null);
+        const c = readClock(save);
+        padlock.setAngles(wheelTarget);
+        if (c.drawerOpen) openDrawer(false);
+        if (c.keyTaken) winding.key.visible = false;
+        if (c.wound) openHatch(false, c);
+        relic.setClean(!c.forced);
         ctx.scene.add(root);
         root.updateMatrixWorld(true);
       },
@@ -433,6 +589,45 @@ export const antessalaLayer: Layer = {
           if (buzzT > 0.9) {
             buzzT = -1;
             parts.seat.position.x = seatRest.x;
+          }
+        }
+        // cadeado: as rodas giram até o dígito (suave; corte com movimento reduzido)
+        let turning = false;
+        for (let i = 0; i < wheelAngle.length; i++) {
+          const d = wheelTarget[i] - wheelAngle[i];
+          if (Math.abs(d) > 1e-4) {
+            wheelAngle[i] = reduced || Math.abs(d) < 1e-3 ? wheelTarget[i] : wheelAngle[i] + d * Math.min(1, dt * 18);
+            turning = true;
+          }
+        }
+        if (turning) padlock.setAngles(wheelAngle);
+        if (anim.drawer.k < anim.drawer.to) {
+          anim.drawer.k = Math.min(1, anim.drawer.k + dt / DRAWER_OPEN_S);
+          applyDrawer();
+        }
+        if (anim.hatch.k < anim.hatch.to) {
+          anim.hatch.k = Math.min(1, anim.hatch.k + dt / HATCH_S);
+          applyHatch();
+        }
+        // pêndulo: depois da corda balança para sempre (a amplitude sobe em 1,5 s)
+        if (anim.hatch.to === 1) {
+          anim.swing = Math.min(1, anim.swing + dt / 1.5);
+          clockParts.pendulum.rotation.z = Math.sin((t / PENDULUM_PERIOD) * Math.PI * 2) * PENDULUM_AMP * anim.swing * (reduced ? 0.4 : 1);
+        }
+        // viu o relógio ou a gaveta (de frente, perto, por um tempo): a escada do rádio passa a correr
+        if (seenFor >= 0 && !clockSeen(ctx.save.get())) {
+          const cam = ctx.camera;
+          cam.getWorldDirection(fwd);
+          let looking = false;
+          for (const aim of [clockAim, drawerAim]) {
+            toAim.subVectors(aim, cam.position);
+            const dist = toAim.length();
+            if (dist <= SEEN_REACH && toAim.normalize().dot(fwd) >= SEEN_COS) looking = true;
+          }
+          seenFor = looking ? seenFor + dt : 0;
+          if (seenFor >= SEEN_AFTER_S) {
+            seenFor = -1;
+            ctx.save.patch({ flags: { [SEEN_FLAG]: true } });
           }
         }
         if (swing) {

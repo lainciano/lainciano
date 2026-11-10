@@ -42,6 +42,12 @@ export type CriptaDebug = {
   aimAt(id: string): boolean;
   /** Provas de aparência: o giro em y (rad) de uma peça da cena pelo nome (folha da porta, portinhola); `null` sem a peça. */
   rotationY(name: string): number | null;
+  /** Idem em z (o pêndulo do relógio). */
+  rotationZ(name: string): number | null;
+  /** Provas do cadeado da gaveta (B18): os dígitos de frente para a câmera, lidos do grafo de cena (nunca do estado do puzzle). */
+  readonly lock: { visibleDigits(): number[] | null };
+  /** Painel de foco aberto: id, peça focada, pose da câmera (provas de B18). */
+  readonly focus: { open: boolean; id: string | null; focused: string | null; moving: boolean } | null;
   /** Fotos das poses e testes: solta o `still`, liga/apaga, força ociosa, celular, e avança a animação. */
   handsDebug(o: HandsDebugInput): void;
 };
@@ -93,6 +99,8 @@ export type DebugHooks = {
   handsDebug?(o: HandsDebugInput): void;
   interact?(): InteractDebugState | null;
   aimAt?(id: string): boolean;
+  lockDigits?(): number[] | null;
+  focusState?(): { open: boolean; id: string | null; focused: string | null; moving: boolean } | null;
 };
 
 export type CameraPose = { x: number; y: number; z: number; yaw: number; pitch: number };
@@ -231,6 +239,11 @@ export function installDebug(engine: Engine, getLayer: () => string, getSave: ()
     },
     aimAt: (id) => hooks.aimAt?.(id) ?? false,
     rotationY: (name) => engine.scene.getObjectByName(name)?.rotation.y ?? null,
+    rotationZ: (name) => engine.scene.getObjectByName(name)?.rotation.z ?? null,
+    lock: { visibleDigits: () => hooks.lockDigits?.() ?? null },
+    get focus() {
+      return hooks.focusState?.() ?? null;
+    },
   };
   window.__cripta = api;
   return () => {

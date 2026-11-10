@@ -14,7 +14,7 @@ function sane(r: Recipe, label: string) {
 
 describe("receitas", () => {
   it("os quatro sons do puzzle existem e são sãos", () => {
-    for (const name of ["knock", "key", "unlock", "force", "buzz"] as const) sane(GAME_SFX[name], name);
+    for (const name of ["knock", "key", "unlock", "force", "buzz", "tick", "wind"] as const) sane(GAME_SFX[name], name);
   });
   it("passos de toda superfície e tomada são sãos; a tábua solta soma o rangido", () => {
     for (const m of MATERIALS) for (let seed = 0; seed < 4; seed++) sane(stepRecipe(footstepParams(m, seed)), `passo ${m}`);

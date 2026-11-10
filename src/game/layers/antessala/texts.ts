@@ -131,8 +131,8 @@ export function guestRowsFrom(entries: readonly { nickname: string; createdAt: n
 }
 
 export function guestbookText(rows: readonly { name: string; time: string }[]): string {
-  if (rows.length === 0) return "Nome · Chegada\n\n(a página está em branco)";
-  return ["Nome · Chegada", "", ...rows.map((r) => `${r.name} · ${r.time}`)].join("\n");
+  if (rows.length === 0) return `Nome · Chegada\n\n(a página está em branco)\n\n${BOOK_FOOTER}`;
+  return ["Nome · Chegada", "", ...rows.map((r) => `${r.name} · ${r.time}`), "", BOOK_FOOTER].join("\n");
 }
 
 export function projectsText(projects: readonly { title: string; year: number; kind?: string }[]): string {
@@ -158,3 +158,41 @@ export const FIM_ID = "fim-camada-01";
 export function fimText(minutes: number): string {
   return ["Camada 01 · Antessala", "", `Tempo: ${minutes} ${minutes === 1 ? "minuto" : "minutos"}`, "", BIBLIA.leitor].join("\n");
 }
+
+// RASCUNHO: dono aprova. Puzzle opcional do relógio (B18). As pistas saem pelo rádio de bolso (da vaga à direta).
+export const CLOCK_HINTS = [
+  "O que parou às quatro?",
+  "O relógio da parede marca quatro e quarenta e quatro. O livro de visitas fala dessa hora.",
+  "O cadeado tem quatro rodas: zero, quatro, quatro, quatro. Ou force, se tiver pressa.",
+] as const;
+export const RADIO_LABEL = "rádio";
+
+export const CLOCK_LINES = {
+  naoCede: "Não cede.",
+  cedeu: "O cadeado cede. A gaveta desliza.",
+  chave: "Uma chave de corda, de latão.",
+  semChave: "Os dois furos do mostrador estão vazios. Falta a chave de corda.",
+  tique: "A corda aperta. Pela primeira vez, o relógio faz tique.",
+  reliquia: "Atrás da portinhola, um sigilo: memento mori.",
+  forcou: "O cadeado estala e se parte. A gaveta cede, torta.",
+  gavetaVazia: "A gaveta está vazia.",
+  gavetaAberta: "A gaveta está aberta.",
+  portinhola: "A portinhola do pêndulo está aberta.",
+  relicVazia: "O compartimento está vazio.",
+} as const;
+
+export const NOTE_TITLE = "bilhete";
+// RASCUNHO: dono aprova. O bilhete à mão na gaveta.
+export const NOTE_TEXT = ["Dá corda uma vez.", "Só uma. Ele gosta de ser lembrado.", "", "· l."].join("\n");
+export const BOOK_FOOTER = "A hora em que tudo parou.";
+
+export const RELIC_TEXT = { clean: "Um medalhão de bronze. No sigilo: memento mori.", cracked: "Um medalhão de bronze, trincado de ponta a ponta. No sigilo: memento mori." } as const;
+
+export const CLOCK_VERBS = {
+  cadeado: "girar o cadeado",
+  forcar: "forçar o cadeado",
+  chave: "pegar a chave de corda",
+  bilhete: "ler o bilhete",
+  corda: "dar corda",
+  reliquia: "pegar a relíquia",
+} as const;
