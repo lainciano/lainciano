@@ -25,6 +25,7 @@ import { createPhoneFlow, readFlag, type PhoneUi } from "./phone";
 import { createSettingsApplier } from "./settingsApply";
 import type { PhoneAction } from "../shell/phone-menu";
 import type { Settings } from "../save/schema";
+import { memoryView } from "../interaction/oddities";
 
 /**
  * Sessão do jogo aberto (fora do React, carregada por `import()` com o three): engine, save, debug, a camada pelo
@@ -327,7 +328,18 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     focus: (panel) => panels.openFocus(panel),
   };
   const post = createPostControl(eng);
-  const ctx: GameCtx = { three: eng.three, scene: eng.scene, camera: eng.camera, kit: eng.kit, audio, say, save, post, site };
+  const ctx: GameCtx = {
+    three: eng.three,
+    scene: eng.scene,
+    camera: eng.camera,
+    kit: eng.kit,
+    audio,
+    say,
+    save,
+    post,
+    site,
+    memory: () => memoryView(memory.get()),
+  };
 
   const onAction = (a: Action) => {
     if (!player) return;
@@ -592,6 +604,8 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
               }
             : null,
         lockDigits: () => runner?.current()?.debug?.lockDigits() ?? null,
+        oddities: () => runner?.current()?.debug?.oddities?.() ?? null,
+        oddity: (cmd) => runner?.current()?.debug?.oddity?.(cmd),
         focusState: () => {
           const f = focus?.state();
           return f ? { open: f.open, id: f.id, focused: f.focused, moving: f.moving } : null;

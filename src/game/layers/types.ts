@@ -84,6 +84,11 @@ export type GameCtx = {
   post: PostApi;
   /** Dados do site que o console já recebe (projetos, e-mail, disponibilidade): a carta e o quadro leem daqui. Ausente em testes. */
   site?: SiteInfo;
+  /**
+   * Leitura da memória do site (B19, só leitura): quantas visitas ao site (sem horas: nada narra a pessoa). A
+   * estranheza do livro usa. Em modo leitura a memória não muda (a contagem fica onde estava). Ausente em testes.
+   */
+  memory?(): { visits: number };
 };
 
 export type SiteInfo = { projects: { slug: string; title: string; year: number; kind?: string }[]; email: string; availability: string };
@@ -197,6 +202,19 @@ export type LayerPuzzle = {
   voice?: string;
 };
 
+/** Provas das estranhezas (B19, só debug): o que já aconteceu e o estado do gato, do tubo, do café e do livro. */
+export type OdditiesDebug = {
+  fired: string[];
+  time: number;
+  cat: { visible: boolean; x: number; y: number; z: number; mode: string; t: number; total: number };
+  tube: number;
+  coffee: "frio" | "morno";
+  steam: boolean;
+  bookLine: string | null;
+};
+/** `force` dispara uma estranheza; `catAt` prende o gato numa fração do percurso (0..1; `null` solta). */
+export type OddityDebugCommand = { force?: string; catAt?: number | null };
+
 /** SMS do celular (B16): o `read` vem do save (`flags["sms:<id>"]`), não daqui. */
 export type PhoneMessageInfo = { id: string; from: string; at: string; text: string };
 
@@ -219,7 +237,7 @@ export type LayerInstance = {
   /** Puzzle opcional (B18): escada própria, sem prender a camada; a memória o anota por `id`. */
   optional?: LayerPuzzle;
   /** Provas de aparência (só debug): os dígitos que o cadeado mostra de frente, lidos da cena. */
-  debug?: { lockDigits(): number[] | null };
+  debug?: { lockDigits(): number[] | null; oddities?(): OdditiesDebug; oddity?(cmd: OddityDebugCommand): void };
   objects: InteractiveObject[];
   /** Aplica o estado salvo (portas abertas, itens pegos). */
   enter(save: SaveV1): void;

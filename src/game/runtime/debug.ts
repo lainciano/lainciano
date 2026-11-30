@@ -1,6 +1,7 @@
 import type { LayerId, SaveV1 } from "../save/schema";
 import type { DebugInfo, Engine, PostMode } from "./engine";
 import type { QualityLines } from "./quality";
+import type { OddityDebugCommand, OdditiesDebug } from "../layers/types";
 
 /** Ruling 1: superconjunto do contrato §5. As tarefas seguintes estendem este objeto. */
 export type CriptaDebug = {
@@ -46,6 +47,9 @@ export type CriptaDebug = {
   rotationZ(name: string): number | null;
   /** Provas do cadeado da gaveta (B18): os dígitos de frente para a câmera, lidos do grafo de cena (nunca do estado do puzzle). */
   readonly lock: { visibleDigits(): number[] | null };
+  /** Estranhezas (B19): o que aconteceu, o gato, o tubo, o café e o livro; `oddity` força uma ou prende o gato. */
+  readonly oddities: OdditiesDebug | null;
+  oddity(cmd: OddityDebugCommand): void;
   /** Painel de foco aberto: id, peça focada, pose da câmera (provas de B18). */
   readonly focus: { open: boolean; id: string | null; focused: string | null; moving: boolean } | null;
   /** Fotos das poses e testes: solta o `still`, liga/apaga, força ociosa, celular, e avança a animação. */
@@ -100,6 +104,8 @@ export type DebugHooks = {
   interact?(): InteractDebugState | null;
   aimAt?(id: string): boolean;
   lockDigits?(): number[] | null;
+  oddities?(): OdditiesDebug | null;
+  oddity?(cmd: OddityDebugCommand): void;
   focusState?(): { open: boolean; id: string | null; focused: string | null; moving: boolean } | null;
 };
 
@@ -241,6 +247,10 @@ export function installDebug(engine: Engine, getLayer: () => string, getSave: ()
     rotationY: (name) => engine.scene.getObjectByName(name)?.rotation.y ?? null,
     rotationZ: (name) => engine.scene.getObjectByName(name)?.rotation.z ?? null,
     lock: { visibleDigits: () => hooks.lockDigits?.() ?? null },
+    get oddities() {
+      return hooks.oddities?.() ?? null;
+    },
+    oddity: (cmd) => hooks.oddity?.(cmd),
     get focus() {
       return hooks.focusState?.() ?? null;
     },
