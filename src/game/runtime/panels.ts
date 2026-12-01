@@ -29,6 +29,8 @@ export type PanelsUi = {
   places(list: PlaceItem[] | null): void;
   /** Exame aberto (título e texto) ou fechado (`null`). */
   examine(info: ExamineInfo | null): void;
+  /** Painel de foco aberto ou fechado (o toque ganha o botão "fechar" na casca). */
+  focus(open: boolean): void;
   /** Leitor aberto (documento e nível: papel ou texto limpo) ou fechado (`null`). */
   reader(view: ReaderView | null): void;
 };
@@ -116,6 +118,7 @@ export function createPanels(d: PanelsDeps): Panels {
     const focus = d.focus?.();
     if (!focus || stack.has("focus")) return;
     openPanel(stack, { mode: "focus", id: panel.id }, sync, () => focus.open(panel));
+    d.ui.focus(true);
     // Aberto por um aperto (adaptador já viu) ou por um segurar que completou no quadro (não viu): solta o mouse.
     d.input()?.panelOpened();
   }
@@ -125,6 +128,7 @@ export function createPanels(d: PanelsDeps): Panels {
     d.focus?.()?.close();
     stack.pop();
     sync();
+    d.ui.focus(false);
     // Fechado por dentro (abriu a gaveta) ou pelo gesto: o mouse pode travar de novo no mesmo gesto.
     d.input()?.panelClosed();
   };

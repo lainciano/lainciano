@@ -120,6 +120,7 @@
   --space-snug: 0.625rem; /* 10 px: gap de peças e selos (protótipo, fora da escala --space-*) */
   --space-chip: 0.875rem; /* 14 px: padding de laje, botão de arena e selo */
   --tap-min: 2.75rem; /* alvo de toque mínimo (44 px, spec 11) */
+  --tap-close: 3rem; /* botão "fechar" do painel de foco no toque (48 px, R15 de controles) */
   --space-tick: 0.375rem; /* 6 px: respiro mínimo de rótulo e laje */
   --space-wide: 1.75rem; /* 28 px: ritmo vertical de linha de livro-razão e coluna de texto */
   --stroke-ui: 1.5px; /* contorno de botões de sala e do cursor */

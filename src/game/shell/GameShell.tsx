@@ -101,6 +101,7 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
   const [prompt, setPrompt] = useState<PromptModel | null>(null);
   const [reticle, setReticle] = useState<"off" | "idle" | "hot">("off");
   const [examine, setExamine] = useState<ExamineInfo | null>(null);
+  const [focusOpen, setFocusOpen] = useState(false);
   // Ponteiro grosso (toque): rótulos sem tecla. Decidido uma vez, ao abrir (o jogo só abre no cliente).
   const [coarse] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true);
   useGameSession();
@@ -180,6 +181,7 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
         // Fora de "live" (contexto perdido, erro, tentar de novo) nada da cena fica na tela: cartão, aviso, lista, mira.
         if (s !== "live") {
           setExamine(null);
+          setFocusOpen(false);
           setReader(null);
           setPhone(null);
           setPrompt(null);
@@ -217,6 +219,9 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
       },
       examine: (info: ExamineInfo | null) => {
         if (!signal.aborted) setExamine(info);
+      },
+      focus: (open: boolean) => {
+        if (!signal.aborted) setFocusOpen(open);
       },
       reader: (view: ReaderView | null) => {
         if (!signal.aborted) setReader(view);
@@ -366,7 +371,12 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
           </ul>
         </nav>
       )}
-      {coarse && status === "live" && !examine && !reader && !phone && !places && (
+      {coarse && status === "live" && focusOpen && !examine && !reader && !phone && (
+        <button type="button" data-game-focus-close className="focus-ring" onClick={() => sessionRef.current?.closeFocus()}>
+          {labels.examineClose}
+        </button>
+      )}
+      {coarse && status === "live" && !focusOpen && !examine && !reader && !phone && !places && (
         <div data-game-touch-tools>
           <button type="button" className="focus-ring" aria-label={labels.phone.places} onClick={() => sessionRef.current?.openPlaces()}>
             <svg viewBox="0 0 24 24" aria-hidden="true">

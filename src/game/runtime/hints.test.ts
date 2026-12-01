@@ -25,12 +25,15 @@ const tick = (d: ReturnType<typeof createHintDriver>, seconds: number, active = 
 };
 
 describe("escada de pistas na sessão", () => {
-  it("hintgap só vale com debug, e só número positivo; o padrão é 60 s", () => {
+  it("hintgap só vale com debug, e só número positivo; sem pedido devolve null (a escada usa o padrão; o de HINT_GAP é 60 s)", () => {
     expect(HINT_GAP).toBe(60);
+    expect(hintGapFrom("", true)).toBeNull();
+    expect(hintGapFrom("?hintgap=60", true)).toBe(60);
     expect(hintGapFrom("?debug=1&hintgap=2", true)).toBe(2);
-    expect(hintGapFrom("?hintgap=2", false)).toBe(60);
-    expect(hintGapFrom("?debug=1&hintgap=abc", true)).toBe(60);
-    expect(hintGapFrom("?debug=1&hintgap=-3", true)).toBe(60);
+    expect(hintGapFrom("?hintgap=60", false)).toBeNull();
+    expect(hintGapFrom("?hintgap=2", false)).toBeNull();
+    expect(hintGapFrom("?hintgap=x", true)).toBeNull();
+    expect(hintGapFrom("?debug=1&hintgap=-3", true)).toBeNull();
     expect(hintGapFrom("?debug=1&hintgap=0.5", true)).toBe(0.5);
   });
 
@@ -80,5 +83,48 @@ describe("escada de pistas na sessão", () => {
     for (let t = 0; t < 20; t += 0.05) d.update(0.05, hintClockRuns("walk", true));
     expect(w.state.given).toBe(0);
     expect(w.said).toEqual([]);
+  });
+
+  describe("puzzle opcional (`ready` e `voice`)", () => {
+    const OPT_GAP = 90;
+    const optional = (voice?: string) => {
+      const state = { given: 0, ready: false };
+      const puzzle: LayerPuzzle = {
+        hints: ["p1", "p2", "p3"],
+        given: () => state.given,
+        steps: () => 0,
+        solved: () => false,
+        hint: () => {
+          state.given += 1;
+        },
+        ready: () => state.ready,
+        ...(voice ? { voice } : {}),
+      };
+      const said: Line[] = [];
+      return { state, puzzle, said, driver: createHintDriver(puzzle, () => initialSave(0), OPT_GAP, (l) => said.push(l)) };
+    };
+
+    it("sem ready, nenhuma pista depois de 200 s", () => {
+      const w = optional();
+      for (let t = 0; t < 200; t += 1) w.driver.update(1, true);
+      expect(w.said).toHaveLength(0);
+    });
+
+    it("ready no t=200 só libera a 1ª pista 90 s depois (lê a constante, não o número)", () => {
+      const w = optional();
+      for (let t = 0; t < 200; t += 1) w.driver.update(1, true);
+      w.state.ready = true;
+      for (let t = 0; t < OPT_GAP - 1; t += 1) w.driver.update(1, true);
+      expect(w.said).toHaveLength(0);
+      for (let t = 0; t < 2; t += 1) w.driver.update(1, true);
+      expect(w.said).toHaveLength(1);
+    });
+
+    it("a fala da escada leva o rótulo da voz", () => {
+      const w = optional("rádio");
+      w.state.ready = true;
+      for (let t = 0; t < OPT_GAP + 1; t += 1) w.driver.update(1, true);
+      expect(w.said[0].label).toBe("rádio");
+    });
   });
 });

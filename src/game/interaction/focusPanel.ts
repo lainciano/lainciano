@@ -30,7 +30,12 @@ export const FOCUS = {
   fill: 0.12,
   /** Peça com mapa: o emissivo usa o próprio mapa (a textura não é lavada) e pode ser mais forte. */
   fillMapped: 0.5,
+  /** Arrasto para baixo que fecha o painel no toque (px; R15 de controles). */
+  swipeClose: 80,
 } as const;
+
+/** Como voltar (dito na 1ª abertura): teclado e mouse, ou toque. */
+const FOCUS_HINT = { keys: "⌫ ou botão direito para voltar.", touch: "Fechar ou arrastar para baixo." } as const;
 
 export type CameraPose = { x: number; y: number; z: number; yaw: number; pitch: number };
 
@@ -45,11 +50,13 @@ export type FocusDeps = {
   /** Prende a câmera numa pose (`null` solta). */
   setPose(pose: CameraPose | null): void;
   reduced(): boolean;
+  /** Ponteiro grosso (toque): o painel ganha o botão "fechar" (na casca) e o arrasto para baixo fecha (R15). */
+  coarse(): boolean;
   /** O painel pediu para fechar (o gesto que o fechou já foi tratado aqui): a sessão desempilha. */
   onClose(): void;
 };
 
-export type FocusState = { open: boolean; id: string | null; focused: string | null; pieces: string[]; camera: CameraPose | null; moving: boolean };
+export type FocusState = { open: boolean; id: string | null; focused: string | null; pieces: string[]; camera: CameraPose | null; moving: boolean; closable: boolean };
 
 export type Focus = {
   open(panel: FocusPanel): void;
@@ -60,6 +67,8 @@ export type Focus = {
   act(): void;
   /** Arrasto em pixels (a soma vertical vira passos de giro). */
   drag(dx: number, dy: number): void;
+  /** Arrasto para baixo que começou fora de qualquer peça (px, total desde o toque): ≥ `FOCUS.swipeClose` fecha (só no toque). */
+  swipe(dyPx: number): void;
   /** Ponto do palco (NDC): foca a peça sob ele; devolve se achou. */
   press(ndcX: number, ndcY: number): boolean;
   /** Toque sem arrastar: foca e, se a peça é de `tap`, age. */
@@ -92,6 +101,9 @@ export function createFocus(d: FocusDeps): Focus {
   let focused: string | null = null;
   let disposed = false;
   let drag = 0;
+  /** Arrasto que começou fora das peças (toque): é gesto de sair, não de girar. */
+  let swiping = false;
+  let swipeTotal = 0;
   let tween: { from: CameraPose; to: CameraPose; t: number; dur: number; release: boolean } | null = null;
   let current: CameraPose | null = null;
   let entry: CameraPose | null = null;
@@ -134,10 +146,13 @@ export function createFocus(d: FocusDeps): Focus {
           seen.add(m);
           lit.push({ mat: p, r: p.emissive.r, g: p.emissive.g, b: p.emissive.b, map: p.emissiveMap });
           if (p.map) {
-            // emissivo modulado pelo mapa: a textura continua legível (muda o programa uma vez; o par já fica no cache)
-            p.emissiveMap = p.map;
+            // emissivo modulado pelo mapa: a textura continua legível. Peça já montada com `emissiveMap = map` só muda o
+            // uniform; sem isso o material trocaria de programa no meio da câmera (compila uma variante).
             p.emissive.setRGB(FOCUS.fillMapped, FOCUS.fillMapped * 0.85, FOCUS.fillMapped * 0.6);
-            p.needsUpdate = true;
+            if (p.emissiveMap !== p.map) {
+              p.emissiveMap = p.map;
+              p.needsUpdate = true;
+            }
           } else p.emissive.setRGB(p.emissive.r + p.color.r * FOCUS.fill, p.emissive.g + p.color.g * FOCUS.fill * 0.85, p.emissive.b + p.color.b * FOCUS.fill * 0.6);
         }
       });
@@ -155,10 +170,17 @@ export function createFocus(d: FocusDeps): Focus {
 
   const piece = (id: string | null): FocusPiece | undefined => (id === null ? undefined : panel?.pieces.find((p) => p.id === id));
   const api = (): FocusApi => ({ save: d.save, say: d.say, sfx: d.sfx, close: () => close(true) });
+  /** Como sair, dito uma vez na 1ª fala do painel (a região viva que já existe; sem rótulo novo na casca). */
+  let hinted = false;
   const speak = (id: string) => {
     const p = piece(id);
     if (!p || !panel) return;
-    d.say({ text: panel.announce?.(id, d.save.get()) ?? p.label, kind: "system", gesture: true });
+    let text = panel.announce?.(id, d.save.get()) ?? p.label;
+    if (!hinted) {
+      hinted = true;
+      text += ` ${d.coarse() ? FOCUS_HINT.touch : FOCUS_HINT.keys}`;
+    }
+    d.say({ text, kind: "system", gesture: true });
   };
   const setFocus = (id: string) => {
     if (focused === id) return;
@@ -228,6 +250,8 @@ export function createFocus(d: FocusDeps): Focus {
     panel = null;
     focused = null;
     drag = 0;
+    swiping = false;
+    swipeTotal = 0;
     frame.visible = false;
     restore();
     const back = entry;
@@ -235,6 +259,10 @@ export function createFocus(d: FocusDeps): Focus {
     if (back) moveCamera(back, FOCUS.outSeconds, true);
     else d.setPose(null);
     if (viaApi) d.onClose();
+  }
+
+  function swipe(dyPx: number) {
+    if (panel && d.coarse() && dyPx >= FOCUS.swipeClose) close(true);
   }
 
   return {
@@ -262,8 +290,14 @@ export function createFocus(d: FocusDeps): Focus {
     act() {
       if (panel && focused) panel.act(focused, api());
     },
+    swipe,
     drag(_dx, dy) {
       if (!panel || !focused) return;
+      if (swiping) {
+        swipeTotal += dy;
+        swipe(swipeTotal);
+        return;
+      }
       drag += dy;
       let steps = 0;
       while (panel && focused && Math.abs(drag) >= FOCUS.dragStep) {
@@ -276,7 +310,9 @@ export function createFocus(d: FocusDeps): Focus {
     },
     press(nx, ny) {
       drag = 0;
+      swipeTotal = 0;
       const p = hitPiece(nx, ny);
+      swiping = !p && d.coarse();
       if (!p) return false;
       setFocus(p.id);
       return true;
@@ -307,7 +343,7 @@ export function createFocus(d: FocusDeps): Focus {
       }
       if (panel) place();
     },
-    state: () => ({ open: panel !== null, id: panel?.id ?? null, focused, pieces: panel?.pieces.map((p) => p.id) ?? [], camera: current, moving: tween !== null }),
+    state: () => ({ open: panel !== null, id: panel?.id ?? null, focused, pieces: panel?.pieces.map((p) => p.id) ?? [], camera: current, moving: tween !== null, closable: panel !== null && d.coarse() }),
     dispose() {
       if (disposed) return;
       close(false);

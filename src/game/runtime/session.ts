@@ -65,6 +65,8 @@ export type Session = {
   retry(): void;
   /** Fecha o exame pelo botão da casca (gesto: o mouse pode travar de novo aqui). */
   closeExamine(): void;
+  /** Fecha o painel de foco pelo botão da casca (toque; gesto: o mouse pode travar de novo aqui). */
+  closeFocus(): void;
   /** Fecha o leitor pelo botão ou pelo botão direito sobre o diálogo (gesto: o mouse pode travar de novo aqui). */
   closeReader(): void;
   /** Celular: um passo do menu (setas, Enter, toque numa linha) vindo da casca. */
@@ -410,6 +412,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
       sfx: (n) => audio.sfx(n),
       setPose: (p) => player?.setFocusPose(p),
       reduced: () => player?.reduced ?? false,
+      coarse: () => coarse,
       onClose: () => panels.closeFocus(),
     });
     interaction = createInteraction({
@@ -455,8 +458,8 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     const mainPuzzle = counted(inst.puzzle);
     const optionalPuzzle = counted(inst.optional);
     const gap = hintGapFrom(search, debugEnabled(search));
-    hints = mainPuzzle ? createHintDriver(mainPuzzle, save.get, gap, say) : null;
-    hintsOptional = optionalPuzzle ? createHintDriver(optionalPuzzle, save.get, gap === HINT_GAP ? (optionalPuzzle.gap ?? gap) : gap, say) : null;
+    hints = mainPuzzle ? createHintDriver(mainPuzzle, save.get, gap ?? mainPuzzle.gap ?? HINT_GAP, say) : null;
+    hintsOptional = optionalPuzzle ? createHintDriver(optionalPuzzle, save.get, gap ?? optionalPuzzle.gap ?? HINT_GAP, say) : null;
     // Debug: erro depois do jogador nascer (prova que nada vaza: engine, contexto, mãos).
     if (debugFailure(search, "jogador")) throw new Error("falha de teste (?falha=jogador)");
     const saved = save.get().place;
@@ -671,6 +674,9 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
       panels.closeExamine();
       // Clique no botão da casca: é gesto, o mouse pode travar de novo aqui.
       input?.panelClosed();
+    },
+    closeFocus() {
+      panels.closeFocus();
     },
     closeReader() {
       // Só quando a pilha esvazia o jogo volta a andar e o mouse pode travar de novo (com o celular embaixo, não).

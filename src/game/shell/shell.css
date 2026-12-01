@@ -938,3 +938,23 @@
   stroke: currentColor;
   stroke-width: 1.5;
 }
+
+/* Painel de foco no toque (V0.1, R15): "fechar" ≥ 48 px na área segura, no pé e ao centro ("sair do jogo" fica no alto à direita). */
+[data-game-focus-close] {
+  position: absolute;
+  left: 50%;
+  bottom: max(var(--space-sm), env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: var(--z-game-ui);
+  min-width: var(--tap-close);
+  min-height: var(--tap-close);
+  padding: 0 var(--space-sm);
+  border: var(--frame-w) solid var(--linha);
+  background: color-mix(in srgb, var(--poco) 82%, transparent);
+  color: var(--osso);
+  font-family: var(--font-jetbrains), monospace;
+  font-size: var(--text-game-label, 0.8125rem);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  pointer-events: auto;
+}

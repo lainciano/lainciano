@@ -279,3 +279,87 @@ test("pistas do rádio (hintgap=2, depois de ver o relógio): as 3 chegam com a 
   await expect.poll(async () => (await saved(page)).flags["antessala:viu-relogio"], { timeout: 60_000 }).toBe(true);
   await expect.poll(async () => (await saved(page)).puzzles.antessalaClock?.hints ?? 0, { timeout: 180_000 }).toBe(3);
 });
+
+// V0.1: saída do painel de foco (R15 de controles) e pendências da B18.
+
+test("toque: o cadeado tem saída visível (botão fechar ≥ 48 px) e por arrasto para baixo ≥ 80 px; tocar fora da peça não fecha", async ({ page, isMobile }, testInfo) => {
+  test.skip(!isMobile, "toque: mobile");
+  await lightGame(page, testInfo, seedClock(wheels([0, 0, 0, 0])), { once: true });
+  await boot(page, "atras-balcao");
+
+  // (a) botão "fechar"
+  await openLock(page, true);
+  expect((await focusState(page))?.open).toBe(true);
+  const close = page.locator("[data-game-focus-close]");
+  await expect(close).toBeVisible();
+  const box = await close.boundingBox();
+  expect(box?.width ?? 0).toBeGreaterThanOrEqual(48);
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(48);
+  const vp = page.viewportSize();
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(vp?.height ?? 0);
+  // tocar fora de qualquer peça NÃO fecha
+  const c = await stageCenter(page);
+  await page.touchscreen.tap(c.x, c.y * 0.25);
+  await page.waitForTimeout(400);
+  expect((await interact(page))?.mode).toBe("focus");
+  await close.click();
+  await expect.poll(async () => (await interact(page))?.mode, { timeout: 30_000 }).toBe("walk");
+  expect((await focusState(page))?.open).toBe(false);
+  await expect(close).toHaveCount(0);
+
+  // (b) arrasto para baixo de 120 px a partir de fora das peças
+  await openLock(page, true);
+  const x = c.x;
+  const y0 = c.h * 0.2;
+  await page.mouse.move(x, y0);
+  await page.mouse.down();
+  for (let k = 1; k <= 8; k++) await page.mouse.move(x, y0 + (120 * k) / 8);
+  await page.mouse.up();
+  await expect.poll(async () => (await interact(page))?.mode, { timeout: 30_000 }).toBe("walk");
+  expect((await focusState(page))?.open).toBe(false);
+});
+
+test("desktop: sair do jogo com o cadeado aberto e reabrir volta a andar, foco fechado", async ({ page, isMobile }, testInfo) => {
+  test.skip(isMobile, "teclado: desktop");
+  await lightGame(page, testInfo, seedClock(wheels([0, 0, 0, 0])), { once: true });
+  await boot(page, "atras-balcao");
+  await openLock(page, false);
+  // no desktop não há botão de fechar do foco
+  await expect(page.locator("[data-game-focus-close]")).toHaveCount(0);
+  await page.locator("[data-game-exit]").click();
+  await expect(page.locator("[data-game-shell]")).toHaveCount(0, { timeout: 30_000 });
+  await page.locator("body").press("/");
+  const input = page.locator(".console-overlay input");
+  await expect(input).toBeVisible();
+  await input.fill("jogo");
+  await input.press("Enter");
+  await expect(page.locator("[data-game-loading]")).toHaveCount(0, { timeout: 60_000 });
+  await expect.poll(() => frames(page), { timeout: 30_000 }).toBeGreaterThan(3);
+  await expect.poll(async () => (await interact(page))?.mode, { timeout: 30_000 }).toBe("walk");
+  expect((await focusState(page))?.open).toBe(false);
+});
+
+test("desktop: abrir e fechar o cadeado 3× não cria programa novo (nem ao abrir o foco)", async ({ page, isMobile }, testInfo) => {
+  test.skip(isMobile, "teclado: desktop");
+  await lightGame(page, testInfo, seedClock(wheels([0, 0, 0, 0])), { once: true });
+  await boot(page, "atras-balcao");
+  const programs = () => page.evaluate(() => (window as unknown as { __cripta: { renderer: { programs: number } } }).__cripta.renderer.programs);
+  const settle = async () => {
+    const f = await frames(page);
+    await expect.poll(() => frames(page), { timeout: 30_000 }).toBeGreaterThan(f + 3);
+  };
+  await settle();
+  const before = await programs();
+  await openLock(page, false);
+  await settle();
+  const afterFirst = await programs();
+  expect(afterFirst, "abrir o foco não compila variante nova").toBe(before);
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press("Backspace");
+    await expect.poll(async () => (await interact(page))?.mode, { timeout: 30_000 }).toBe("walk");
+    await settle();
+    if (i < 2) await openLock(page, false);
+    await settle();
+    expect(await programs(), `ciclo ${i + 1}`).toBe(afterFirst);
+  }
+});

@@ -47,6 +47,7 @@ function setup(o: { pressOk?: boolean; flags?: Record<string, boolean>; items?: 
     exit: vi.fn(),
     places: vi.fn(),
     examine: vi.fn(),
+    focus: vi.fn(),
     reader: (v: unknown) => readerViews.push(v),
   };
   const panels = createPanels({

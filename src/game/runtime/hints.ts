@@ -12,11 +12,12 @@ import type { SaveV1 } from "../save/schema";
 /** Intervalo entre pistas no jogo (s). `?debug=1&hintgap=2` acelera para teste. */
 export const HINT_GAP = 60;
 
-export function hintGapFrom(search: string, debug: boolean): number {
-  if (!debug) return HINT_GAP;
+/** O intervalo pedido por `?hintgap=N` (só com debug), ou `null`: sem pedido a escada usa o padrão do puzzle (ou `HINT_GAP`). */
+export function hintGapFrom(search: string, debug: boolean): number | null {
+  if (!debug) return null;
   const raw = new URLSearchParams(search).get("hintgap");
   const n = raw === null ? Number.NaN : Number(raw);
-  return Number.isFinite(n) && n > 0 ? n : HINT_GAP;
+  return Number.isFinite(n) && n > 0 ? n : null;
 }
 
 /** O relógio da escada corre só andando, sem painel e sem "pausado" (mouse solto pelo Esc). */

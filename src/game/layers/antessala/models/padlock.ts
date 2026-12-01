@@ -145,8 +145,12 @@ export function buildPadlock(m: Maker, digits: readonly number[] = PADLOCK_REST)
   const { w: BW, h: BH, d: BD } = PADLOCK.body;
   const { r: WR, pitch, y: WY } = PADLOCK.wheel;
 
-  const steel = kit.phong({ map: m.tex("cadeado-aco", tx.drawSteel, 64), shininess: 60, specular: 0x505050 });
-  const wheelMat = kit.phong({ map: m.tex("cadeado-roda", tx.drawPadlockWheel, 256), shininess: 26, specular: 0x1c1c1c });
+  // `emissiveMap` já montado (emissivo preto = nada a mais na tela): o painel de foco acende só o uniform, sem trocar o
+  // programa do material no meio da câmera indo ao cadeado.
+  const steelMap = m.tex("cadeado-aco", tx.drawSteel, 64);
+  const wheelMap = m.tex("cadeado-roda", tx.drawPadlockWheel, 256);
+  const steel = kit.phong({ map: steelMap, emissiveMap: steelMap, emissive: 0x000000, shininess: 60, specular: 0x505050 });
+  const wheelMat = kit.phong({ map: wheelMap, emissiveMap: wheelMap, emissive: 0x000000, shininess: 26, specular: 0x1c1c1c });
 
   // Corpo: bloco de trás e moldura da janela (barra de cima, de baixo e duas bochechas) saindo 1,9 cm à frente.
   const parts: MergePart[] = [];
