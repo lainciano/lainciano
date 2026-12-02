@@ -79,6 +79,11 @@ export type Lab = {
   /** Devolve os números do quadro atual: os do painel (peça sozinha), a vista e as medidas. */
   shot(): Promise<LabShot>;
   /**
+   * Folha de contato (V0.1.3): copia o quadro atual, só a área do modelo (à direita do painel), para um canvas 2D, dentro
+   * do mesmo quadro em que o motor desenhou (o buffer do WebGL some depois da composição).
+   */
+  drawTo(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): Promise<void>;
+  /**
    * Auditoria (V0.1.2): sem id, todos os modelos do registro; com id, só aquele. Monta cada modelo à parte (sem pô-lo na
    * cena nem compilar programa) e o descarta; o modelo em tela é auditado como está.
    */
@@ -642,6 +647,21 @@ export async function startLab(host: HTMLElement, opts: StartLabOptions): Promis
       await frames(2);
       const stats = state.stats;
       return { view: state.view, tris: stats?.triangles ?? 0, calls: stats?.calls ?? 0, sizeCm: state.sizeCm ?? [0, 0, 0] };
+    },
+    drawTo(ctx, x, y, w, h) {
+      return new Promise<void>((resolve) => {
+        // O `requestAnimationFrame` do motor foi pedido antes do nosso: no quadro seguinte ele desenha e este lê.
+        const stop = engine.onFrame(() => {
+          stop();
+          requestAnimationFrame(() => {
+            const cv = engine.renderer.domElement;
+            const k = cv.width / Math.max(1, cv.clientWidth);
+            const sx = Math.min(cv.width - 1, Math.round((opts.inset?.() ?? 0) * k));
+            ctx.drawImage(cv, sx, 0, cv.width - sx, cv.height, x, y, w, h);
+            resolve();
+          });
+        });
+      });
     },
     async audit(id) {
       const ids = id === undefined ? LAB_IDS : isLabId(id) ? [id] : [];

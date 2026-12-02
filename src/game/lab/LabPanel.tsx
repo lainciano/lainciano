@@ -6,6 +6,7 @@ import type { AuditResult } from "./audit";
 import { startLab, type Lab, type LabSnapshot } from "./lab";
 import type { LabView } from "./views";
 import { isLabId, LAB_IDS, labMeta, type LabGroup, type LabId } from "./registry";
+import { buildSheet } from "./sheet";
 import "./lab.css";
 
 /**
@@ -64,7 +65,20 @@ export default function LabPanel({ host, onFailed }: { host: RefObject<HTMLDivEl
         unsubscribe = lab.subscribe(setSnap);
         setSnap(lab.snapshot());
         const wanted = new URLSearchParams(window.location.search).get("model");
-        void lab.select(isLabId(wanted) ? wanted : LAB_IDS[0]);
+        const params = new URLSearchParams(window.location.search);
+        const sheet = params.get("sheet");
+        const first = lab.select(isLabId(wanted) ? wanted : LAB_IDS[0]);
+        if (sheet && sheet in GROUP_LABEL) {
+          // Folha de contato (V0.1.3): monta a grade e deixa o canvas escondido no palco (o e2e lê `data-lab-sheet`).
+          void first
+            .then(() => buildSheet(lab, sheet as LabGroup, controller.signal))
+            .then((canvas) => {
+              if (!canvas || controller.signal.aborted) return;
+              canvas.hidden = true;
+              host.current?.appendChild(canvas);
+            })
+            .catch((error: unknown) => console.error("[lab] folha", error));
+        } else void first;
       })
       .catch((error: unknown) => {
         console.error("[lab] não abriu", error);

@@ -1,6 +1,7 @@
 import type { LayerId, SaveV1 } from "../save/schema";
 import type { DebugInfo, Engine, PostMode } from "./engine";
 import type { QualityLines } from "./quality";
+import { projectPoint } from "./project";
 import type { OddityDebugCommand, OdditiesDebug } from "../layers/types";
 
 /** Ruling 1: superconjunto do contrato §5. As tarefas seguintes estendem este objeto. */
@@ -52,6 +53,8 @@ export type CriptaDebug = {
   oddity(cmd: OddityDebugCommand): void;
   /** Painel de foco aberto: id, peça focada, pose da câmera (provas de B18). */
   readonly focus: { open: boolean; id: string | null; focused: string | null; moving: boolean } | null;
+  /** NDC (x, y em [-1, 1], y para cima) de um ponto do mundo na câmera atual: prova de composição sem olhar pixel. */
+  project(x: number, y: number, z: number): { x: number; y: number; inFront: boolean };
   /** Fotos das poses e testes: solta o `still`, liga/apaga, força ociosa, celular, e avança a animação. */
   handsDebug(o: HandsDebugInput): void;
 };
@@ -156,6 +159,11 @@ export function labRequested(search: string): boolean {
   return debugEnabled(search) && new URLSearchParams(search).get("lab") === "1";
 }
 
+/** `?hud=1` liga o painel de números (V0.1.3): só vale com o debug ligado; sem ele nada monta e o chunk nem é pedido. */
+export function hudRequested(search: string): boolean {
+  return debugEnabled(search) && new URLSearchParams(search).get("hud") === "1";
+}
+
 /** O aparelho na mão: slider, ou o flip da T11 com `?celular=flip` (só com o debug ligado). */
 export function phoneKindFrom(search: string): "slider" | "flip" {
   return debugEnabled(search) && new URLSearchParams(search).get("celular") === "flip" ? "flip" : "slider";
@@ -240,6 +248,11 @@ export function installDebug(engine: Engine, getLayer: () => string, getSave: ()
       return hooks.handsState?.() ?? null;
     },
     handsDebug: (o) => hooks.handsDebug?.(o),
+    project(x, y, z) {
+      engine.camera.updateMatrixWorld();
+      const r = projectPoint(engine.camera, [x, y, z]);
+      return { x: r.x, y: r.y, inFront: r.inFront };
+    },
     get interact() {
       return hooks.interact?.() ?? null;
     },

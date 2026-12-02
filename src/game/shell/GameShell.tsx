@@ -7,7 +7,7 @@ import type { PromptModel } from "../interaction/targeting";
 import type { ExamineInfo, PlaceItem, Session, SessionStatus } from "../runtime/session";
 import type { PhoneRect, PhoneView } from "../runtime/phone";
 import type { Settings } from "../save/schema";
-import { labRequested } from "../runtime/debug";
+import { hudRequested, labRequested } from "../runtime/debug";
 import { createRecoveryLimiter } from "../runtime/recovery";
 import ExamineCard from "./ExamineCard";
 import Phone from "./Phone";
@@ -34,6 +34,8 @@ function preloadPaper(): void {
 
 /** Laboratório de modelos (B2): chunk próprio, só pedido com `?debug=1&lab=1` (ver `labRequested`). */
 const LabPanel = lazy(() => import("../lab/LabPanel"));
+/** Painel de números (V0.1.3): chunk próprio, só pedido com `?debug=1&hud=1` (ver `hudRequested`). */
+const DebugHud = lazy(() => import("../lab/DebugHud"));
 
 /** Movimento reduzido ao vivo: a legenda aparece direta, sem palavra a palavra. */
 function useReducedMotion(): boolean {
@@ -82,6 +84,7 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
   // Laboratório de modelos: só com debug (decidido uma vez, ao abrir). Substitui a sessão: sem sala, jogador nem entrada.
   const labFailed = useCallback(() => setStatus("failed"), []);
   const [lab] = useState(() => typeof window !== "undefined" && labRequested(window.location.search));
+  const [hud] = useState(() => typeof window !== "undefined" && !labRequested(window.location.search) && hudRequested(window.location.search));
   const [places, setPlaces] = useState<PlaceItem[] | null>(null);
   const [paused, setPaused] = useState(false);
   const [line, setLine] = useState<Line | null>(null);
@@ -331,6 +334,11 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
       {lab && (
         <Suspense fallback={null}>
           <LabPanel host={stageRef} onFailed={labFailed} />
+        </Suspense>
+      )}
+      {hud && (
+        <Suspense fallback={null}>
+          <DebugHud />
         </Suspense>
       )}
       {!lab && status === "loading" && <p data-game-loading>{labels.loading}</p>}
