@@ -1,0 +1,132 @@
+{
+  "_nota": "Exceções conhecidas da auditoria (V0.1.2). Cada falha tem motivo. Falha nova fora desta lista reprova o e2e; a V0.4.0 esvazia a lista.",
+  "failures": {
+    "mesa": {
+      "normais": "26 vértices (malha 6 13, malha 7 13): normais fora do comprimento 1 (arte §3.4 regra 6); a V0.4.0 renormaliza na origem da geometria",
+      "coplanar": "8 pares (malha 1×malha 9, malha 1×malha 12, malha 2×malha 11 +5): faces de mesma direção a menos de 0,5 mm e sobrepostas (arte §3.4 regra 4); a V0.4.0 confere z-fighting em duas poses e afasta as faces",
+      "classe": "chamadas 32 > 4 contra a classe movel (arte §3.4) (o laboratório mede as chamadas soltas, sem lote); peça anterior à auditoria, a V0.4.0 decide passa / retoca / refaz"
+    },
+    "caderno": {
+      "coplanar": "3 pares (malha 2×malha 7, malha 4×malha 5, malha 4×malha 6): faces de mesma direção a menos de 0,5 mm e sobrepostas (arte §3.4 regra 4); a V0.4.0 confere z-fighting em duas poses e afasta as faces",
+      "classe": "chamadas 20 > 2 contra a classe miudo (arte §3.4) (o laboratório mede as chamadas soltas, sem lote); peça anterior à auditoria, a V0.4.0 decide passa / retoca / refaz"
+    },
+    "lapis": {
+      "classe": "chamadas 5 > 2 contra a classe miudo (arte §3.4) (o laboratório mede as chamadas soltas, sem lote); peça anterior à auditoria, a V0.4.0 decide passa / retoca / refaz"
+    },
+    "armario": {
+      "normais": "26 vértices (malha 15 13, malha 23 13): normais fora do comprimento 1 (arte §3.4 regra 6); a V0.4.0 renormaliza na origem da geometria",
+      "coplanar": "2 pares (malha 3×malha 4, malha 25×malha 26): faces de mesma direção a menos de 0,5 mm e sobrepostas (arte §3.4 regra 4); a V0.4.0 confere z-fighting em duas poses e afasta as faces",
+      "espessura": "2 triângulos soltos (malha 5): borda livre de área > 1 cm² sem face de trás a ≤ 4 cm (arte §3.4 regra 1); heurística sobre vértices soldados a 0,01 mm, a V0.4.0 confere a peça no visualizador e retoca ou desculpa",
+      "classe": "3458 > 1500 · chamadas 125 > 4 contra a classe movel (arte §3.4) (o laboratório mede as chamadas soltas, sem lote); peça anterior à auditoria, a V0.4.0 decide passa / retoca / refaz"
+    },
+    "porta": {
+      "coplanar": "2 pares (malha 0×malha 4, malha 0×malha 5): faces de mesma direção a menos de 0,5 mm e sobrepostas (arte §3.4 regra 4); a V0.4.0 confere z-fighting em duas poses e afasta as faces",
+      "espessura": "2 triângulos soltos (porta-fresta): borda livre de área > 1 cm² sem face de trás a ≤ 4 cm (arte §3.4 regra 1); heurística sobre vértices soldados a 0,01 mm, a V0.4.0 confere a peça no visualizador e retoca ou desculpa",
+      "classe": "chamadas 42 > 7 (materiais + vidros) contra a classe casca (arte §3.4) (o laboratório mede as chamadas soltas, sem lote); peça anterior à auditoria, a V0.4.0 decide passa / retoca / refaz"
+    },
+    "tapete": {
+      "espessura": "156 triângulos soltos (malha 1, malha 2, malha 3 +3): borda livre de área > 1 cm² sem face de trás a ≤ 4 cm (arte §3.4 regra 1); heurística sobre vértices soldados a 0,01 mm, a V0.4.0 confere a peça no visualizador e retoca ou desculpa",
+      "classe": "1712 > 1500 · chamadas 7 > 4 contra a classe movel (arte §3.4) (o laboratório mede as chamadas soltas, sem lote); peça anterior à auditoria, a V0.4.0 decide passa / retoca / refaz"
+    },
+    "lampada": {
+      "normais": "53 vértices (malha 0 15, malha 2 19, malha 3 19): normais fora do comprimento 1 (arte §3.4 regra 6); a V0.4.0 renormaliza na origem da geometria",
+      "espessura": "72 triângulos soltos (malha 2, malha 3): borda livre de área > 1 cm² sem face de trás a ≤ 4 cm (arte §3.4 regra 1); heurística sobre vértices soldados a 0,01 mm, a V0.4.0 confere a peça no visualizador e retoca ou desculpa",
+      "classe": "700 > 600 · chamadas 6 > 2 contra a classe mesa (arte §3.4) (o laboratório mede as chamadas soltas, sem lote); peça anterior à auditoria, a V0.4.0 decide passa / retoca / refaz"
+    },
+    "maos": {
+      "espessura": "76 triângulos soltos (mao-direita-malha): borda livre de área > 1 cm² sem face de trás a ≤ 4 cm (arte §3.4 regra 1); heurística sobre vértices soldados a 0,01 mm, a V0.4.0 confere a peça no visualizador e retoca ou desculpa",
+      "lote": "1 malhas fora do lote sem dynamic/interactive (mao-direita-malha): malha que o lote estático recusa sem `dynamic`/`interactive` (arte §3.4 regra 10); a V0.4.0 marca ou refaz"
+    },
+    "celular-fechado": {
+      "coplanar": "1 pares (celular-lamina×celular-tela): faces de mesma direção a menos de 0,5 mm e sobrepostas (arte §3.4 regra 4); a V0.4.0 confere z-fighting em duas poses e afasta as faces"
+    },
+    "celular-aberto": {
+      "coplanar": "1 pares (celular-lamina×celular-tela): faces de mesma direção a menos de 0,5 mm e sobrepostas (arte §3.4 regra 4); a V0.4.0 confere z-fighting em duas poses e afasta as faces"
+    },
+    "celular-flip": {
+      "coplanar": "1 pares (malha 2×celular-tela): faces de mesma direção a menos de 0,5 mm e sobrepostas (arte §3.4 regra 4); a V0.4.0 confere z-fighting em duas poses e afasta as faces",
+      "classe": "4148 > 3500 contra a classe celular: prova do motor (`?celular=flip`), peça fora da meta por desenho; segue como regressão até sair do jogo ou ser refeita"
+    },
+    "fluorescente": {
+      "classe": "chamadas 5 > 2 contra a classe mesa (arte §3.4) (o laboratório mede as chamadas soltas, sem lote); peça anterior à auditoria, a V0.4.0 decide passa / retoca / refaz",
+      "tamanho": "y 8.7 ≠ 9 cm (±2 % do declarado, arte §3.4 regra 8): o `size` do registro ou a peça está fora; a V0.2.1 fixa o contrato e a V0.4.0 acerta"
+    },
+    "porta-norte": {
+      "coplanar": "4 pares (malha 0×malha 6, malha 1×malha 6, malha 3×malha 6 +1): faces de mesma direção a menos de 0,5 mm e sobrepostas (arte §3.4 regra 4); a V0.4.0 confere z-fighting em duas poses e afasta as faces",
+      "espessura": "24 triângulos soltos (porta-norte-folha-o-pecas:porta-norte-folha-o-pecas, porta-norte-folha-l-pecas:porta-norte-folha-l-pecas): borda livre de área > 1 cm² sem face de trás a ≤ 4 cm (arte §3.4 regra 1); heurística sobre vértices soldados a 0,01 mm, a V0.4.0 confere a peça no visualizador e retoca ou desculpa",
+      "classe": "chamadas 13 > 5 (materiais + vidros) contra a classe casca (arte §3.4) (o laboratório mede as chamadas soltas, sem lote); peça anterior à auditoria, a V0.4.0 decide passa / retoca / refaz"
+    },
+    "porta-sul": {
+      "coplanar": "4 pares (malha 0×malha 6, malha 1×malha 6, malha 3×malha 6 +1): faces de mesma direção a menos de 0,5 mm e sobrepostas (arte §3.4 regra 4); a V0.4.0 confere z-fighting em duas poses e afasta as faces",
+      "espessura": "28 triângulos soltos (malha 13, malha 37): borda livre de área > 1 cm² sem face de trás a ≤ 4 cm (arte §3.4 regra 1); heurística sobre vértices soldados a 0,01 mm, a V0.4.0 confere a peça no visualizador e retoca ou desculpa",
+      "classe": "chamadas 55 > 5 (materiais + vidros) contra a classe casca (arte §3.4) (o laboratório mede as chamadas soltas, sem lote); peça anterior à auditoria, a V0.4.0 decide passa / retoca / refaz"
+    },
+    "janela": {
+      "espessura": "30 triângulos soltos (malha 12, malha 17, malha 22): borda livre de área > 1 cm² sem face de trás a ≤ 4 cm (arte §3.4 regra 1); heurística sobre vértices soldados a 0,01 mm, a V0.4.0 confere a peça no visualizador e retoca ou desculpa",
+      "classe": "chamadas 34 > 5 (materiais + vidros) contra a classe casca (arte §3.4) (o laboratório mede as chamadas soltas, sem lote); peça anterior à auditoria, a V0.4.0 decide passa / retoca / refaz"
+    },
+    "porao-vao": {
+      "coplanar": "2 pares (malha 3×malha 5, malha 4×malha 5): faces de mesma direção a menos de 0,5 mm e sobrepostas (arte §3.4 regra 4); a V0.4.0 confere z-fighting em duas poses e afasta as faces",
+      "classe": "chamadas 7 > 1 (materiais + vidros) contra a classe casca (arte §3.4) (o laboratório mede as chamadas soltas, sem lote); peça anterior à auditoria, a V0.4.0 decide passa / retoca / refaz"
+    },
+    "balcao": {
+      "espessura": "105 triângulos soltos (balcao-estatico:tampo-fundo, balcao-estatico:aro, balcao-estatico:bolso-fundo): borda livre de área > 1 cm² sem face de trás a ≤ 4 cm (arte §3.4 regra 1); heurística sobre vértices soldados a 0,01 mm, a V0.4.0 confere a peça no visualizador e retoca ou desculpa"
+    },
+    "livro": {
+      "espessura": "20 triângulos soltos (livro-folhas): borda livre de área > 1 cm² sem face de trás a ≤ 4 cm (arte §3.4 regra 1); heurística sobre vértices soldados a 0,01 mm, a V0.4.0 confere a peça no visualizador e retoca ou desculpa"
+    },
+    "caneca": {
+      "espessura": "12 triângulos soltos (caneca-cafe): borda livre de área > 1 cm² sem face de trás a ≤ 4 cm (arte §3.4 regra 1); heurística sobre vértices soldados a 0,01 mm, a V0.4.0 confere a peça no visualizador e retoca ou desculpa"
+    },
+    "relogio": {
+      "espessura": "28 triângulos soltos (relogio-corpo, relogio-mostrador): borda livre de área > 1 cm² sem face de trás a ≤ 4 cm (arte §3.4 regra 1); heurística sobre vértices soldados a 0,01 mm, a V0.4.0 confere a peça no visualizador e retoca ou desculpa"
+    },
+    "reliquia": {
+      "classe": "chamadas 4 > 2 contra a classe miúdo (arte §3.4): o orçamento do registro estava defasado (B18 passou de 2 para 4 chamadas, disco e argola em materiais separados); a V0.4.x funde os materiais"
+    },
+    "gaveta-conteudo": {
+      "classe": "chamadas 4 > 2 contra a classe miúdo (arte §3.4): o orçamento do registro estava defasado (o teste de orçamento parava antes, na relíquia); a V0.4.x funde os materiais da chave e do bilhete"
+    },
+    "quadro": {
+      "espessura": "12 triângulos soltos (quadro-cortica): borda livre de área > 1 cm² sem face de trás a ≤ 4 cm (arte §3.4 regra 1); heurística sobre vértices soldados a 0,01 mm, a V0.4.0 confere a peça no visualizador e retoca ou desculpa"
+    },
+    "sofa": {
+      "coplanar": "1 pares (sofa-courino×sofa-estrutura): faces de mesma direção a menos de 0,5 mm e sobrepostas (arte §3.4 regra 4); a V0.4.0 confere z-fighting em duas poses e afasta as faces",
+      "espessura": "188 triângulos soltos (sofa-courino, sofa-estrutura, manta): borda livre de área > 1 cm² sem face de trás a ≤ 4 cm (arte §3.4 regra 1); heurística sobre vértices soldados a 0,01 mm, a V0.4.0 confere a peça no visualizador e retoca ou desculpa"
+    },
+    "aquecedor": {
+      "espessura": "8 triângulos soltos (aquecedor-corpo): borda livre de área > 1 cm² sem face de trás a ≤ 4 cm (arte §3.4 regra 1); heurística sobre vértices soldados a 0,01 mm, a V0.4.0 confere a peça no visualizador e retoca ou desculpa"
+    },
+    "all-star": {
+      "winding": "112 triângulos (all-star-direito 70, all-star-esquerdo 42): triângulos de winding trocado (arte §3.4 regra 6); a V0.4.0 corrige a geometria (aparece como face sumida de um lado)",
+      "espessura": "126 triângulos soltos (all-star-direito, all-star-esquerdo): borda livre de área > 1 cm² sem face de trás a ≤ 4 cm (arte §3.4 regra 1); heurística sobre vértices soldados a 0,01 mm, a V0.4.0 confere a peça no visualizador e retoca ou desculpa",
+      "classe": "670 > 600 contra a classe mesa (arte §3.4); peça anterior à auditoria, a V0.4.0 decide passa / retoca / refaz"
+    },
+    "cabideiro": {
+      "espessura": "100 triângulos soltos (cabideiro-corpo): borda livre de área > 1 cm² sem face de trás a ≤ 4 cm (arte §3.4 regra 1); heurística sobre vértices soldados a 0,01 mm, a V0.4.0 confere a peça no visualizador e retoca ou desculpa"
+    },
+    "vitrine": {
+      "espessura": "49 triângulos soltos (vitrine-vidro, vitrine-conteudo): borda livre de área > 1 cm² sem face de trás a ≤ 4 cm (arte §3.4 regra 1); heurística sobre vértices soldados a 0,01 mm, a V0.4.0 confere a peça no visualizador e retoca ou desculpa"
+    },
+    "muda-estagio-0": {
+      "espessura": "9 triângulos soltos (muda-vaso): borda livre de área > 1 cm² sem face de trás a ≤ 4 cm (arte §3.4 regra 1); heurística sobre vértices soldados a 0,01 mm, a V0.4.0 confere a peça no visualizador e retoca ou desculpa",
+      "classe": "chamadas 3 > 2 contra a classe mesa (arte §3.4) (o laboratório mede as chamadas soltas, sem lote); peça anterior à auditoria, a V0.4.0 decide passa / retoca / refaz"
+    },
+    "muda-estagio-1": {
+      "espessura": "9 triângulos soltos (muda-vaso): borda livre de área > 1 cm² sem face de trás a ≤ 4 cm (arte §3.4 regra 1); heurística sobre vértices soldados a 0,01 mm, a V0.4.0 confere a peça no visualizador e retoca ou desculpa",
+      "classe": "chamadas 3 > 2 contra a classe mesa (arte §3.4) (o laboratório mede as chamadas soltas, sem lote); peça anterior à auditoria, a V0.4.0 decide passa / retoca / refaz"
+    },
+    "muda-estagio-2": {
+      "espessura": "9 triângulos soltos (muda-vaso): borda livre de área > 1 cm² sem face de trás a ≤ 4 cm (arte §3.4 regra 1); heurística sobre vértices soldados a 0,01 mm, a V0.4.0 confere a peça no visualizador e retoca ou desculpa",
+      "classe": "chamadas 3 > 2 contra a classe mesa (arte §3.4) (o laboratório mede as chamadas soltas, sem lote); peça anterior à auditoria, a V0.4.0 decide passa / retoca / refaz"
+    },
+    "muda": {
+      "espessura": "9 triângulos soltos (muda-vaso): borda livre de área > 1 cm² sem face de trás a ≤ 4 cm (arte §3.4 regra 1); heurística sobre vértices soldados a 0,01 mm, a V0.4.0 confere a peça no visualizador e retoca ou desculpa",
+      "classe": "687 > 600 · chamadas 3 > 2 contra a classe mesa (arte §3.4) (o laboratório mede as chamadas soltas, sem lote); peça anterior à auditoria, a V0.4.0 decide passa / retoca / refaz"
+    },
+    "tapete-estar": {
+      "espessura": "90 triângulos soltos (malha 1, malha 2, malha 3 +3): borda livre de área > 1 cm² sem face de trás a ≤ 4 cm (arte §3.4 regra 1); heurística sobre vértices soldados a 0,01 mm, a V0.4.0 confere a peça no visualizador e retoca ou desculpa",
+      "classe": "chamadas 7 > 4 contra a classe movel (arte §3.4) (o laboratório mede as chamadas soltas, sem lote); peça anterior à auditoria, a V0.4.0 decide passa / retoca / refaz"
+    }
+  }
+}

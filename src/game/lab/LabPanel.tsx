@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { PostMode } from "../runtime/engine";
+import type { AuditResult } from "./audit";
 import { startLab, type Lab, type LabSnapshot } from "./lab";
 import type { LabView } from "./views";
 import { isLabId, LAB_IDS, labMeta, type LabGroup, type LabId } from "./registry";
@@ -42,6 +43,7 @@ export default function LabPanel({ host, onFailed }: { host: RefObject<HTMLDivEl
   const labRef = useRef<Lab | null>(null);
   const panelRef = useRef<HTMLElement>(null);
   const [snap, setSnap] = useState<LabSnapshot | null>(null);
+  const [auditState, setAudit] = useState<AuditResult | null>(null);
 
   useEffect(() => {
     const stage = host.current;
@@ -75,6 +77,23 @@ export default function LabPanel({ host, onFailed }: { host: RefObject<HTMLDivEl
       labRef.current = null;
     };
   }, [host, onFailed]);
+
+  const readyId = snap?.status === "ready" ? snap.id : null;
+  useEffect(() => {
+    let alive = true;
+    if (!readyId) return;
+    labRef.current
+      ?.audit(readyId)
+      .then(([result]) => {
+        if (alive) setAudit(result ?? null);
+      })
+      .catch((error: unknown) => console.error("[lab] auditoria", error));
+    return () => {
+      alive = false;
+    };
+  }, [readyId]);
+
+  const audit = auditState && auditState.id === readyId ? auditState : null;
 
   const choose = (id: LabId) => {
     const url = new URL(window.location.href);
@@ -162,6 +181,23 @@ export default function LabPanel({ host, onFailed }: { host: RefObject<HTMLDivEl
               )}
             </dl>
           </>
+        )}
+      </section>
+
+      <section aria-label="auditoria do modelo" data-lab-audit data-state={audit ? (audit.ok ? "ok" : "over") : undefined}>
+        <h3>auditoria</h3>
+        {!audit && <p>{readyId ? "auditando…" : "escolha um modelo"}</p>}
+        {audit?.ok && <p data-lab-audit-ok>limpa: {audit.items.length} itens</p>}
+        {audit && !audit.ok && (
+          <ul data-lab-audit-list>
+            {audit.items
+              .filter((i) => !i.ok)
+              .map((i) => (
+                <li key={i.item} data-lab-audit-item={i.item}>
+                  <strong>{i.item}</strong> {i.detail}
+                </li>
+              ))}
+          </ul>
         )}
       </section>
 

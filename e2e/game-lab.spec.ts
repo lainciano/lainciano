@@ -1,5 +1,7 @@
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { LAB_IDS, LAB_MODELS, type LabMeta } from "../src/game/lab/registry";
+import { AUDIT_ITEMS, type AuditResult } from "../src/game/lab/audit";
 import { lightGame } from "./helpers/light";
 
 // B2: laboratório de modelos (só debug). O orçamento de CADA modelo do registro é conferido aqui: o teste itera
@@ -24,6 +26,7 @@ type LabApi = {
   view(): { yaw: number; pitch: number; dist: number };
   setView(view: string): Promise<void>;
   shot(): Promise<{ view: string | null; tris: number; calls: number; sizeCm: [number, number, number] }>;
+  audit(id?: string): Promise<AuditResult[]>;
 };
 type LabWindow = Window & { __criptaLab?: LabApi; __cripta?: unknown };
 
@@ -233,4 +236,45 @@ test("V1.1: vistas fixas devolvem os números do painel; silhueta a 3 m; sala us
   expect((await page.evaluate(() => (window as unknown as LabWindow).__criptaLab!.inspect())).originals.wireframe).toBe(0);
   await page.locator('[data-lab-tool="ruler"]').click();
   await expect(page.locator('[data-lab-tool="ruler"]')).toHaveAttribute("aria-pressed", "true");
+});
+
+// V0.1.2: auditoria automática do registro inteiro. NÃO exige verde: grava `test-results/audit-antessala.json` e compara
+// com as exceções conhecidas (`audit-baseline.json`, cada uma com motivo). Falha nova fora da lista reprova; a V0.4.0
+// esvazia a lista. O que já passa e ainda consta na lista vai para `stale` no JSON (não reprova).
+test("auditoria do registro: toda falha está na lista de exceções conhecidas (com motivo)", async ({ page }) => {
+  const baseline = JSON.parse(readFileSync("src/game/lab/audit-baseline.json", "utf8")) as { failures: Record<string, Record<string, string>> };
+  await openLab(page);
+  const results = await page.evaluate(() => (window as unknown as LabWindow).__criptaLab!.audit());
+  expect(results.map((r) => r.id)).toEqual(LAB_IDS);
+  for (const r of results) expect(r.items.map((i) => i.item), r.id).toEqual([...AUDIT_ITEMS]);
+
+  const failures = results.flatMap((r) => r.items.filter((i) => !i.ok).map((i) => ({ id: r.id, item: i.item, detail: i.detail })));
+  const unknown = failures.filter((f) => !baseline.failures[f.id]?.[f.item]);
+  const stale = Object.entries(baseline.failures).flatMap(([id, items]) => Object.keys(items).filter((item) => !failures.some((f) => f.id === id && f.item === item)).map((item) => `${id}/${item}`));
+  mkdirSync("test-results", { recursive: true });
+  writeFileSync("test-results/audit-antessala.json", JSON.stringify({ total: results.length, ok: results.filter((r) => r.ok).length, failures, unknown, stale, results }, null, 2));
+
+  for (const [id, items] of Object.entries(baseline.failures)) {
+    expect(LAB_IDS as string[], `baseline: id "${id}" não está no registro`).toContain(id);
+    for (const [item, reason] of Object.entries(items)) {
+      expect(AUDIT_ITEMS as readonly string[], `baseline: item "${item}" de ${id}`).toContain(item);
+      expect(reason.trim().length, `baseline: ${id}/${item} sem motivo`).toBeGreaterThan(20);
+    }
+  }
+  expect(unknown, `falha nova fora de audit-baseline.json:\n${unknown.map((f) => `${f.id}/${f.item}: ${f.detail}`).join("\n")}`).toEqual([]);
+
+  // `audit(id)` devolve só aquele; id desconhecido é erro, não lista vazia
+  const one = await page.evaluate(() => (window as unknown as LabWindow).__criptaLab!.audit("caneca"));
+  expect(one.map((r) => r.id)).toEqual(["caneca"]);
+  expect(await page.evaluate(() => (window as unknown as LabWindow).__criptaLab!.audit("nao-existe").then(() => "ok", () => "erro"))).toBe("erro");
+});
+
+test("o painel lista as falhas da auditoria do modelo escolhido", async ({ page }) => {
+  await openLab(page, "&model=reliquia");
+  await expect.poll(async () => (await snap(page))?.status, { timeout: 60_000 }).toBe("ready");
+  const failing = page.locator('[data-lab-audit-item="classe"]');
+  await expect(failing).toBeVisible({ timeout: 30_000 });
+  await expect(failing).toContainText("chamadas 4 > 2");
+  await pick(page, "caneca");
+  await expect(page.locator("[data-lab-audit]")).toHaveAttribute("data-state", /ok|over/, { timeout: 30_000 });
 });

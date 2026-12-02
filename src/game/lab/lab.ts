@@ -5,7 +5,8 @@ import { createEngine, type Engine, type PostMode } from "../runtime/engine";
 import { DEFAULT_SETTINGS } from "../save/schema";
 import type { Own } from "../layers/types";
 import { clampDist, clampPitch, createOrbit, drag, eye, fitDistance, release, step, zoom, type Orbit } from "./orbit";
-import { labMeta, loadBuilder, type LabBudget, type LabId, type LabMeta, type V3 } from "./registry";
+import { isLabId, LAB_IDS, labMeta, loadBuilder, type LabBudget, type LabId, type LabMeta, type V3 } from "./registry";
+import { auditModel, type AuditResult } from "./audit";
 import { measure, type ModelStats } from "./stats";
 import { POST_DEFAULTS } from "../render/post";
 import { buildRuler } from "./ruler";
@@ -76,6 +77,11 @@ export type Lab = {
   setView(view: LabView): Promise<void>;
   /** Devolve os números do quadro atual: os do painel (peça sozinha), a vista e as medidas. */
   shot(): Promise<LabShot>;
+  /**
+   * Auditoria (V0.1.2): sem id, todos os modelos do registro; com id, só aquele. Monta cada modelo à parte (sem pô-lo na
+   * cena nem compilar programa) e o descarta; o modelo em tela é auditado como está.
+   */
+  audit(id?: string): Promise<AuditResult[]>;
   setRuler(on: boolean): void;
   setTexel(on: boolean): void;
   snapshot(): LabSnapshot;
@@ -130,6 +136,7 @@ function createOwn(): { own: Own; drain(): void } {
 
 type Current = {
   id: LabId;
+  model: THREE.Object3D;
   holder: THREE.Group;
   drain(): void;
   meshes: THREE.Mesh[];
@@ -458,7 +465,7 @@ export async function startLab(host: HTMLElement, opts: StartLabOptions): Promis
       const sizeM: V3 = [size.x, size.y, size.z];
       const ruler = buildRuler(T, sizeM, protoColor(T, RULER_COLOR).getHex());
       studio.add(ruler);
-      current = { id, holder, drain, meshes, originals, clones: new Map(), texel, size: sizeM, ruler };
+      current = { id, model, holder, drain, meshes, originals, clones: new Map(), texel, size: sizeM, ruler };
       applyWireframe();
 
       const meta = labMeta(id);
@@ -644,6 +651,29 @@ export async function startLab(host: HTMLElement, opts: StartLabOptions): Promis
       await frames(2);
       const stats = state.stats;
       return { view: state.view, tris: stats?.triangles ?? 0, calls: stats?.calls ?? 0, sizeCm: state.sizeCm ?? [0, 0, 0] };
+    },
+    async audit(id) {
+      const ids = id === undefined ? LAB_IDS : isLabId(id) ? [id] : [];
+      if (id !== undefined && ids.length === 0) throw new Error(`laboratório: id "${id}" não está no registro`);
+      const out: AuditResult[] = [];
+      for (const one of ids) {
+        if (disposed) break;
+        const meta = labMeta(one);
+        const entry = { id: one, class: meta.class, size: meta.size };
+        const shown = current;
+        if (shown && shown.id === one) {
+          out.push(auditModel(shown.model, entry));
+          continue;
+        }
+        const build = await loadBuilder(one);
+        const { own, drain } = createOwn();
+        try {
+          out.push(auditModel(build(maker(own)), entry));
+        } finally {
+          drain();
+        }
+      }
+      return out;
     },
     setOrbit(v) {
       if (state.view) {

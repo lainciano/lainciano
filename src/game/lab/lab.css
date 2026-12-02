@@ -145,3 +145,24 @@
   color: var(--osso);
   text-decoration: underline;
 }
+
+[data-lab-audit] ul {
+  flex-direction: column;
+}
+
+[data-lab-audit-item] {
+  padding: var(--space-3xs) var(--space-xs);
+  border-left: var(--space-3xs) solid var(--sangue);
+  color: var(--osso);
+  overflow-wrap: anywhere;
+}
+
+[data-lab-audit-item] strong {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+[data-lab-audit-ok] {
+  border-left: var(--space-3xs) solid var(--lab-ok);
+  padding: var(--space-3xs) var(--space-xs);
+}
