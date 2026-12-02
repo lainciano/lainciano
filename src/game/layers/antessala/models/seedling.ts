@@ -5,7 +5,7 @@ import { createAssembly } from "./assemble";
 import { drawSeedlingAtlas, SEEDLING_CELLS } from "./seedling.textures";
 
 /**
- * A muda do TK em vaso no parapeito e o regador ao lado (B13), em código. A muda vem em QUATRO ESTÁGIOS, todos construídos de
+ * A muda em vaso no parapeito e o regador ao lado (B13), em código. A muda vem em QUATRO ESTÁGIOS, todos construídos de
  * uma vez e um só visível (`setStage`): a B20 troca a visibilidade, nunca refaz geometria. `stage(relicCount)` é o único lugar
  * onde a contagem de relíquias vira estágio (puro, testado).
  *

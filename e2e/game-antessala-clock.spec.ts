@@ -25,7 +25,12 @@ type Save = { place: string | null; items: string[]; flags: Record<string, boole
 test.describe.configure({ timeout: 300_000 });
 
 const BENIGN = [/requestFullscreen/, /GL Driver Message/, /KHR_parallel_shader_compile/, /GPU stall/, /Failed to load resource/];
-const SHOTS = "/home/lain/Imagens/lain/cripta-capturas-fase-1b/b18-puzzle-relogio";
+// Fotos só com CRIPTA_FOTOS=1; a pasta vem de CRIPTA_FOTOS_DIR (padrão: pasta de resultados do teste). Nunca um caminho fixo.
+const PHOTOS = process.env.CRIPTA_FOTOS === "1";
+const SHOTS = process.env.CRIPTA_FOTOS_DIR ?? "test-results/fotos-relogio";
+const shot = async (page: Page, name: string) => {
+  if (PHOTOS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
+};
 const SAVE = "lainciano:jogo:save:v1";
 
 test.beforeEach(async ({ page }) => {
@@ -162,7 +167,7 @@ test("cadeado pelas teclas: 3 giros para cima a partir do 0 mostram 3; 0444 abre
   // fora das rodas a gaveta continua trancada; o cadeado de 0444 na tela, legível
   expect((await saved(page)).puzzles.antessalaClock?.drawerOpen).not.toBe(true);
   await page.waitForTimeout(500);
-  await page.screenshot({ path: `${SHOTS}/cadeado-0444-${testInfo.project.name}.png` });
+  await shot(page, `cadeado-0444-${testInfo.project.name}`);
   await page.keyboard.press("e");
   await expect.poll(async () => (await saved(page)).puzzles.antessalaClock?.drawerOpen, { timeout: 30_000 }).toBe(true);
   await expect.poll(async () => (await interact(page))?.mode, { timeout: 30_000 }).toBe("walk");
@@ -223,7 +228,7 @@ test("ponta a ponta: gaveta, chave, bilhete, corda, tique, portinhola, relíquia
   await expect.poll(async () => (await saved(page)).puzzles.antessalaClock?.drawerOpen, { timeout: 30_000 }).toBe(true);
   await expect.poll(async () => (await interact(page))?.mode, { timeout: 30_000 }).toBe("walk");
   await page.waitForTimeout(1500);
-  await page.screenshot({ path: `${SHOTS}/gaveta-aberta-${testInfo.project.name}.png` });
+  await shot(page, `gaveta-aberta-${testInfo.project.name}`);
 
   await tapObject(page, "bilhete-corda", isMobile);
   await expect.poll(async () => (await interact(page))?.reader.id, { timeout: 30_000 }).toBe("bilhete-corda");
@@ -245,7 +250,7 @@ test("ponta a ponta: gaveta, chave, bilhete, corda, tique, portinhola, relíquia
   // foto do compartimento aberto: de frente, na altura dele, a ~90 cm
   await page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.setCamera({ x: -1.0, y: 1.5, z: -1.55, yaw: 0, pitch: -0.08 }));
   await page.waitForTimeout(1500);
-  await page.screenshot({ path: `${SHOTS}/portinhola-aberta-${testInfo.project.name}.png` });
+  await shot(page, `portinhola-aberta-${testInfo.project.name}`);
 
   // recarregar depois da corda mantém o tique e a portinhola aberta
   await page.reload();

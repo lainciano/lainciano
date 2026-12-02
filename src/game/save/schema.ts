@@ -37,6 +37,7 @@ const saveV1Schema = z.object({
   items: z.array(z.string()),
   flags: z.record(z.string(), z.boolean()),
   puzzles: z.record(z.string(), z.unknown()),
+  cartaoUsado: z.optional(z.boolean()),
   relics: z.array(z.object({ id: z.string(), clean: z.boolean(), via: z.optional(z.enum(["puzzle", "forced", "smash"])) })),
   settings: settingsSchema,
   startedAt: z.number(),
@@ -50,6 +51,8 @@ export type SaveV1 = {
   items: string[];
   flags: Record<string, boolean>;
   puzzles: Record<string, unknown>;
+  /** Aditivo (V0.3): saves antigos não o têm; ausente lê falso. */
+  cartaoUsado?: boolean;
   relics: { id: string; clean: boolean; via?: "puzzle" | "forced" | "smash" }[];
   settings: Settings;
   startedAt: number;

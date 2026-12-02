@@ -2,9 +2,9 @@ import { blotches, edgeWear, grain, jagged, mulberry, type Draw } from "../../..
 import type { Cell } from "./assemble";
 
 /**
- * Atlas da muda do TK e do regador (B13), 256 px: o barro do vaso (cal branca perto da borda, musgo no pé), a terra, a folha
+ * Atlas da muda e do regador (B13), 256 px: o barro do vaso (cal branca perto da borda, musgo no pé), a terra, a folha
  * (verde de planta cuidada, com a nervura), o caule, a etiqueta de papel com a frase da bíblia à mão ("para regar quando
- * voltar · TK"), o verso em branco e o zinco amassado do regador. Células em px (x, y do canto de cima à esquerda).
+ * voltar"), o verso em branco e o zinco amassado do regador. Células em px (x, y do canto de cima à esquerda).
  */
 const SIZE = 256;
 const cellAt = (x: number, y: number, w: number, h: number): Cell => ({ u0: x / SIZE + 0.004, u1: (x + w) / SIZE - 0.004, v1: 1 - y / SIZE - 0.004, v0: 1 - (y + h) / SIZE + 0.004 });
@@ -20,7 +20,7 @@ export const SEEDLING_CELLS: Record<"clay" | "soil" | "leaf" | "stem" | "tag" | 
 };
 
 /** Etiqueta (da bíblia §7, literal e em minúsculas como no objeto). */
-export const TAG_LINES = ["para regar", "quando voltar", "· TK"] as const;
+export const TAG_LINES = ["para regar", "quando voltar"] as const;
 
 export const drawSeedlingAtlas: Draw = (g, w) => {
   const r = mulberry(8701);

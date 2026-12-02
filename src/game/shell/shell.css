@@ -88,7 +88,7 @@
   border-left-color: var(--sangue);
   background: color-mix(in srgb, var(--poco) 82%, transparent);
   font-family: var(--font-jetbrains), monospace;
-  font-size: 0.8125rem;
+  font-size: var(--text-game-label);
   letter-spacing: 0.03em;
   white-space: nowrap;
   color: var(--osso);
@@ -207,13 +207,13 @@
 
 [data-game-fallback] button,
 [data-game-exit] {
-  min-height: 2.75rem;
+  min-height: var(--tap-min);
   padding: 0 var(--space-sm);
   border: var(--frame-w) solid var(--osso);
   background: var(--breu);
   color: var(--osso);
   font-family: var(--font-jetbrains), monospace;
-  font-size: 0.8125rem;
+  font-size: var(--text-game-label);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
@@ -438,7 +438,7 @@
   background: color-mix(in srgb, var(--poco) 82%, transparent);
   color: var(--osso);
   font-family: var(--font-jetbrains), monospace;
-  font-size: 0.8125rem;
+  font-size: var(--text-game-label);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   pointer-events: auto;
@@ -569,7 +569,7 @@
   background: color-mix(in srgb, var(--poco) 82%, transparent);
   color: var(--osso);
   font-family: var(--font-jetbrains), monospace;
-  font-size: 0.8125rem;
+  font-size: var(--text-game-label);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
@@ -822,7 +822,7 @@
 }
 
 [data-game-reader][data-variant="phone"] [data-lcd-bar] {
-  font-size: 0.8125rem;
+  font-size: var(--text-game-label);
 }
 
 [data-game-reader][data-variant="phone"] h2 {
@@ -953,7 +953,7 @@
   background: color-mix(in srgb, var(--poco) 82%, transparent);
   color: var(--osso);
   font-family: var(--font-jetbrains), monospace;
-  font-size: var(--text-game-label, 0.8125rem);
+  font-size: var(--text-game-label);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   pointer-events: auto;

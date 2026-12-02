@@ -15,7 +15,7 @@ export const BIBLIA = {
   caneca: "Café. Frio.",
   canecaMorna: "Café. Morno.",
   leitor: "Saldo: 1 relíquia · acesso liberado",
-  muda: "Para regar quando voltar · TK",
+  muda: "Para regar quando voltar.",
   placa: "lainciano · camada 01",
 } as const;
 

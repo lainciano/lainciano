@@ -62,6 +62,8 @@ const KICKFLIP_S = 0.65;
 const NORTH_SWING = 1.5;
 const NORTH_OPEN_S = 2.2;
 const END_CARD_DELAY_S = 1.2;
+/** Tom do papel do cartão de fim da camada (paleta nomeada; a V5.1 converte para `render/palette`). */
+const END_CARD_TONE = "#cfc9bd";
 /** O celular vibra no balcão depois disto, se ninguém o pegou (s). */
 const BUZZ_AT_S = 30;
 const DIARIO_KEY = "antessala:diario";
@@ -179,7 +181,7 @@ export const antessalaLayer: Layer = {
     const showEnd = (api: ActApi) => {
       const s = api.save.get();
       if (s.flags[MAIN_FLAGS.fim] !== true) setFlag(api, MAIN_FLAGS.fim);
-      api.read({ id: FIM_ID, title: "camada 01", text: fimText(playMinutes(s.playMs)), look: { tone: "#cfc9bd", seed: 5, ruled: false } });
+      api.read({ id: FIM_ID, title: "camada 01", text: fimText(playMinutes(s.playMs)), look: { tone: END_CARD_TONE, seed: 5, ruled: false } });
     };
 
     // --- puzzle opcional do relógio (B18): cadeado → gaveta → chave de corda → corda → portinhola → relíquia ---

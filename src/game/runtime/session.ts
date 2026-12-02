@@ -14,6 +14,7 @@ import { layerEntry, layerForPath } from "../layers/route";
 import type { ActApi, GameCtx, InteractiveObject, Layer, LayerPuzzle, Line, SiteInfo } from "../layers/types";
 import { createPlayer, type Player } from "../player/controller";
 import type { PhoneKey } from "../player/phone";
+import { disconnectGame } from "../save/disconnect";
 import { createSaveStore, type SaveApi } from "../save/store";
 import { debugEnabled, installDebug, layerShot, loadShot, phoneKindFrom, standaloneShot } from "./debug";
 import { createEngine, type Engine } from "./engine";
@@ -723,9 +724,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
       if (disconnected) return;
       disconnected = true;
       // memória primeiro (a sessão aberta não regrava), depois o save; o fechamento do jogo não grava por cima
-      memory.wipe();
-      save.wipeGame();
-      ui.exit();
+      disconnectGame(memory, save, () => ui.exit());
     },
     dispose: teardown,
   };

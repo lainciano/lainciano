@@ -75,10 +75,10 @@ export const LAB_MODELS = {
   // plantas na cena, uma visível: o painel conta só a visível. No lote da sala o vaso e o regador viram 1 chamada (o atlas é um só) + a planta solta.
   cabideiro: { label: "cabideiro com casaco e chapéu pork pie", group: "antessala", budget: { triangles: 1335, calls: 1 }, size: [64, 182, 44.4] },
   vitrine: { label: "vitrine de remédios (vidro, frascos, a relíquia do Limiar)", group: "antessala", budget: { triangles: 765, calls: 3 }, size: [87, 182, 42] },
-  "muda-estagio-0": { label: "muda do TK, estágio 0 (broto) com o regador", group: "antessala", budget: { triangles: 500, calls: 3 } },
-  "muda-estagio-1": { label: "muda do TK, estágio 1 com o regador", group: "antessala", budget: { triangles: 525, calls: 3 } },
-  "muda-estagio-2": { label: "muda do TK, estágio 2 com o regador", group: "antessala", budget: { triangles: 600, calls: 3 } },
-  muda: { label: "muda do TK, estágio 3 (cheia) com o regador", group: "antessala", budget: { triangles: 695, calls: 3 } },
+  "muda-estagio-0": { label: "muda, estágio 0 (broto) com o regador", group: "antessala", budget: { triangles: 500, calls: 3 } },
+  "muda-estagio-1": { label: "muda, estágio 1 com o regador", group: "antessala", budget: { triangles: 525, calls: 3 } },
+  "muda-estagio-2": { label: "muda, estágio 2 com o regador", group: "antessala", budget: { triangles: 600, calls: 3 } },
+  muda: { label: "muda, estágio 3 (cheia) com o regador", group: "antessala", budget: { triangles: 695, calls: 3 } },
   "tapete-estar": { label: "tapete do estar (com franja)", group: "antessala", budget: { triangles: 465, calls: 7 }, size: [169, 2.1, 170] },
 } as const satisfies Record<string, LabMeta>;
 

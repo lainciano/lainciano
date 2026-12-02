@@ -26,6 +26,15 @@ describe("save schema", () => {
     expect(parseSave(JSON.stringify(bad), NOW).broken).not.toBeNull();
   });
 
+  it("save sem `cartaoUsado` é válido e lê falso", () => {
+    const { save, broken } = parseSave(JSON.stringify(initialSave(NOW)), NOW);
+    expect(broken).toBeNull();
+    expect(save.cartaoUsado === true).toBe(false);
+    const com = parseSave(JSON.stringify({ ...initialSave(NOW), cartaoUsado: true }), NOW);
+    expect(com.broken).toBeNull();
+    expect(com.save.cartaoUsado).toBe(true);
+  });
+
   it("estado inicial: camada cinza, sem progresso", () => {
     expect(initialSave(NOW)).toEqual({
       version: 1,

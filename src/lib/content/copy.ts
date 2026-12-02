@@ -358,7 +358,7 @@ export const cryptEmpty = {
 /** Jogo 3D (Fase 1A): rótulos do shell, descidos do servidor por props (ilhas cliente não importam este arquivo). */
 export const game = {
   loading: "Carregando o jogo…",
-  exit: "Sair do jogo",
+  exit: "sair do jogo",
   region: "Jogo",
   noWebgl: "O 3D não abriu neste aparelho (WebGL indisponível ou perdido). O site continua aqui.",
   back: "Voltar ao site",

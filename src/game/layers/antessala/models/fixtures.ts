@@ -21,7 +21,7 @@ export const VITRINE_AT: FixturePose = { x: VITRINE.x1 - VITRINE_SIZE.d / 2, y: 
 const ON_SILL = WINDOW.sill + 0.001;
 /** O parapeito (o granito sai 5 cm da parede para a sala: x de −2,37, a face de dentro do caixilho, a −2,20). A muda e o regador ficam no meio dele. */
 export const SILL_X = -2.262;
-/** A muda do TK, em vaso, no parapeito, na metade sul do vão; a frente da etiqueta olha para a sala (+x). */
+/** A muda, em vaso, no parapeito, na metade sul do vão; a frente da etiqueta olha para a sala (+x). */
 export const SEEDLING_AT: FixturePose = { x: SILL_X, y: ON_SILL, z: -0.62, ry: Math.PI / 2 };
 /** O regador ao lado dela, com o bico apontando para a muda (para o sul, +z). */
 export const CAN_AT: FixturePose = { x: SILL_X, y: ON_SILL, z: -1.14, ry: 0 };
