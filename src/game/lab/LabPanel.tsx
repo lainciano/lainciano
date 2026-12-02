@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { PostMode } from "../runtime/engine";
 import { startLab, type Lab, type LabSnapshot } from "./lab";
+import type { LabView } from "./views";
 import { isLabId, LAB_IDS, labMeta, type LabGroup, type LabId } from "./registry";
 import "./lab.css";
 
@@ -19,13 +20,18 @@ const POST_MODES: { mode: PostMode; label: string }[] = [
   { mode: 2, label: "2 · ASCII" },
 ];
 
-/** Pontos de vista das fotos de revisão (o olho em +z olha para −z: nas mãos, "frente" é o ombro do jogador). */
-const VIEWS = [
-  { name: "frente", yaw: 0, pitch: 0.05 },
-  { name: "3/4", yaw: 0.6, pitch: 0.25 },
+/** Vistas fixas do visualizador (arte 3.4 e 5.3); a silhueta é a 3 m e a sala usa a luz da Antessala. */
+const VIEW_BUTTONS: { view: LabView; label: string }[] = [
+  { view: "frente", label: "frente" },
+  { view: "34", label: "3/4" },
+  { view: "topo", label: "topo" },
+  { view: "silhueta", label: "silhueta 3 m" },
+  { view: "sala", label: "na sala" },
+];
+/** Ângulos livres de revisão (o olho em +z olha para −z: nas mãos, "frente" é o ombro do jogador). */
+const ANGLES = [
   { name: "lado", yaw: Math.PI / 2, pitch: 0.05 },
   { name: "trás", yaw: Math.PI, pitch: 0.05 },
-  { name: "topo", yaw: 0, pitch: 1.4 },
 ];
 
 const GROUPS = (Object.keys(GROUP_LABEL) as LabGroup[]).map((group) => ({ group, ids: LAB_IDS.filter((id) => labMeta(id).group === group) }));
@@ -142,6 +148,12 @@ export default function LabPanel({ host, onFailed }: { host: RefObject<HTMLDivEl
                 {stats.textures.length}
                 {stats.textures.length > 0 && ` (${[...new Set(stats.textures.map((t) => t.size))].sort((a, b) => a - b).join("/")} px)`}
               </dd>
+              {snap.place && (
+                <>
+                  <dt>lugar</dt>
+                  <dd data-lab-stat="place">{snap.place}</dd>
+                </>
+              )}
               {snap.sizeCm && (
                 <>
                   <dt>medidas</dt>
@@ -162,14 +174,35 @@ export default function LabPanel({ host, onFailed }: { host: RefObject<HTMLDivEl
           <button type="button" className="focus-ring" data-lab-tool="reset" onClick={() => labRef.current?.resetView()}>
             recentrar
           </button>
+          <button type="button" className="focus-ring" data-lab-tool="ruler" aria-pressed={snap?.ruler ?? false} onClick={() => labRef.current?.setRuler(!snap?.ruler)}>
+            régua cm
+          </button>
+          <button type="button" className="focus-ring" data-lab-tool="texel" aria-pressed={snap?.texel ?? false} onClick={() => labRef.current?.setTexel(!snap?.texel)}>
+            texel
+          </button>
         </div>
-        <div data-lab-tools role="group" aria-label="pontos de vista">
-          {VIEWS.map(({ name, yaw, pitch }) => (
-            <button key={name} type="button" className="focus-ring" data-lab-view={name} onClick={() => labRef.current?.setView({ yaw, pitch })}>
+        <div data-lab-tools role="group" aria-label="vistas fixas">
+          {VIEW_BUTTONS.map(({ view, label }) => (
+            <button key={view} type="button" className="focus-ring" data-lab-view={view} aria-pressed={snap?.view === view} onClick={() => void labRef.current?.setView(view)}>
+              {label}
+            </button>
+          ))}
+          {ANGLES.map(({ name, yaw, pitch }) => (
+            <button key={name} type="button" className="focus-ring" data-lab-angle={name} onClick={() => labRef.current?.setOrbit({ yaw, pitch })}>
               {name}
             </button>
           ))}
         </div>
+        {snap?.texel && snap.texelBands && (
+          <p data-lab-texel>
+            texel × tela ({snap.screenPxPerM} px/m a esta distância):{" "}
+            {(["baixa", "ok", "alta", "sem"] as const).map((band) => (
+              <span key={band} data-lab-band={band}>
+                {band} {snap.texelBands?.[band]}{" "}
+              </span>
+            ))}
+          </p>
+        )}
         <h3>pós</h3>
         <div data-lab-tools role="group" aria-label="modo de pós">
           {POST_MODES.map(({ mode, label }) => (

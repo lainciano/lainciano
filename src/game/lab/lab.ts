@@ -7,6 +7,10 @@ import type { Own } from "../layers/types";
 import { clampDist, clampPitch, createOrbit, drag, eye, fitDistance, release, step, zoom, type Orbit } from "./orbit";
 import { labMeta, loadBuilder, type LabBudget, type LabId, type LabMeta, type V3 } from "./registry";
 import { measure, type ModelStats } from "./stats";
+import { POST_DEFAULTS } from "../render/post";
+import { buildRuler } from "./ruler";
+import { BAND_COLOR, densityBand, screenDensity, texelDensity, type DensityBand } from "./texel";
+import { viewPose, type LabView } from "./views";
 
 /**
  * Laboratório de modelos (B2, só debug: `?jogo=1&debug=1&lab=1`): o engine do jogo (kit, pós PSX/gravura/ASCII) com
@@ -36,7 +40,19 @@ export type LabSnapshot = {
   /** Ângulo da luz principal em torno do modelo (rad). */
   light: number;
   reduced: boolean;
+  /** Vista fixa ativa (`setView`); null enquanto só se orbita à mão. */
+  view: LabView | null;
+  /** Lugar da sala onde a peça mora (campo `place` do registro). */
+  place: string | null;
+  ruler: boolean;
+  texel: boolean;
+  /** px do render target por metro na distância atual (a régua da sobreposição de texel); só com a sobreposição ligada. */
+  screenPxPerM: number | null;
+  /** Quantas malhas caem em cada faixa de densidade; só com a sobreposição ligada. */
+  texelBands: Record<DensityBand, number> | null;
 };
+
+export type LabShot = { view: LabView | null; tris: number; calls: number; sizeCm: V3 };
 
 export type LabInspect = {
   /** Materiais originais do modelo (compartilhados com o kit) e quantos têm `wireframe` ligado: deve ser sempre 0. */
@@ -54,8 +70,14 @@ export type Lab = {
   setSpin(on: boolean): void;
   setLight(angle: number): void;
   resetView(): void;
-  /** Muda só os campos passados da órbita (fotos: frente, 3/4, topo), dentro dos limites. */
-  setView(v: Partial<{ yaw: number; pitch: number; dist: number }>): void;
+  /** Muda só os campos passados da órbita, dentro dos limites. */
+  setOrbit(v: Partial<{ yaw: number; pitch: number; dist: number }>): void;
+  /** Vista fixa (frente, 34, topo, silhueta a 3 m, sala); resolve depois de dois quadros desenhados. */
+  setView(view: LabView): Promise<void>;
+  /** Devolve os números do quadro atual: os do painel (peça sozinha), a vista e as medidas. */
+  shot(): Promise<LabShot>;
+  setRuler(on: boolean): void;
+  setTexel(on: boolean): void;
   snapshot(): LabSnapshot;
   subscribe(fn: (s: LabSnapshot) => void): () => void;
   inspect(): LabInspect;
@@ -73,6 +95,10 @@ declare global {
 }
 
 const BACKGROUND = 0x262626;
+/** Osso do `--osso` (a silhueta é preta chapada sobre ele) e o escuro da vista "sala". */
+const BONE = 0xece4d6;
+const ROOM_BACKGROUND = 0x0a0605;
+const RULER_COLOR = 0xece4d6;
 const SPIN_SPEED = 0.7;
 const LIGHT_RADIUS = 3;
 
@@ -109,6 +135,11 @@ type Current = {
   meshes: THREE.Mesh[];
   originals: Map<THREE.Mesh, THREE.Material | THREE.Material[]>;
   clones: Map<THREE.Mesh, THREE.Material | THREE.Material[]>;
+  /** Por malha: px da textura (× repetição) e o lado maior da malha (m): a conta da sobreposição de texel. */
+  texel: Map<THREE.Mesh, { px: number; face: number; band: DensityBand | null }>;
+  /** Caixa da peça (m) e o quanto ela sobe na vista "sala" (o pé pousa no chão). */
+  size: V3;
+  ruler: THREE.Object3D;
 };
 
 export type StartLabOptions = {
@@ -174,7 +205,28 @@ export async function startLab(host: HTMLElement, opts: StartLabOptions): Promis
     spin: false,
     light: 0.9,
     reduced: reducedMotion(),
+    view: null,
+    place: null,
+    // desligada de início: a régua é uma chamada de desenho a mais e `live()` mede o orçamento da peça
+    ruler: false,
+    texel: false,
+    screenPxPerM: null,
+    texelBands: null,
   };
+  let targetY = 0;
+  let room: { group: THREE.Group; free(): void } | null = null;
+  let roomLoading: Promise<void> | null = null;
+  const sharedMats = new Map<string, THREE.Material>();
+  const sharedMat = (key: string, color: number) => {
+    let m = sharedMats.get(key);
+    if (!m) {
+      m = new T.MeshBasicMaterial({ color: protoColor(T, color) });
+      sharedMats.set(key, m);
+    }
+    return m;
+  };
+  const silhouetteMat = () => sharedMat("silhueta", 0x000000);
+  const bandMat = (band: DensityBand) => sharedMat(`faixa:${band}`, BAND_COLOR[band]);
   let fitted = 1.5;
   const publish = () => {
     state.reduced = reducedMotion();
@@ -193,6 +245,9 @@ export async function startLab(host: HTMLElement, opts: StartLabOptions): Promis
     if (!c) return;
     current = null;
     c.holder.removeFromParent();
+    c.ruler.removeFromParent();
+    (c.ruler as THREE.LineSegments).geometry.dispose();
+    ((c.ruler as THREE.LineSegments).material as THREE.Material).dispose();
     for (const clone of c.clones.values()) for (const m of Array.isArray(clone) ? clone : [clone]) m.dispose();
     c.holder.traverse((o) => {
       const dispose = o.userData.labDispose as (() => void) | undefined;
@@ -207,12 +262,52 @@ export async function startLab(host: HTMLElement, opts: StartLabOptions): Promis
     c.drain();
   };
 
+  const silhouette = () => state.view === "silhueta";
+  const inRoom = () => state.view === "sala";
+
+  /** Sobreposição de texel: a faixa de cada malha contra a densidade da tela na distância atual. */
+  const updateTexel = (force: boolean) => {
+    const c = current;
+    if (!c || !state.texel || silhouette()) return;
+    const screen = screenDensity(orbit.dist, camera.fov, POST_DEFAULTS.low[1]);
+    const bands: Record<DensityBand, number> = { sem: 0, baixa: 0, ok: 0, alta: 0 };
+    let changed = force || state.screenPxPerM === null;
+    for (const mesh of c.meshes) {
+      const info = c.texel.get(mesh);
+      if (!info) continue;
+      const band = densityBand(texelDensity(info.px, info.face), screen);
+      bands[band]++;
+      if (info.band !== band || force) {
+        info.band = band;
+        mesh.material = bandMat(band);
+        changed = true;
+      }
+    }
+    const prev = state.texelBands;
+    if (changed || !prev || (Object.keys(bands) as DensityBand[]).some((k) => prev[k] !== bands[k])) {
+      state.texelBands = bands;
+      state.screenPxPerM = Math.round(screen);
+      publish();
+    }
+  };
+
   const applyWireframe = () => {
     const c = current;
     if (!c) return;
+    c.ruler.visible = state.ruler && !silhouette();
     for (const mesh of c.meshes) {
       const original = c.originals.get(mesh);
       if (!original) continue;
+      const info = c.texel.get(mesh);
+      if (info) info.band = null;
+      if (silhouette()) {
+        mesh.material = silhouetteMat();
+        continue;
+      }
+      if (state.texel) {
+        mesh.material = info ? bandMat("sem") : original;
+        continue;
+      }
       if (!state.wireframe) {
         mesh.material = original;
         continue;
@@ -229,6 +324,85 @@ export async function startLab(host: HTMLElement, opts: StartLabOptions): Promis
       }
       mesh.material = clone;
     }
+    if (state.texel && !silhouette()) updateTexel(true);
+    else if (!state.texel) {
+      state.texelBands = null;
+      state.screenPxPerM = null;
+    }
+  };
+
+  /* A sala: a luz da Antessala (e a sombra da lâmpada) sobre um piso, com a peça pousada nele. O módulo da camada só
+     carrega aqui (chunk do laboratório), na primeira vez que se pede a vista "sala". */
+  const ensureRoom = (): Promise<void> => {
+    roomLoading ??= import("../layers/antessala/scene").then(({ ANTESSALA_LIGHTS: L, LAMP_SHADOW: S }) => {
+      if (disposed) return;
+      const group = new T.Group();
+      group.name = "sala-lab";
+      group.visible = false;
+      const floorGeo = new T.PlaneGeometry(6, 6);
+      const floorMat = new T.MeshPhongMaterial({ color: protoColor(T, 0x8a8478), shininess: 4 });
+      const floor = new T.Mesh(floorGeo, floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      floor.name = "piso-lab";
+      const amb = new T.AmbientLight(protoColor(T, L.ambient.color), L.ambient.intensity);
+      const hm = new T.HemisphereLight(protoColor(T, L.hemi.sky), protoColor(T, L.hemi.ground), L.hemi.intensity);
+      const lamp = new T.SpotLight(protoColor(T, L.lamp.color), L.lamp.intensity, L.lamp.distance, L.lamp.angle, L.lamp.penumbra, L.lamp.decay);
+      lamp.position.set(0.3, 1.86, 0.2);
+      lamp.target.position.set(0, 0, 0);
+      lamp.castShadow = true;
+      lamp.shadow.mapSize.set(S.mapSize, S.mapSize);
+      lamp.shadow.camera.near = S.near;
+      lamp.shadow.camera.far = S.far;
+      lamp.shadow.bias = S.bias;
+      lamp.shadow.normalBias = S.normalBias;
+      const fill = new T.PointLight(protoColor(T, L.fill.color), L.fill.intensity, L.fill.distance, L.fill.decay);
+      fill.position.set(-0.4, 1.7, 0.6);
+      group.add(floor, amb, hm, lamp, lamp.target, fill);
+      scene.add(group);
+      room = {
+        group,
+        free() {
+          group.removeFromParent();
+          floorGeo.dispose();
+          floorMat.dispose();
+          lamp.shadow.dispose();
+          for (const light of [amb, hm, lamp, fill]) light.dispose?.();
+        },
+      };
+    });
+    return roomLoading;
+  };
+
+  /** Liga/desliga o que a vista pede: estúdio ou sala, fundo, pé da peça no chão. */
+  const applyScene = () => {
+    const sala = inRoom() && room !== null;
+    for (const light of [ambient, hemi, key]) light.visible = !sala;
+    if (room) (room as { group: THREE.Group }).group.visible = sala;
+    scene.background = protoColor(T, silhouette() ? BONE : sala ? ROOM_BACKGROUND : BACKGROUND);
+    const c = current;
+    targetY = 0;
+    if (c) {
+      c.holder.position.y = -c.holder.userData.centerY + (sala ? c.size[1] / 2 : 0);
+      c.ruler.position.y = sala ? c.size[1] / 2 : 0;
+      targetY = sala ? c.size[1] / 2 : 0;
+      c.holder.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh && sala) o.castShadow = true;
+      });
+    }
+  };
+
+  const applyView = (view: LabView) => {
+    const size = current?.size ?? [0.3, 0.3, 0.3];
+    const pose = viewPose(size, view);
+    state.view = view;
+    orbit.vYaw = 0;
+    orbit.vPitch = 0;
+    orbit.yaw = pose.yaw;
+    orbit.pitch = clampPitch(-pose.pitch);
+    orbit.dist = view === "silhueta" ? pose.dist : clampDist(pose.dist);
+    applyScene();
+    applyWireframe();
   };
 
   const select = async (id: LabId): Promise<void> => {
@@ -258,6 +432,7 @@ export async function startLab(host: HTMLElement, opts: StartLabOptions): Promis
       const center = box.getCenter(new T.Vector3());
       const size = box.getSize(new T.Vector3());
       holder.position.copy(center).negate();
+      holder.userData.centerY = center.y;
       holder.updateMatrixWorld(true);
 
       const meshes: THREE.Mesh[] = [];
@@ -268,13 +443,29 @@ export async function startLab(host: HTMLElement, opts: StartLabOptions): Promis
         meshes.push(mesh);
         originals.set(mesh, mesh.material);
       });
-      current = { id, holder, drain, meshes, originals, clones: new Map() };
+      const texel = new Map<THREE.Mesh, { px: number; face: number; band: DensityBand | null }>();
+      const part = new T.Box3();
+      const dims = new T.Vector3();
+      for (const mesh of meshes) {
+        const first = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+        const map = (first as THREE.MeshPhongMaterial | undefined)?.map;
+        const px = (map?.image as { width?: number } | undefined)?.width ?? 0;
+        if (!map || px === 0) continue;
+        part.setFromObject(mesh).getSize(dims);
+        // aproximação: a textura cobre o lado maior da malha, `repeat` vezes (o UV real por face não é medido)
+        texel.set(mesh, { px: px * Math.max(map.repeat.x, map.repeat.y), face: Math.max(dims.x, dims.y, dims.z), band: null });
+      }
+      const sizeM: V3 = [size.x, size.y, size.z];
+      const ruler = buildRuler(T, sizeM, protoColor(T, RULER_COLOR).getHex());
+      studio.add(ruler);
+      current = { id, holder, drain, meshes, originals, clones: new Map(), texel, size: sizeM, ruler };
       applyWireframe();
 
       const meta = labMeta(id);
       const stats = measure(model);
       state.stats = stats;
       state.sizeCm = [round1(size.x * 100), round1(size.y * 100), round1(size.z * 100)];
+      state.place = (meta as LabMeta).place ?? null;
       state.budget = meta.budget;
       state.goal = (meta as LabMeta).goal ?? null;
       state.withinBudget = stats.triangles <= meta.budget.triangles && stats.calls <= meta.budget.calls;
@@ -284,6 +475,7 @@ export async function startLab(host: HTMLElement, opts: StartLabOptions): Promis
       orbit.dist = fitted;
       orbit.vYaw = 0;
       orbit.vPitch = 0;
+      if (state.view) applyView(state.view);
       publish();
       // O programa do modelo novo compila agora, não no primeiro quadro dele (SwiftShader leva centenas de ms).
       await engine.precompile().catch(() => undefined);
@@ -364,8 +556,9 @@ export async function startLab(host: HTMLElement, opts: StartLabOptions): Promis
       placeLight();
     }
     const [x, y, z] = eye(orbit);
-    camera.position.set(x, y, z);
-    camera.lookAt(0, 0, 0);
+    if (state.texel) updateTexel(false);
+    camera.position.set(x, y + targetY, z);
+    camera.lookAt(0, targetY, 0);
     camera.updateMatrixWorld();
     // O painel cobre a esquerda: a imagem inteira desliza para a direita, e o modelo fica no meio do que sobra.
     const width = Math.max(1, host.clientWidth);
@@ -379,6 +572,26 @@ export async function startLab(host: HTMLElement, opts: StartLabOptions): Promis
       else camera.setViewOffset(width, height, -shift, 0, width, height);
     }
   });
+
+  /** Espera `n` quadros desenhados (o engine chama `onFrame` a cada um). */
+  const frames = (n: number) =>
+    new Promise<void>((resolve) => {
+      let left = n;
+      const stop = engine.onFrame(() => {
+        if (--left > 0) return;
+        stop();
+        resolve();
+      });
+    });
+  const whenReady = () =>
+    new Promise<void>((resolve) => {
+      const off = (lab as Lab).subscribe((s) => {
+        if (s.status === "ready" || s.status === "error") {
+          off();
+          resolve();
+        }
+      });
+    });
 
   lab = {
     select,
@@ -403,9 +616,41 @@ export async function startLab(host: HTMLElement, opts: StartLabOptions): Promis
       publish();
     },
     resetView() {
+      state.view = null;
+      applyScene();
+      applyWireframe();
       Object.assign(orbit, createOrbit({ dist: fitted }));
+      publish();
     },
-    setView(v) {
+    async setView(view) {
+      if (view === "sala") await ensureRoom();
+      if (disposed) return;
+      if (state.status !== "ready") await whenReady();
+      applyView(view);
+      publish();
+      await frames(2);
+    },
+    setRuler(on) {
+      state.ruler = on;
+      if (current) current.ruler.visible = on && !silhouette();
+      publish();
+    },
+    setTexel(on) {
+      state.texel = on;
+      applyWireframe();
+      publish();
+    },
+    async shot() {
+      await frames(2);
+      const stats = state.stats;
+      return { view: state.view, tris: stats?.triangles ?? 0, calls: stats?.calls ?? 0, sizeCm: state.sizeCm ?? [0, 0, 0] };
+    },
+    setOrbit(v) {
+      if (state.view) {
+        state.view = null;
+        applyScene();
+        applyWireframe();
+      }
       orbit.vYaw = 0;
       orbit.vPitch = 0;
       if (v.yaw !== undefined && Number.isFinite(v.yaw)) orbit.yaw = v.yaw;
@@ -460,6 +705,8 @@ export async function startLab(host: HTMLElement, opts: StartLabOptions): Promis
       clearCurrent();
       studio.removeFromParent();
       for (const light of [ambient, hemi, key]) light.dispose?.();
+      room?.free();
+      for (const m of sharedMats.values()) m.dispose();
       listeners.clear();
       if (window.__criptaLab === lab) delete window.__criptaLab;
       engine.dispose();

@@ -22,6 +22,8 @@ type LabApi = {
   inspect(): { originals: { count: number; wireframe: number }; clones: { count: number; wireframe: number }; meshes: { clone: boolean; wireframe: boolean }[] };
   live(): { calls: number; triangles: number; geometries: number; textures: number };
   view(): { yaw: number; pitch: number; dist: number };
+  setView(view: string): Promise<void>;
+  shot(): Promise<{ view: string | null; tris: number; calls: number; sizeCm: [number, number, number] }>;
 };
 type LabWindow = Window & { __criptaLab?: LabApi; __cripta?: unknown };
 
@@ -196,4 +198,39 @@ test("pós 0/1/2, luz e órbita: arrastar gira, a roda aproxima, os limites vale
   await pick(page, "armario");
   await pick(page, "mesa");
   await expect.poll(geometries, { timeout: 20_000 }).toBe(first);
+});
+
+test("V1.1: vistas fixas devolvem os números do painel; silhueta a 3 m; sala usa a luz da camada; texel e régua", async ({ page }) => {
+  await openLab(page);
+  const shotOf = () => page.evaluate(() => (window as unknown as LabWindow).__criptaLab!.shot());
+  for (const id of ["caneca", "relogio", "balcao"]) {
+    await pick(page, id);
+    const s = (await snap(page))!;
+    for (const view of ["frente", "34", "topo", "silhueta"]) {
+      await page.locator(`[data-lab-view="${view}"]`).click();
+      await expect(page.locator(`[data-lab-view="${view}"]`)).toHaveAttribute("aria-pressed", "true");
+      const shot = await shotOf();
+      expect(shot.view, `${id}/${view}`).toBe(view);
+      expect(shot.tris, `${id}/${view}: tris`).toBe(s.stats!.triangles);
+      expect(shot.calls, `${id}/${view}: chamadas`).toBe(s.stats!.calls);
+      expect(shot.sizeCm).toEqual(s.sizeCm);
+      expect(Number(await page.locator('[data-lab-stat="triangles"]').innerText())).toBe(shot.tris);
+      const v = await page.evaluate(() => (window as unknown as LabWindow).__criptaLab!.view());
+      if (view === "silhueta") expect(v.dist).toBeCloseTo(3, 2);
+      if (view === "topo") expect(v.pitch).toBeGreaterThan(1.4);
+    }
+    // sala: a luz da camada + o piso desenham mais do que a peça sozinha
+    await page.locator('[data-lab-view="sala"]').click();
+    await expect.poll(async () => (await snap(page))?.status).toBe("ready");
+    await expect.poll(async () => (await page.evaluate(() => (window as unknown as LabWindow).__criptaLab!.live().calls)), { timeout: 40_000, message: `${id}: sala` }).toBeGreaterThan(s.stats!.calls);
+  }
+  // texel: ligar mostra as faixas e a densidade da tela; desligar volta aos materiais originais
+  await pick(page, "caneca");
+  await page.locator('[data-lab-tool="texel"]').click();
+  await expect(page.locator("[data-lab-texel]")).toBeVisible();
+  await page.locator('[data-lab-tool="texel"]').click();
+  await expect(page.locator("[data-lab-texel]")).toHaveCount(0);
+  expect((await page.evaluate(() => (window as unknown as LabWindow).__criptaLab!.inspect())).originals.wireframe).toBe(0);
+  await page.locator('[data-lab-tool="ruler"]').click();
+  await expect(page.locator('[data-lab-tool="ruler"]')).toHaveAttribute("aria-pressed", "true");
 });

@@ -128,3 +128,20 @@
     transition: none;
   }
 }
+
+[data-lab-texel] {
+  line-height: 1.5;
+}
+
+[data-lab-band="baixa"] {
+  color: var(--sangue-texto);
+}
+
+[data-lab-band="ok"] {
+  color: var(--lab-ok);
+}
+
+[data-lab-band="alta"] {
+  color: var(--osso);
+  text-decoration: underline;
+}
