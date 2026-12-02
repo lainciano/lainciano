@@ -395,6 +395,10 @@ test.describe("legendas", () => {
     const shownAt = Date.now();
     await expect(line).toHaveText(text);
     await expect(line).toHaveAttribute("data-kind", "speech");
+    // serifa grande (21–31 px): lida logo que a fala aparece, antes das esperas longas (num PC lento a linha já saiu ao fim delas)
+    const px = await line.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(px).toBeGreaterThanOrEqual(21);
+    expect(px).toBeLessThanOrEqual(31);
     // faixa escura só durante a fala; o fio vermelho (::before da fala) acende com ela
     await expect(live).toHaveAttribute("data-speaking", "");
     await expect.poll(() => live.evaluate((el) => getComputedStyle(el, "::before").opacity), { timeout: 10_000 }).toBe("1");
@@ -406,10 +410,6 @@ test.describe("legendas", () => {
     delays.forEach((d, i) => expect(d, `atraso da palavra ${i}`).toBeCloseTo(i * 0.042, 3));
     // tudo aceso ao fim da entrada
     await expect.poll(() => spans.evaluateAll((els) => els.every((el) => getComputedStyle(el).opacity === "1")), { timeout: 10_000 }).toBe(true);
-    // serifa grande (21–31 px) e o fio acima
-    const px = await line.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-    expect(px).toBeGreaterThanOrEqual(21);
-    expect(px).toBeLessThanOrEqual(31);
 
     // some depois de lineDuration (+ a saída de ~0,3 s); a faixa desce junto
     const seconds = lineDuration(text);
