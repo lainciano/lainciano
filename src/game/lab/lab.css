@@ -166,3 +166,30 @@
   border-left: var(--space-3xs) solid var(--lab-ok);
   padding: var(--space-3xs) var(--space-xs);
 }
+
+/* Mesa de sons (V0.1.4) */
+[data-lab-sounds] ul {
+  flex-direction: column;
+  flex-wrap: nowrap;
+}
+
+[data-lab-sound] {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--space-3xs) var(--space-xs);
+  padding: var(--space-3xs) 0;
+  border-bottom: var(--frame-w) solid var(--linha);
+}
+
+[data-lab-sound] button {
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  text-align: center;
+}
+
+[data-lab-sound-meta] {
+  display: block;
+  color: var(--cinza);
+  overflow-wrap: anywhere;
+}

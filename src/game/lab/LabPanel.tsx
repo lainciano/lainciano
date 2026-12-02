@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from "react";
 import type { PostMode } from "../runtime/engine";
 import type { AuditResult } from "./audit";
 import { startLab, type Lab, type LabSnapshot } from "./lab";
@@ -8,6 +8,8 @@ import type { LabView } from "./views";
 import { isLabId, LAB_IDS, labMeta, type LabGroup, type LabId } from "./registry";
 import { buildSheet } from "./sheet";
 import "./lab.css";
+
+const SoundPanel = lazy(() => import("./SoundPanel"));
 
 /**
  * Painel do laboratório de modelos (B2, só debug; montado pelo shell com `?debug=1&lab=1`). Rótulos literais aqui:
@@ -45,6 +47,7 @@ export default function LabPanel({ host, onFailed }: { host: RefObject<HTMLDivEl
   const panelRef = useRef<HTMLElement>(null);
   const [snap, setSnap] = useState<LabSnapshot | null>(null);
   const [auditState, setAudit] = useState<AuditResult | null>(null);
+  const [sounds] = useState(() => new URLSearchParams(window.location.search).get("som") === "1");
 
   useEffect(() => {
     const stage = host.current;
@@ -286,6 +289,11 @@ export default function LabPanel({ host, onFailed }: { host: RefObject<HTMLDivEl
           onChange={(e) => labRef.current?.setLight(Number(e.target.value))}
         />
       </section>
+      {sounds && (
+        <Suspense fallback={null}>
+          <SoundPanel />
+        </Suspense>
+      )}
     </aside>
   );
 }

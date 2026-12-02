@@ -292,3 +292,42 @@ test("o painel lista as falhas da auditoria do modelo escolhido", async ({ page 
   await pick(page, "caneca");
   await expect(page.locator("[data-lab-audit]")).toHaveAttribute("data-state", /ok|over/, { timeout: 30_000 });
 });
+
+// V0.1.4: mesa de sons (`som=1`). O pico vem do analisador em série com o barramento do site.
+const countAudioContexts = () => {
+  const w = window as unknown as { __ctxCount?: number; AudioContext: typeof AudioContext };
+  w.__ctxCount = 0;
+  const Native = w.AudioContext;
+  w.AudioContext = class extends Native {
+    constructor(...args: ConstructorParameters<typeof AudioContext>) {
+      super(...args);
+      w.__ctxCount = (w.__ctxCount ?? 0) + 1;
+    }
+  };
+};
+
+test("mesa de sons: com o som ligado e um gesto, tocar tick passa de -60 dBFS", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("lainciano:som:v1", "on"));
+  await page.addInitScript(countAudioContexts);
+  await openLab(page, "&som=1");
+  expect(await page.locator("[data-lab-sound]").count()).toBeGreaterThanOrEqual(7 + 9);
+  const button = page.locator('[data-lab-sound-play="sfx:tick"]');
+  await expect(button).toBeEnabled();
+  expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.locator("[data-lab-panel] h2").click(); // o gesto que libera o áudio
+  await button.click();
+  const peak = page.locator('[data-lab-sound-peak="sfx:tick"]');
+  await expect.poll(async () => parseFloat((await peak.textContent()) ?? "NaN"), { timeout: 10_000 }).toBeGreaterThan(-60);
+  await expect(page.locator("[data-lab-sounds]")).toHaveAttribute("data-lab-sounds-audio", "ready");
+});
+
+test("mesa de sons: com o som desligado os botões ficam desabilitados e nenhum nó de áudio nasce", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("lainciano:som:v1", "off"));
+  await page.addInitScript(countAudioContexts);
+  await openLab(page, "&som=1");
+  const buttons = page.locator("[data-lab-sound-play]");
+  expect(await buttons.count()).toBeGreaterThan(0);
+  for (const b of await buttons.all()) await expect(b).toBeDisabled();
+  await expect(page.locator("[data-lab-sounds]")).toHaveAttribute("data-lab-sounds-audio", "none");
+  expect(await page.evaluate(() => (window as unknown as { __ctxCount?: number }).__ctxCount)).toBe(0);
+});
