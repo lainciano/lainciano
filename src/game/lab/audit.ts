@@ -1,6 +1,7 @@
 import type * as THREE from "three";
 import { nonUnitNormals, wrongWindingOf } from "../render/geometryCheck";
 import { CLASSES, type ModelClass } from "./classes";
+import { measure } from "./stats";
 import type { V3 } from "./registry";
 
 /**
@@ -11,14 +12,15 @@ import type { V3 } from "./registry";
  */
 export type AuditItem = "winding" | "normais" | "coplanar" | "espessura" | "classe" | "tamanho" | "textura" | "brilho" | "lote";
 export const AUDIT_ITEMS: readonly AuditItem[] = ["winding", "normais", "coplanar", "espessura", "classe", "tamanho", "textura", "brilho", "lote"];
-export type AuditResult = { id: string; ok: boolean; items: { item: AuditItem; ok: boolean; detail: string }[] };
+/** `count`: quantos achados o item tem (triângulos, vértices, pares, excesso de tri + chamadas, eixos, texturas, nós, malhas): o baseline guarda esse número e a lista só encolhe. */
+export type AuditResult = { id: string; ok: boolean; items: { item: AuditItem; ok: boolean; detail: string; count: number }[] };
 export type LabEntry = { id: string; class: ModelClass; size?: V3 };
 
 /** Triângulo "solto" só conta acima de 1 cm² (arte §3.4 regra 1; plano V0.1.2). */
 const MIN_AREA = 1e-4;
 /** Face de trás a ≤ 4 cm: o plano tem espessura. */
 const BACK_REACH = 0.04;
-/** Tolerância do tamanho: ±2 % do declarado, mais meio passo de arredondamento do próprio número declarado (uma casa em cm). */
+/** Tolerância do tamanho: o maior entre ±2 % do declarado e meio passo de arredondamento do próprio número declarado (0,05 cm). */
 const SIZE_REL = 0.02;
 const SIZE_ROUND_CM = 0.05;
 const MAX_TEXTURE = 256;
@@ -75,8 +77,9 @@ function triNormal(p: Float64Array, t: number, out: number[]): number {
 
 /**
  * Triângulos de espessura zero visíveis de lado: área > 1 cm², com ao menos uma aresta livre (nenhum outro triângulo
- * a divide, depois de soldar os vértices por posição: o miolo de uma folha ou de uma casca fechada não mostra a borda)
- * e sem face de trás a ≤ 4 cm. Devolve os índices.
+ * a divide, depois de soldar os vértices por posição: o miolo de uma folha ou de uma casca fechada não mostra a borda;
+ * aresta de 3 ou mais triângulos, como a de uma aleta presa na quina de um sólido, não é livre) e sem face de trás a ≤ 4 cm.
+ * Folha dupla colada (frente e verso com os mesmos vértices soldados, espessura 0) também conta, uma vez por par. Devolve os índices.
  */
 function zeroThicknessOf({ p, n }: Tris): number[] {
   if (n === 0) return [];
@@ -102,14 +105,33 @@ function zeroThicknessOf({ p, n }: Tris): number[] {
       edges.set(key, (edges.get(key) ?? 0) + 1);
     }
   }
-  const hasFreeEdge = (t: number) => [0, 1, 2].some((k) => vid[t * 3 + k] !== vid[t * 3 + ((k + 1) % 3)] && edges.get(edgeKey(t, k))! % 2 !== 0);
+  const hasFreeEdge = (t: number) => [0, 1, 2].some((k) => vid[t * 3 + k] !== vid[t * 3 + ((k + 1) % 3)] && edges.get(edgeKey(t, k))! === 1);
   // 2. triângulos grandes com borda livre: procura a face de trás
   const nrm = [0, 0, 0];
   const nj = [0, 0, 0];
   const bad: number[] = [];
+  // folha dupla colada: o mesmo trio de vértices soldados com a ordem inversa
+  const oriented = (t: number, reverse: boolean) => {
+    const v = [vid[t * 3], vid[t * 3 + 1], vid[t * 3 + 2]];
+    if (reverse) v.reverse();
+    const m = v.indexOf(Math.min(...v));
+    return `${v[m]},${v[(m + 1) % 3]},${v[(m + 2) % 3]}`;
+  };
+  const byOrder = new Map<string, number>();
+  for (let t = 0; t < n; t++) byOrder.set(oriented(t, false), t);
+  const doubled = new Set<number>();
+  for (let t = 0; t < n; t++) {
+    const j = byOrder.get(oriented(t, true));
+    if (j === undefined || j === t) continue;
+    triNormal(p, t, nrm);
+    if (Math.hypot(nrm[0], nrm[1], nrm[2]) / 2 > MIN_AREA) {
+      doubled.add(t);
+      if (t < j) bad.push(t);
+    }
+  }
   for (let t = 0; t < n; t++) {
     const len = triNormal(p, t, nrm);
-    if (len / 2 <= MIN_AREA || !hasFreeEdge(t)) continue;
+    if (doubled.has(t) || len / 2 <= MIN_AREA || !hasFreeEdge(t)) continue;
     const ux = nrm[0] / len;
     const uy = nrm[1] / len;
     const uz = nrm[2] / len;
@@ -149,7 +171,7 @@ function zeroThicknessOf({ p, n }: Tris): number[] {
     }
     if (!backed) bad.push(t);
   }
-  return bad;
+  return bad.sort((a, b) => a - b);
 }
 
 /** Geometria feita à mão: triângulos de winding trocado, normais fora de 1 e planos soltos (índices de triângulo / vértice). */
@@ -163,7 +185,7 @@ export function auditGeometry(g: THREE.BufferGeometry): { winding: number[]; nor
 }
 
 /** Triângulos sobrepostos de DUAS malhas, mesma direção, a menos de `tol` de distância: z-fighting (arte §3.4 regra 4). */
-export function coplanarPairs(meshes: { id: string; g: THREE.BufferGeometry; m: THREE.Matrix4 }[], tol = 0.0005): [string, string][] {
+export function coplanarPairs(meshes: { id: string; g: THREE.BufferGeometry; m: THREE.Matrix4; doubleSided?: boolean }[], tol = 0.0005): [string, string][] {
   const data = meshes.map((mesh) => {
     const tris = worldTris(mesh.g, mesh.m);
     const n = new Float64Array(tris.n * 3);
@@ -184,26 +206,27 @@ export function coplanarPairs(meshes: { id: string; g: THREE.BufferGeometry; m: 
         box[t * 6 + 3 + a] = Math.max(...v) + tol;
       }
     }
-    return { id: mesh.id, ...tris, nrm: n, box };
+    return { id: mesh.id, ds: mesh.doubleSided === true, ...tris, nrm: n, box };
   });
   const found = new Set<string>();
   const out: [string, string][] = [];
   for (let i = 0; i < data.length; i++) {
-    for (let j = i + 1; j < data.length; j++) {
+    for (let j = i; j < data.length; j++) {
       const A = data[i];
       const B = data[j];
-      if (A.id === B.id) continue;
       const key = `${A.id}\u0000${B.id}`;
       if (found.has(key)) continue;
       scan: for (let a = 0; a < A.n; a++) {
-        for (let b = 0; b < B.n; b++) {
+        for (let b = i === j ? a + 1 : 0; b < B.n; b++) {
           if (A.box[a * 6] > B.box[b * 6 + 3] || B.box[b * 6] > A.box[a * 6 + 3]) continue;
           if (A.box[a * 6 + 1] > B.box[b * 6 + 4] || B.box[b * 6 + 1] > A.box[a * 6 + 4]) continue;
           if (A.box[a * 6 + 2] > B.box[b * 6 + 5] || B.box[b * 6 + 2] > A.box[a * 6 + 5]) continue;
           const nx = A.nrm[a * 3];
           const ny = A.nrm[a * 3 + 1];
           const nz = A.nrm[a * 3 + 2];
-          if (nx * B.nrm[b * 3] + ny * B.nrm[b * 3 + 1] + nz * B.nrm[b * 3 + 2] < 0.999) continue;
+          const dot = nx * B.nrm[b * 3] + ny * B.nrm[b * 3 + 1] + nz * B.nrm[b * 3 + 2];
+          // mesma direção sempre briga; direções opostas só se uma das faces é DoubleSide (as duas aparecem dos dois lados)
+          if (!(dot >= 0.999 || (dot <= -0.999 && (A.ds || B.ds)))) continue;
           const gap = nx * (B.p[b * 9] - A.p[a * 9]) + ny * (B.p[b * 9 + 1] - A.p[a * 9 + 1]) + nz * (B.p[b * 9 + 2] - A.p[a * 9 + 2]);
           if (Math.abs(gap) >= tol) continue;
           if (overlap2D(A.p, a, B.p, b, [nx, ny, nz])) {
@@ -274,7 +297,7 @@ export function auditModel(root: THREE.Object3D, entry: LabEntry): AuditResult {
   const toRoot = root.matrixWorld.clone().invert();
   const matrixOf = (mesh: THREE.Mesh) => toRoot.clone().multiply(mesh.matrixWorld);
   const items: AuditResult["items"] = [];
-  const add = (item: AuditItem, ok: boolean, detail: string) => items.push({ item, ok, detail });
+  const add = (item: AuditItem, ok: boolean, detail: string, count = ok ? 0 : 1) => items.push({ item, ok, detail, count });
 
   // winding e normais, malha a malha (a ordem dos vértices e a normal são da geometria)
   const badWinding: string[] = [];
@@ -295,12 +318,12 @@ export function auditModel(root: THREE.Object3D, entry: LabEntry): AuditResult {
       normalsCount += nn;
     }
   });
-  add("winding", windingCount === 0, windingCount === 0 ? "limpo" : `${windingCount} triângulos (${first(badWinding)})`);
-  add("normais", normalsCount === 0, normalsCount === 0 ? "limpo" : `${normalsCount} vértices (${first(badNormals)})`);
+  add("winding", windingCount === 0, windingCount === 0 ? "limpo" : `${windingCount} triângulos (${first(badWinding)})`, windingCount);
+  add("normais", normalsCount === 0, normalsCount === 0 ? "limpo" : `${normalsCount} vértices (${first(badNormals)})`, normalsCount);
 
   // z-fighting entre malhas
-  const pairs = coplanarPairs(meshes.map((mesh, i) => ({ id: `${names[i]}#${i}`, g: mesh.geometry, m: matrixOf(mesh) })));
-  add("coplanar", pairs.length === 0, pairs.length === 0 ? "nenhum par" : `${pairs.length} pares (${first(pairs.map(([a, b]) => `${a.split("#")[0]}×${b.split("#")[0]}`))})`);
+  const pairs = coplanarPairs(meshes.map((mesh, i) => ({ id: `${names[i]}#${i}`, g: mesh.geometry, m: matrixOf(mesh), doubleSided: materialsOf(mesh).some((m) => m.side === 2) })));
+  add("coplanar", pairs.length === 0, pairs.length === 0 ? "nenhum par" : `${pairs.length} pares (${first(pairs.map(([a, b]) => `${a.split("#")[0]}×${b.split("#")[0]}`))})`, pairs.length);
 
   // espessura zero: todos os triângulos do modelo no mesmo espaço (uma folha pode ter a face de trás em outra malha)
   const parts = meshes.map((mesh) => worldTris(mesh.geometry, matrixOf(mesh)));
@@ -315,40 +338,22 @@ export function auditModel(root: THREE.Object3D, entry: LabEntry): AuditResult {
   });
   const thin = zeroThicknessOf(all);
   const thinNames = [...new Set(thin.map((t) => names[owner[t]]))];
-  add("espessura", thin.length === 0, thin.length === 0 ? "nenhum" : `${thin.length} triângulos soltos (${first(thinNames)})`);
+  add("espessura", thin.length === 0, thin.length === 0 ? "nenhum" : `${thin.length} triângulos soltos (${first(thinNames)})`, thin.length);
 
-  // classe: triângulos e chamadas de desenho (como o `measure` do laboratório conta)
+  // classe: triângulos e chamadas de desenho como o laboratório as conta (`measure`: instância conta o que a GPU desenha)
   const spec = CLASSES[entry.class];
-  let tris = 0;
-  let calls = 0;
+  const stats = measure(root);
+  const tris = stats.triangles;
+  const calls = stats.calls;
   const mats = new Set<THREE.Material>();
-  for (const mesh of meshes) {
-    const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    for (const m of list) if (m) mats.add(m);
-    const g = mesh.geometry;
-    const whole = (g.getIndex() ? g.getIndex()!.count : (g.getAttribute("position")?.count ?? 0)) / 3;
-    if (Array.isArray(mesh.material)) {
-      const groups = g.groups.filter((gr) => list[gr.materialIndex ?? 0]);
-      if (groups.length === 0) {
-        calls++;
-        tris += whole;
-      } else {
-        for (const gr of groups) {
-          calls++;
-          tris += gr.count / 3;
-        }
-      }
-    } else {
-      calls++;
-      tris += whole;
-    }
-  }
+  for (const mesh of meshes) for (const m of materialsOf(mesh)) mats.add(m);
   const glass = [...mats].filter((m) => m.transparent).length;
   const maxCalls = spec.calls ?? mats.size + glass;
   const reasons: string[] = [];
   if (tris > spec.triangles) reasons.push(`${tris} > ${spec.triangles}`);
   if (calls > maxCalls) reasons.push(`chamadas ${calls} > ${maxCalls}${spec.calls === null ? " (materiais + vidros)" : ""}`);
-  add("classe", reasons.length === 0, reasons.length === 0 ? `${tris}/${spec.triangles} tri · ${calls}/${maxCalls} ch.` : reasons.join(" · "));
+  const excess = Math.max(0, tris - spec.triangles) + Math.max(0, calls - maxCalls);
+  add("classe", reasons.length === 0, reasons.length === 0 ? `${tris}/${spec.triangles} tri · ${calls}/${maxCalls} ch.` : reasons.join(" · "), excess);
 
   // tamanho: caixa do que se desenha, a ±2 % (cm)
   if (!entry.size) add("tamanho", true, "sem tamanho declarado");
@@ -376,8 +381,8 @@ export function auditModel(root: THREE.Object3D, entry: LabEntry): AuditResult {
       }
     }
     const cm = box.max.map((hi, a) => (hi - box.min[a]) * 100);
-    const off = cm.flatMap((value, a) => (Math.abs(value - entry.size![a]) > entry.size![a] * SIZE_REL + SIZE_ROUND_CM ? [`${"xyz"[a]} ${round1(value)} ≠ ${entry.size![a]}`] : []));
-    add("tamanho", off.length === 0, off.length === 0 ? `${cm.map(round1).join("×")} cm` : `${off.join(" · ")} cm`);
+    const off = cm.flatMap((value, a) => (Math.abs(value - entry.size![a]) > Math.max(entry.size![a] * SIZE_REL, SIZE_ROUND_CM) ? [`${"xyz"[a]} ${round1(value)} ≠ ${entry.size![a]}`] : []));
+    add("tamanho", off.length === 0, off.length === 0 ? `${cm.map(round1).join("×")} cm` : `${off.join(" · ")} cm`, off.length);
   }
 
   // texturas: ≤ 256 px e potência de 2 (a densidade entre vizinhas é a V0.5.2)
@@ -396,14 +401,14 @@ export function auditModel(root: THREE.Object3D, entry: LabEntry): AuditResult {
       if (w > MAX_TEXTURE || h > MAX_TEXTURE || !isPow2(w) || !isPow2(h)) badTex.push(`${t.name || slot} ${w}×${h}`);
     }
   }
-  add("textura", badTex.length === 0, badTex.length === 0 ? `${seenTex.size} texturas` : first(badTex));
+  add("textura", badTex.length === 0, badTex.length === 0 ? `${seenTex.size} texturas` : first(badTex), badTex.length);
 
   // brilho: todo nó interativo acende ao menos um material só dele
   const interactive: THREE.Object3D[] = [];
   root.traverse((o) => {
     if (o.userData.interactive === true) interactive.push(o);
   });
-  if (interactive.length === 0) add("brilho", true, "sem nós interativos");
+  if (interactive.length === 0) add("brilho", true, "não auditado: o construtor do laboratório não marca nós interativos (contrato na V0.2.1)");
   else {
     const subtree = (node: THREE.Object3D) => {
       const set = new Set<THREE.Material>();
@@ -418,12 +423,15 @@ export function auditModel(root: THREE.Object3D, entry: LabEntry): AuditResult {
       const own = [...sets[i]].filter((m) => hasEmissive(m) && !sets.some((other, j) => j !== i && !node.getObjectById(interactive[j].id) && !interactive[j].getObjectById(node.id) && other.has(m)));
       if (own.length === 0) dark.push(node.name || `nó ${i}`);
     });
-    add("brilho", dark.length === 0, dark.length === 0 ? `${interactive.length} nós` : `sem material próprio com emissivo: ${first(dark)}`);
+    add("brilho", dark.length === 0, dark.length === 0 ? `${interactive.length} nós` : `sem material próprio com emissivo: ${first(dark)}`, dark.length);
   }
 
   // lote: a malha que o lote estático recusa só fica solta se declarar dynamic/interactive
   const loose: string[] = [];
+  // o jogador (mãos, celular) nunca entra no lote estático: o item não se aplica
+  const batchable = entry.class !== "jogador" && entry.class !== "celular";
   meshes.forEach((mesh, i) => {
+    if (!batchable) return;
     const g = mesh.geometry;
     const refused = mesh.isInstancedMesh === true || mesh.isSkinnedMesh === true || Object.keys(g.morphAttributes ?? {}).length > 0 || (Array.isArray(mesh.material) && g.groups.length === 0);
     if (!refused) return;
@@ -433,7 +441,7 @@ export function auditModel(root: THREE.Object3D, entry: LabEntry): AuditResult {
     }
     loose.push(names[i]);
   });
-  add("lote", loose.length === 0, loose.length === 0 ? "tudo entra no lote ou declara dynamic" : `${loose.length} malhas fora do lote sem dynamic/interactive (${first(loose)})`);
+  add("lote", loose.length === 0, loose.length === 0 ? "tudo entra no lote ou declara dynamic" : `${loose.length} malhas fora do lote sem dynamic/interactive (${first(loose)})`, loose.length);
 
   return { id: entry.id, ok: items.every((i) => i.ok), items };
 }

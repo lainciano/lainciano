@@ -7,6 +7,7 @@ import type { Own } from "../layers/types";
 import { clampDist, clampPitch, createOrbit, drag, eye, fitDistance, release, step, zoom, type Orbit } from "./orbit";
 import { isLabId, LAB_IDS, labMeta, loadBuilder, type LabBudget, type LabId, type LabMeta, type V3 } from "./registry";
 import { auditModel, type AuditResult } from "./audit";
+import { disposeModel } from "./dispose";
 import { measure, type ModelStats } from "./stats";
 import { POST_DEFAULTS } from "../render/post";
 import { buildRuler } from "./ruler";
@@ -31,7 +32,7 @@ export type LabSnapshot = {
   sizeCm: V3 | null;
   budget: LabBudget | null;
   goal: LabBudget | null;
-  /** Contra o `budget` do registro; null sem modelo. */
+  /** Contra o `ceiling` (teto de regressão) do registro; o `budget` da classe é cobrado pela auditoria. null sem modelo. */
   withinBudget: boolean | null;
   /** Contra a meta global do plano; null quando a peça não tem meta. */
   withinGoal: boolean | null;
@@ -256,17 +257,7 @@ export async function startLab(host: HTMLElement, opts: StartLabOptions): Promis
     (c.ruler as THREE.LineSegments).geometry.dispose();
     ((c.ruler as THREE.LineSegments).material as THREE.Material).dispose();
     for (const clone of c.clones.values()) for (const m of Array.isArray(clone) ? clone : [clone]) m.dispose();
-    c.holder.traverse((o) => {
-      const dispose = o.userData.labDispose as (() => void) | undefined;
-      if (dispose) {
-        try {
-          dispose();
-        } catch (error) {
-          console.error("[lab] erro ao descartar o modelo", error);
-        }
-      }
-    });
-    c.drain();
+    disposeModel(c.holder, c.drain);
   };
 
   const silhouette = () => state.view === "silhueta";
@@ -473,9 +464,9 @@ export async function startLab(host: HTMLElement, opts: StartLabOptions): Promis
       state.stats = stats;
       state.sizeCm = [round1(size.x * 100), round1(size.y * 100), round1(size.z * 100)];
       state.place = (meta as LabMeta).place ?? null;
-      state.budget = meta.budget;
+      state.budget = meta.ceiling;
       state.goal = (meta as LabMeta).goal ?? null;
-      state.withinBudget = stats.triangles <= meta.budget.triangles && stats.calls <= meta.budget.calls;
+      state.withinBudget = stats.triangles <= meta.ceiling.triangles && stats.calls <= meta.ceiling.calls;
       state.withinGoal = state.goal ? stats.triangles <= state.goal.triangles && stats.calls <= state.goal.calls : null;
       state.status = "ready";
       fitted = fitDistance(Math.max(size.length() / 2, 0.01), camera.fov, camera.aspect);
@@ -667,10 +658,11 @@ export async function startLab(host: HTMLElement, opts: StartLabOptions): Promis
         }
         const build = await loadBuilder(one);
         const { own, drain } = createOwn();
+        const model = build(maker(own));
         try {
-          out.push(auditModel(build(maker(own)), entry));
+          out.push(auditModel(model, entry));
         } finally {
-          drain();
+          disposeModel(model, drain);
         }
       }
       return out;

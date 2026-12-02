@@ -5,7 +5,7 @@ import { AUDIT_ITEMS, type AuditResult } from "../src/game/lab/audit";
 import { lightGame } from "./helpers/light";
 
 // B2: laboratório de modelos (só debug). O orçamento de CADA modelo do registro é conferido aqui: o teste itera
-// `LAB_MODELS`, então cresce sozinho a cada modelo novo (e um modelo que passa do próprio `budget` quebra o teste).
+// `LAB_MODELS`, então cresce sozinho a cada modelo novo (e um modelo que passa do próprio `ceiling` quebra o teste).
 // Movimento reduzido (sem inércia, sem luz girando) é coberto no unit de `orbit`: com ele o site entra em modo leitura
 // e o jogo (e o laboratório) nem abre.
 
@@ -102,15 +102,15 @@ test("cada modelo do registro respeita o próprio orçamento (e o desenhado de v
       const stats = s?.stats;
       expect(stats, id).toBeTruthy();
       report.push(`${id}: ${stats!.triangles} tri, ${stats!.calls} chamadas, ${stats!.meshes} malhas, ${stats!.materials} materiais, ${stats!.textures.length} texturas, ${s!.sizeCm?.join("×")} cm`);
-      expect(stats!.triangles, `${id}: triângulos`).toBeLessThanOrEqual(meta.budget.triangles);
-      expect(stats!.calls, `${id}: chamadas de desenho`).toBeLessThanOrEqual(meta.budget.calls);
+      expect(stats!.triangles, `${id}: triângulos`).toBeLessThanOrEqual(meta.ceiling.triangles);
+      expect(stats!.calls, `${id}: chamadas de desenho`).toBeLessThanOrEqual(meta.ceiling.calls);
       expect(s!.withinBudget, id).toBe(true);
       await expect(page.locator("[data-lab-verdict]")).toHaveAttribute("data-state", "ok");
       // o que o three desenhou no quadro não passa do orçamento (a poda de frustum só pode baixar o número)
       await expect.poll(async () => (await page.evaluate(() => (window as unknown as LabWindow).__criptaLab?.live().calls)) ?? 0, { timeout: 30_000, message: `${id}: quadro` }).toBeGreaterThan(0);
       const live = await page.evaluate(() => (window as unknown as LabWindow).__criptaLab!.live());
-      expect(live.calls, `${id}: chamadas no quadro`).toBeLessThanOrEqual(meta.budget.calls);
-      expect(live.triangles, `${id}: triângulos no quadro`).toBeLessThanOrEqual(meta.budget.triangles);
+      expect(live.calls, `${id}: chamadas no quadro`).toBeLessThanOrEqual(meta.ceiling.calls);
+      expect(live.triangles, `${id}: triângulos no quadro`).toBeLessThanOrEqual(meta.ceiling.triangles);
       if (meta.size) {
         meta.size.forEach((cm, i) => expect(Math.abs(s!.sizeCm![i] - cm), `${id}: medida ${i}`).toBeLessThanOrEqual(Math.max(1, cm * 0.05)));
       }
@@ -239,29 +239,39 @@ test("V1.1: vistas fixas devolvem os números do painel; silhueta a 3 m; sala us
 });
 
 // V0.1.2: auditoria automática do registro inteiro. NÃO exige verde: grava `test-results/audit-antessala.json` e compara
-// com as exceções conhecidas (`audit-baseline.json`, cada uma com motivo). Falha nova fora da lista reprova; a V0.4.0
-// esvazia a lista. O que já passa e ainda consta na lista vai para `stale` no JSON (não reprova).
-test("auditoria do registro: toda falha está na lista de exceções conhecidas (com motivo)", async ({ page }) => {
-  const baseline = JSON.parse(readFileSync("src/game/lab/audit-baseline.json", "utf8")) as { failures: Record<string, Record<string, string>> };
+// com as exceções conhecidas (`audit-baseline.json`: por modelo e item, `{ count, reason }`). A lista só encolhe: falha nova,
+// `count` acima do registrado (regressão dentro de peça já listada), `count` abaixo (baixe o número no JSON) e entrada que já
+// passa (tire do JSON) reprovam. A V0.4.0 esvazia a lista.
+test("auditoria do registro: cada falha está na lista de exceções conhecidas, com o mesmo número e motivo", async ({ page }) => {
+  type Entry = { count: number; reason: string };
+  const baseline = JSON.parse(readFileSync("src/game/lab/audit-baseline.json", "utf8")) as { failures: Record<string, Record<string, Entry>> };
   await openLab(page);
   const results = await page.evaluate(() => (window as unknown as LabWindow).__criptaLab!.audit());
   expect(results.map((r) => r.id)).toEqual(LAB_IDS);
   for (const r of results) expect(r.items.map((i) => i.item), r.id).toEqual([...AUDIT_ITEMS]);
 
-  const failures = results.flatMap((r) => r.items.filter((i) => !i.ok).map((i) => ({ id: r.id, item: i.item, detail: i.detail })));
-  const unknown = failures.filter((f) => !baseline.failures[f.id]?.[f.item]);
+  const failures = results.flatMap((r) => r.items.filter((i) => !i.ok).map((i) => ({ id: r.id, item: i.item, detail: i.detail, count: i.count })));
+  const known = (f: { id: string; item: string }) => baseline.failures[f.id]?.[f.item];
+  const unknown = failures.filter((f) => !known(f));
+  const grew = failures.filter((f) => known(f) && f.count > known(f)!.count);
+  const shrank = failures.filter((f) => known(f) && f.count < known(f)!.count);
   const stale = Object.entries(baseline.failures).flatMap(([id, items]) => Object.keys(items).filter((item) => !failures.some((f) => f.id === id && f.item === item)).map((item) => `${id}/${item}`));
   mkdirSync("test-results", { recursive: true });
-  writeFileSync("test-results/audit-antessala.json", JSON.stringify({ total: results.length, ok: results.filter((r) => r.ok).length, failures, unknown, stale, results }, null, 2));
+  writeFileSync("test-results/audit-antessala.json", JSON.stringify({ total: results.length, ok: results.filter((r) => r.ok).length, failures, unknown, grew, shrank, stale, results }, null, 2));
 
   for (const [id, items] of Object.entries(baseline.failures)) {
     expect(LAB_IDS as string[], `baseline: id "${id}" não está no registro`).toContain(id);
-    for (const [item, reason] of Object.entries(items)) {
+    for (const [item, entry] of Object.entries(items)) {
       expect(AUDIT_ITEMS as readonly string[], `baseline: item "${item}" de ${id}`).toContain(item);
-      expect(reason.trim().length, `baseline: ${id}/${item} sem motivo`).toBeGreaterThan(20);
+      expect(entry.reason.trim().length, `baseline: ${id}/${item} sem motivo`).toBeGreaterThan(20);
+      expect(entry.count, `baseline: ${id}/${item} sem count`).toBeGreaterThan(0);
     }
   }
-  expect(unknown, `falha nova fora de audit-baseline.json:\n${unknown.map((f) => `${f.id}/${f.item}: ${f.detail}`).join("\n")}`).toEqual([]);
+  const line = (f: { id: string; item: string; detail: string; count: number }) => `${f.id}/${f.item} (count ${f.count}): ${f.detail}`;
+  expect(unknown.map(line), "falha nova fora de audit-baseline.json").toEqual([]);
+  expect(grew.map((f) => `${line(f)}; baseline ${known(f)!.count}`), "falha cresceu dentro de item já listado").toEqual([]);
+  expect(shrank.map((f) => `${line(f)}; baseline ${known(f)!.count}: baixe o número no JSON`), "falha diminuiu").toEqual([]);
+  expect(stale, "já passa: tire de audit-baseline.json").toEqual([]);
 
   // `audit(id)` devolve só aquele; id desconhecido é erro, não lista vazia
   const one = await page.evaluate(() => (window as unknown as LabWindow).__criptaLab!.audit("caneca"));
@@ -270,11 +280,15 @@ test("auditoria do registro: toda falha está na lista de exceções conhecidas 
 });
 
 test("o painel lista as falhas da auditoria do modelo escolhido", async ({ page }) => {
-  await openLab(page, "&model=reliquia");
+  await openLab(page, "&model=mesa");
   await expect.poll(async () => (await snap(page))?.status, { timeout: 60_000 }).toBe("ready");
-  const failing = page.locator('[data-lab-audit-item="classe"]');
-  await expect(failing).toBeVisible({ timeout: 30_000 });
-  await expect(failing).toContainText("chamadas 4 > 2");
+  // o texto esperado vem da própria auditoria, não de um defeito específico de uma peça
+  const [result] = await page.evaluate(() => (window as unknown as LabWindow).__criptaLab!.audit("mesa"));
+  const failing = result.items.find((i) => !i.ok);
+  expect(failing, "a mesa deve ter ao menos uma falha conhecida para este teste").toBeTruthy();
+  const row = page.locator(`[data-lab-audit-item="${failing!.item}"]`);
+  await expect(row).toBeVisible({ timeout: 30_000 });
+  await expect(row).toContainText(failing!.detail);
   await pick(page, "caneca");
   await expect(page.locator("[data-lab-audit]")).toHaveAttribute("data-state", /ok|over/, { timeout: 30_000 });
 });

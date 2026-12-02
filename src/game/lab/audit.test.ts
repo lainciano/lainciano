@@ -1,6 +1,7 @@
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { auditGeometry, auditModel, coplanarPairs } from "./audit";
+import { disposeModel } from "./dispose";
 
 const plain = () => new THREE.MeshPhongMaterial();
 
@@ -123,7 +124,7 @@ describe("auditModel", () => {
     expect(r.ok).toBe(false);
   });
 
-  it("dentro da classe: ok; as chamadas também contam", () => {
+  it("as chamadas de desenho também contam contra a classe", () => {
     const g = new THREE.Group();
     for (let i = 0; i < 5; i++) g.add(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), plain()));
     const r = auditModel(g, { id: "x", class: "heroi" });
@@ -194,5 +195,102 @@ describe("auditModel", () => {
     const r = auditModel(mesh, { id: "x", class: "mesa", size: [20, 10, 5] });
     expect(r.items.map((i) => i.item)).toEqual(["winding", "normais", "coplanar", "espessura", "classe", "tamanho", "textura", "brilho", "lote"]);
     expect(r.ok).toBe(true);
+  });
+});
+
+/** Junta geometrias indexadas numa só (posição + normal). */
+function mergeAll(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const idx: number[] = [];
+  let base = 0;
+  for (const p of parts) {
+    pos.push(...Array.from(p.getAttribute("position").array));
+    nor.push(...Array.from(p.getAttribute("normal").array));
+    for (let i = 0; i < p.getIndex()!.count; i++) idx.push(p.getIndex()!.getX(i) + base);
+    base += p.getAttribute("position").count;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+describe("achados da revisão da V0.1.2", () => {
+  const it1 = (r: ReturnType<typeof auditModel>, name: string) => r.items.find((i) => i.item === name)!;
+
+  it("coplanar dentro da MESMA malha (geometria fundida): um par", () => {
+    const merged = mergeAll([plane(0.1, 0.1, 0), plane(0.1, 0.1, 0.0002)]);
+    expect(coplanarPairs([{ id: "a", g: merged, m: new THREE.Matrix4() }])).toEqual([["a", "a"]]);
+    // triângulos vizinhos da mesma superfície só se tocam na borda: sem par
+    expect(coplanarPairs([{ id: "a", g: plane(0.1, 0.1, 0), m: new THREE.Matrix4() }])).toEqual([]);
+  });
+
+  it("faces opostas só brigam se um dos materiais for DoubleSide", () => {
+    const flip = new THREE.Matrix4().makeRotationX(Math.PI);
+    const mk = (ds: boolean) => [
+      { id: "a", g: plane(0.1, 0.1, 0), m: new THREE.Matrix4(), doubleSided: ds },
+      { id: "b", g: plane(0.1, 0.1, 0), m: flip, doubleSided: false },
+    ];
+    expect(coplanarPairs(mk(false))).toEqual([]);
+    expect(coplanarPairs(mk(true))).toEqual([["a", "b"]]);
+  });
+
+  it("espessura: folha dupla colada (frente + verso soldados) = 2; aleta presa na quina de uma caixa = só a aleta", () => {
+    const back = plane(0.1, 0.1, 0);
+    const ix = back.getIndex()!;
+    for (let t = 0; t < ix.count; t += 3) {
+      const b = ix.getX(t + 1);
+      ix.setX(t + 1, ix.getX(t + 2));
+      ix.setX(t + 2, b);
+    }
+    const n = back.getAttribute("normal");
+    for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
+    expect(auditGeometry(mergeAll([plane(0.1, 0.1, 0), back])).zeroThickness.length).toBe(2);
+
+    const fin = new THREE.PlaneGeometry(0.1, 0.1);
+    fin.rotateX(-Math.PI / 2);
+    fin.translate(0.1, 0.05, 0); // x de 0,05 a 0,15 no plano do topo da caixa de 10 cm
+    const box = new THREE.BoxGeometry(0.1, 0.1, 0.1);
+    expect(auditGeometry(box).zeroThickness.length).toBe(0);
+    expect(auditGeometry(mergeAll([box, fin])).zeroThickness.length).toBe(2);
+  });
+
+  it("cada item traz `count`", () => {
+    const r = auditModel(new THREE.Mesh(boxWithFlippedFace(0), plain()), { id: "x", class: "mesa" });
+    expect(it1(r, "winding").count).toBe(2);
+    expect(it1(r, "classe").count).toBe(0);
+    const heavyInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), plain(), 200);
+    heavyInst.userData.dynamic = true;
+    const rc = auditModel(heavyInst, { id: "x", class: "heroi" });
+    expect(it1(rc, "classe").detail).toBe("2400 > 2000"); // InstancedMesh conta o que a GPU desenha
+    expect(it1(rc, "classe").count).toBe(400);
+  });
+
+  it("tamanho: o maior entre 2 % e 0,05 cm (não a soma)", () => {
+    const mk = (cm: number) => new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, cm / 100), plain());
+    expect(it1(auditModel(mk(0.2535), { id: "x", class: "mesa", size: [20, 10, 0.2] }), "tamanho").ok).toBe(false);
+    expect(it1(auditModel(mk(0.25), { id: "x", class: "mesa", size: [20, 10, 0.2] }), "tamanho").ok).toBe(true);
+  });
+
+  it("lote não se aplica ao jogador (a mão nunca entra no lote estático)", () => {
+    const sk = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), plain(), 1);
+    expect(it1(auditModel(sk, { id: "x", class: "jogador" }), "lote").ok).toBe(true);
+  });
+
+  it("disposeModel chama os labDispose do modelo e depois o drain", () => {
+    const order: string[] = [];
+    const root = new THREE.Group();
+    const child = new THREE.Group();
+    child.userData.labDispose = () => order.push("filho");
+    root.add(child);
+    root.userData.labDispose = () => {
+      throw new Error("falha isolada");
+    };
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    disposeModel(root, () => order.push("drain"));
+    quiet.mockRestore();
+    expect(order).toEqual(["filho", "drain"]);
   });
 });

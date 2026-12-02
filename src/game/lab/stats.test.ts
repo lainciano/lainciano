@@ -47,4 +47,9 @@ describe("estatísticas do laboratório", () => {
     expect(s.textures).toEqual([{ name: "", size: 64 }]);
     expect(s.materialTypes).toEqual({ MeshPhongMaterial: 2 });
   });
+
+  it("InstancedMesh conta o que a GPU desenha: triângulos × instâncias, uma chamada", () => {
+    const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 5);
+    expect(measure(inst)).toMatchObject({ triangles: 60, calls: 1 });
+  });
 });

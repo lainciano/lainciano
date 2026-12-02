@@ -19,7 +19,8 @@ export type ModelStats = {
 
 const TEXTURE_SLOTS = ["map", "alphaMap", "aoMap", "bumpMap", "emissiveMap", "lightMap", "normalMap", "specularMap", "envMap"] as const;
 
-const geometryTriangles = (g: THREE.BufferGeometry): number => (g.index ? g.index.count : (g.getAttribute("position")?.count ?? 0)) / 3;
+/** Triângulos da geometria; o `InstancedMesh` conta o que a GPU desenha (`count` cópias, arte §3.4). */
+const geometryTriangles = (g: THREE.BufferGeometry, copies = 1): number => ((g.index ? g.index.count : (g.getAttribute("position")?.count ?? 0)) / 3) * copies;
 
 export function measure(root: THREE.Object3D): ModelStats {
   const materials = new Set<THREE.Material>();
@@ -45,6 +46,7 @@ export function measure(root: THREE.Object3D): ModelStats {
     if (mesh.isMesh) {
       meshes++;
       const geo = mesh.geometry;
+      const copies = (mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh).count : 1;
       if (Array.isArray(mesh.material)) {
         const list = mesh.material;
         for (const m of list) addMaterial(m);
@@ -52,17 +54,17 @@ export function measure(root: THREE.Object3D): ModelStats {
         // Lista de materiais sem grupos não desenha nada no three; contar uma chamada inteira é o lado conservador.
         if (groups.length === 0) {
           calls++;
-          triangles += geometryTriangles(geo);
+          triangles += geometryTriangles(geo, copies);
         } else {
           for (const g of groups) {
             calls++;
-            triangles += g.count / 3;
+            triangles += (g.count / 3) * copies;
           }
         }
       } else {
         addMaterial(mesh.material);
         calls++;
-        triangles += geometryTriangles(geo);
+        triangles += geometryTriangles(geo, copies);
       }
     }
     for (const child of o.children) walk(child);
