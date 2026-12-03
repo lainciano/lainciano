@@ -16,9 +16,10 @@ import type { SurfaceZone } from "../../world/surfaces";
  *     O  ▒ ·janela                ·balcao│balcão│ ·atras-  │  L
  *  janela▒                              │  L   ├──┐balcao │
  *  (lago)│                              └──────┴──┘       ║ porta do Porão
- *        │[sofá]  [mesa]  ·centro        (cab.)·porta-porao║
- *        │[sofá] ░tapete░    ·cabideiro               [vit.]│
- *        │ allstar [aquec.] ·entrada       ·vitrine  placa │
+ *        │[sofá]  [mesa]  ·centro              ·porta-porao║
+ *        │[sofá] ░tapete░(cab.)                       [vit.]│
+ *        │ allstar ·cabideiro  ·entrada    ·vitrine  placa │
+ *        │       [aquec.]                                  │
  *        └────────────────────[    ]─────────────────────┘
  *                       S · porta de vidro e grade (entrada, fechada atrás)
  */
@@ -57,15 +58,31 @@ export const SOFA = { x0: -2.25, x1: -1.45, z0: 0.26, z1: 1.98 } as const;
 export const SIDE_TABLE = { x0: -1.18, x1: -0.62, z0: 0.58, z1: 1.02 } as const;
 /** Tapete do estar (zona `tapete`; o modelo é da B12) e as duas tábuas soltas debaixo dele (só som). */
 export const RUG = { x0: -1.4, x1: 0.15, z0: 0.2, z1: 1.9 } as const;
-export const LOOSE_BOARD = { x0: -0.5, x1: -0.2, z0: 1.42, z1: 1.86 } as const;
+export const LOOSE_BOARD = { x0: -0.75, x1: -0.45, z0: 1.05, z1: 1.45 } as const;
 /** Aquecedor elétrico antigo junto à parede sul (B12): a resistência é o preenchimento quente. */
 export const HEATER = { x0: -1.5, x1: -1.0, z0: 2.12, z1: 2.5 } as const;
 /**
- * Base do cabideiro (B13), à direita de quem entra. Decisão do dono (a bíblia §3 pede o cabideiro "perto, à direita" no plano de
- * entrada): saiu do canto sudeste (z 1,95–2,35, a ~80° do eixo da entrada, fora do quadro) para 70 cm mais ao norte e 5 cm a leste, a
- * ~37° do eixo: o poste e o chapéu entram no quadro e o casaco aparece cortado pela borda direita, como peça de primeiro plano.
+ * Cabideiro (B13), recomposto na V0.2.3 (feedback do dono, 02/12: "de frente para o jogador no nascimento"; ele escolheu a
+ * alternativa 1): é a âncora de PRIMEIRO PLANO da borda esquerda do plano de entrada (fotografia §3.3 regra 9), cortado pela
+ * borda, junto da porta do pátio, na beira do tapete. O casaco olha para o oeste (para o estar): de quem nasce, a peça aparece
+ * de perfil, por trás, nunca de frente. Risco aceito pelo dono: fica na passagem da porta ao estar (a rota passa pelo `centro`).
+ * `COAT_RACK_AT` é o poste (a origem do modelo); a colisão é a caixa do MODELO inteiro girada (64 × 44,4 cm, o casaco incluído),
+ * a mesma do blockout, não mais a pegada de 40 cm dos pés.
  */
-export const COAT_RACK = { x0: 0.8, x1: 1.2, z0: 1.25, z1: 1.65 } as const;
+export const COAT_RACK_AT = { x: -0.05, z: 1.75, ry: -Math.PI / 2 } as const;
+/** Caixa do modelo do cabideiro no quadro dele (largura x, profundidade z, centro deslocado), medida no laboratório (02/12). */
+export const COAT_RACK_FOOT = { w: 0.64, d: 0.444, cx: -0.0118, cz: 0.07 } as const;
+/** A caixa (x, z) de uma pegada local `foot` girada `ry` e posta em (x, z): a envolvente alinhada aos eixos. */
+export function rotatedFootprint(at: { x: number; z: number; ry: number }, foot: { w: number; d: number; cx: number; cz: number }) {
+  const c = Math.cos(at.ry);
+  const s = Math.sin(at.ry);
+  const ox = at.x + c * foot.cx + s * foot.cz;
+  const oz = at.z - s * foot.cx + c * foot.cz;
+  const hx = (Math.abs(c) * foot.w + Math.abs(s) * foot.d) / 2;
+  const hz = (Math.abs(s) * foot.w + Math.abs(c) * foot.d) / 2;
+  return { x0: ox - hx, x1: ox + hx, z0: oz - hz, z1: oz + hz };
+}
+export const COAT_RACK = rotatedFootprint(COAT_RACK_AT, COAT_RACK_FOOT);
 /** Vitrine de remédios do prédio (B13), encostada na parede leste. */
 export const VITRINE = { x0: 1.86, x1: 2.25, z0: 1.46, z1: 2.3 } as const;
 
@@ -80,6 +97,11 @@ export const FLUORESCENTS = [
 ] as const;
 /** Resistência do aquecedor (preenchimento quente assado). */
 export const HEATER_GLOW = { x: center(HEATER.x0, HEATER.x1), y: 0.36, z: HEATER.z0 - 0.04 } as const;
+/**
+ * Para onde o olhar vira ao sentar no sofá (fotografia §5.2, V0.2.3): o balcão e a lâmpada no terço central, a porta do Porão
+ * à direita; é "chegar a um lugar escolhido" (controles R3), com a duração da R4.
+ */
+export const SOFA_SEATED_LOOK = { x: 0.99, y: 1.4, z: -0.62 } as const;
 
 /* ------------------------------------------------------------------ lugares */
 
@@ -93,9 +115,10 @@ const toward = (x: number, z: number, tx: number, tz: number) => dir(tx - x, tz 
 const P = (id: string, x: number, z: number, face: Vec2, pitch: number, name: string, hidden?: boolean): Place => ({ id, x, z, face, pitch, name, ...(hidden ? { hidden } : {}) });
 
 export const ANTESSALA_PLACES: Record<string, Place> = {
-  // junto da porta do pátio (fechada atrás), um pouco à direita: o plano de entrada da bíblia §3 (janela ao fundo à
-  // esquerda, balcão e lâmpada no centro, o Porão na borda direita)
-  entrada: P("entrada", 0.3, 2.24, dir(0.07, -1), -0.04, "a entrada"),
+  // junto da porta do pátio (fechada atrás), à direita do vão: o plano de entrada em três planos (fotografia §3.3, V0.2.3,
+  // alternativa 1 do dono): perto, o cabideiro cortado pela borda esquerda; no centro, a lâmpada sobre o balcão; ao fundo, a
+  // porta norte no eixo (4,8 m), o relógio à esquerda dela. O olhar vira 6° para oeste da linha norte.
+  entrada: P("entrada", 0.5, 2.24, dir(-0.105, -1), -0.04, "a entrada"),
   centro: P("centro", 0.2, 0.75, toward(0.2, 0.75, 1.0, -0.55), -0.1, "o meio da sala"),
   balcao: P("balcao", 0.3, -0.55, toward(0.3, -0.55, 1.0, -0.7), -0.5, "o balcão"),
   "atras-balcao": P("atras-balcao", 1.95, -1.0, toward(1.95, -1.0, 1.0, -0.95), -0.55, "atrás do balcão"),
@@ -105,7 +128,8 @@ export const ANTESSALA_PLACES: Record<string, Place> = {
   quadro: P("quadro", -1.75, -1.6, toward(-1.75, -1.6, -1.78, -2.5), -0.02, "o quadro de cortiça"),
   janela: P("janela", -1.3, -0.85, toward(-1.3, -0.85, -2.25, -0.9), -0.02, "a janela"),
   sofa: P("sofa", -0.9, 1.5, toward(-0.9, 1.5, -2.2, 1.15), -0.2, "o sofá"),
-  cabideiro: P("cabideiro", 0.4, 1.5, toward(0.4, 1.5, 1.0, 1.45), -0.05, "o cabideiro"),
+  // do lado do estar, entre o aquecedor e o poste: o casaco de frente (o bolso com o cartão), a porta do pátio à direita
+  cabideiro: P("cabideiro", -0.8, 1.95, toward(-0.8, 1.95, COAT_RACK_AT.x, COAT_RACK_AT.z), -0.05, "o cabideiro"),
   vitrine: P("vitrine", 1.55, 1.8, toward(1.55, 1.8, 2.15, 1.9), -0.05, "a vitrine"),
   "porta-porao": P("porta-porao", 1.6, 0.9, toward(1.6, 0.9, 2.25, 0.9), 0, "a porta do Porão"),
 };
@@ -117,17 +141,18 @@ export const ANTESSALA_PLACES: Record<string, Place> = {
 export const ANTESSALA_GRAPH: PlaceGraph = {
   places: ANTESSALA_PLACES,
   edges: {
-    entrada: ["centro", "cabideiro", "sofa", "balcao", "vitrine"],
-    centro: ["entrada", "balcao", "sofa", "janela", "cabideiro", "porta-porao"],
-    balcao: ["entrada", "centro", "porta-norte", "relogio", "janela", "cabideiro"],
+    // o cabideiro fica na passagem da porta ao estar (risco aceito pelo dono): da entrada ao sofá e ao cabideiro, pelo `centro`
+    entrada: ["centro", "balcao", "vitrine"],
+    centro: ["entrada", "balcao", "sofa", "janela", "porta-porao"],
+    balcao: ["entrada", "centro", "porta-norte", "relogio", "janela"],
     "porta-norte": ["balcao", "relogio", "fundo"],
     fundo: ["porta-norte", "atras-balcao"],
     "atras-balcao": ["fundo"],
     relogio: ["balcao", "porta-norte", "quadro", "janela"],
     quadro: ["relogio", "janela"],
     janela: ["centro", "balcao", "relogio", "quadro"],
-    sofa: ["entrada", "centro"],
-    cabideiro: ["entrada", "centro", "balcao"],
+    sofa: ["centro", "cabideiro"],
+    cabideiro: ["sofa"],
     vitrine: ["entrada", "porta-porao"],
     "porta-porao": ["centro", "vitrine"],
   },
@@ -173,9 +198,10 @@ export const OBJECT_ANCHORS: readonly { id: string; place: string; anchor: Vec2 
   { id: "caneca", place: "balcao", anchor: { x: 0.84, z: 0.14 } },
   { id: "relogio", place: "relogio", anchor: { x: -1.0, z: -2.43 } },
   { id: "gaveta", place: "atras-balcao", anchor: { x: 1.36, z: -0.95 } },
-  { id: "cabideiro", place: "cabideiro", anchor: { x: 1.0, z: 1.45 } },
-  { id: "casaco", place: "cabideiro", anchor: { x: 0.87, z: 1.56 } },
-  { id: "chapeu", place: "cabideiro", anchor: { x: 0.86, z: 1.28 } },
+  // o poste; o casaco pende do gancho +z (17 cm, olhando para o oeste) e o chapéu do gancho −x (22 cm, para o norte)
+  { id: "cabideiro", place: "cabideiro", anchor: { x: COAT_RACK_AT.x, z: COAT_RACK_AT.z } },
+  { id: "casaco", place: "cabideiro", anchor: { x: COAT_RACK_AT.x - 0.17, z: COAT_RACK_AT.z } },
+  { id: "chapeu", place: "cabideiro", anchor: { x: COAT_RACK_AT.x, z: COAT_RACK_AT.z - 0.22 } },
   { id: "leitor", place: "porta-norte", anchor: { x: 0.86, z: -2.47 } },
   { id: "porta-norte", place: "porta-norte", anchor: { x: 0.1, z: -2.5 } },
   { id: "quadro", place: "quadro", anchor: { x: -1.78, z: -2.47 } },

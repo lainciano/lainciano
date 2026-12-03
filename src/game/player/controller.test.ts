@@ -5,7 +5,7 @@ import type { LayerInstance, Own } from "../layers/types";
 import type { MaterialKit } from "../render/materials";
 import type { Engine } from "../runtime/engine";
 import { DEFAULT_SETTINGS, initialSave } from "../save/schema";
-import { createPlayer, PLAYER } from "./controller";
+import { autoTurnSeconds, createPlayer, PLAYER } from "./controller";
 import { silentAudio } from "../audio/types";
 
 // Controlador sobre um engine falso (objetos three de verdade, sem WebGL) e a sala cinza carregada com um kit
@@ -457,5 +457,74 @@ describe("controlador · inércia da mão ao virar (T14)", () => {
     spin(p, 0.6, 9);
     expect(p.hands.state().inertia.yaw).toBe(0);
     p.dispose();
+  });
+});
+
+describe("controlador · sentar e virar (V0.2.3, controles R3/R4)", () => {
+  it("duração do giro automático: max(0,35 s; ângulo / 4 rad/s), teto 0,9 s", () => {
+    expect(autoTurnSeconds(0.2)).toBeCloseTo(0.35, 6);
+    expect(autoTurnSeconds(Math.PI)).toBeCloseTo(Math.PI / 4, 6);
+    expect(autoTurnSeconds(10)).toBeCloseTo(0.9, 6);
+  });
+
+  const lookDot = (camera: THREE.PerspectiveCamera, target: THREE.Vector3) =>
+    new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).dot(target.clone().sub(camera.position).normalize());
+
+  it("sentar com um ponto: olho a 1,12 ± 0,01 m em ≤ 0,8 s e o olhar chega ao ponto na duração da R4 (smoothstep)", async () => {
+    const { engine, layer, camera } = await world();
+    const p = createPlayer(engine, layer, DEFAULT_SETTINGS, { still: true });
+    p.placeAt("entrada");
+    const start = camera.rotation.y;
+    // atrás: giro de ~180° (0,79 s)
+    const back = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).multiplyScalar(-3).add(camera.position);
+    const target = new THREE.Vector3(back.x, PLAYER.seatedEye, back.z);
+    p.setSeated(true, { x: target.x, y: target.y, z: target.z });
+    expect(p.seated).toBe(true);
+    const dur = autoTurnSeconds(Math.PI);
+    run(p, 0.2);
+    const early = Math.abs(camera.rotation.y - start);
+    // smoothstep: aos 0,2 s de 0,79 s o giro anda menos que a fração do tempo
+    expect(early).toBeGreaterThan(0.01);
+    expect(early).toBeLessThan(Math.PI * (0.2 / dur));
+    run(p, 0.6);
+    expect(Math.abs(camera.position.y - PLAYER.seatedEye)).toBeLessThanOrEqual(0.01);
+    expect(lookDot(camera, target)).toBeGreaterThan(0.999);
+    p.dispose();
+  });
+
+  it("o giro ao sentar cede ao olhar da pessoa e com movimento reduzido é corte", async () => {
+    const { engine, layer, camera } = await world();
+    const p = createPlayer(engine, layer, DEFAULT_SETTINGS, { still: true });
+    p.placeAt("entrada");
+    p.setSeated(true, { x: 1.6, y: 1.2, z: 0.2 });
+    p.update(0.05);
+    p.apply({ type: "look", dx: 200, dy: 0 });
+    p.update(0.001);
+    const after = camera.rotation.y;
+    run(p, 0.9);
+    expect(camera.rotation.y).toBeCloseTo(after, 3);
+    p.dispose();
+
+    const mq = Object.assign(new EventTarget(), { matches: true });
+    const g = globalThis as unknown as { window?: unknown };
+    const had = "window" in g;
+    const prev = g.window;
+    g.window = { matchMedia: () => mq };
+    try {
+      const q = createPlayer(engine, layer, DEFAULT_SETTINGS, { still: true });
+      q.placeAt("entrada");
+      const t = new THREE.Vector3(1.6, 1.2, 0.2);
+      q.setSeated(true, { x: t.x, y: t.y, z: t.z });
+      const at = q.position;
+      q.update(0.001);
+      // o rumo chega no mesmo quadro (corte); a altura do olho desce depois, e então o olhar bate no ponto
+      expect(camera.rotation.y).toBeCloseTo(Math.atan2(-(t.x - at.x), -(t.z - at.z)), 5);
+      run(q, 1);
+      expect(lookDot(camera, t)).toBeGreaterThan(0.999);
+      q.dispose();
+    } finally {
+      if (had) g.window = prev;
+      else delete g.window;
+    }
   });
 });

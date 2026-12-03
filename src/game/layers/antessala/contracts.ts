@@ -704,12 +704,12 @@ export const CONTRACTS: readonly ObjectContract[] = [
     sombra: true,
     interacao: ["examinar", "pegar"],
     nos: ["alvo:casaco", "alvo:chapeu"],
-    pose: { place: "cabideiro", at: [1.0, 0, 1.45], rotY: -0.88 },
+    pose: { place: "cabideiro", at: [-0.05, 0, 1.75], rotY: -Math.PI / 2 },
     som: ["obj:antessala:casaco:moedas", "obj:comum:tecido:pegar"],
     heroi: false,
     aceite: [
       "critério do dono (02/12): capricho de modelo (casaco, chapéu e poste)",
-      "critério do dono (02/12): fora do eixo de nascimento: o cabideiro não fica de frente para a pessoa ao nascer (lugar `entrada`); a nova posição é decidida na V0.2.3 e o contrato `pose` é atualizada junto",
+      "critério do dono (02/12): fora do eixo de nascimento: o cabideiro não fica de frente para a pessoa ao nascer (lugar `entrada`); V0.2.3: âncora de primeiro plano na borda esquerda do plano de entrada, de perfil e cortado pela borda (alternativa 1 do dono; na passagem da porta ao estar, risco aceito)",
     ],
   }),
   contract({

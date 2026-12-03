@@ -113,8 +113,11 @@ export type ActApi = {
   examine(o: { root: THREE.Object3D; distance: number; title: string; text: string }): void;
   /** Abre o documento no leitor de dois níveis (T10): o bilhete, a carta, o livro. */
   read(doc: Doc): void;
-  /** Senta (a câmera desce e a trilha baixa) ou levanta. Andar levanta sozinho. */
-  sit?(on: boolean): void;
+  /**
+   * Senta (a câmera desce e a trilha baixa) ou levanta. Andar levanta sozinho. `look` (V0.2.3): ao sentar, o olhar vira para o
+   * ponto na duração da R4 (cancelável; corte com movimento reduzido).
+   */
+  sit?(on: boolean, look?: { x: number; y: number; z: number }): void;
   /** Abre um painel de foco (B18): a câmera vai a uma pose e as setas/arrasto mexem nas peças (o cadeado de rodas). */
   focus?(panel: FocusPanel): void;
 };

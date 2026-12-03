@@ -130,10 +130,10 @@ describe("blockout da Antessala", () => {
     expect(delta(foot("balcao", 1), rect(COUNTER_RETURN))).toBeLessThanOrEqual(0.02);
     expect(FURNITURE_COLLIDERS).toHaveLength(7);
     const table: [string, { x0: number; x1: number; z0: number; z1: number }][] = [["mesinha", SIDE_TABLE], ["aquecedor", HEATER], ["sofa", SOFA], ["vitrine", VITRINE], ["cabideiro", COAT_RACK]];
-    // Desvio medido (V0.2.2): a colisão atual é mais generosa que o modelo no aquecedor (+2,9 cm), no sofá (4,6 cm) e na vitrine (4,5 cm), e o
-    // cabideiro tem pegada quadrada de 40 cm contra a caixa de 64 × 44 girada em −0,88 rad (23,6 cm). A V0.2.3 decide se a colisão acompanha o
-    // modelo; aqui o teste trava o desvio no medido (+1 cm de folga) para ele nunca crescer sem aviso.
-    const MAX_DELTA: Record<string, number> = { mesinha: 0.02, aquecedor: 0.04, sofa: 0.056, vitrine: 0.055, cabideiro: 0.25 };
+    // Desvio medido (V0.2.2): a colisão atual é mais generosa que o modelo no aquecedor (+2,9 cm), no sofá (4,6 cm) e na vitrine (4,5 cm);
+    // o teste trava o desvio no medido (+1 cm de folga) para ele nunca crescer sem aviso. O cabideiro (V0.2.3) passou a colidir pela caixa
+    // do modelo girada (`rotatedFootprint`): bate com a do blockout (±2 cm).
+    const MAX_DELTA: Record<string, number> = { mesinha: 0.02, aquecedor: 0.04, sofa: 0.056, vitrine: 0.055, cabideiro: 0.02 };
     for (const [id, r] of table) {
       const b = foot(id);
       expect(delta(b, rect(r)), id).toBeLessThanOrEqual(MAX_DELTA[id]);

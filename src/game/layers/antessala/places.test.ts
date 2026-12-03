@@ -13,6 +13,7 @@ import { antessalaLayer } from "./index";
 import {
   ANTESSALA_GRAPH,
   ANTESSALA_PLACES,
+  COAT_RACK_AT,
   COUNTER,
   COUNTER_RETURN,
   FURNITURE_COLLIDERS,
@@ -107,8 +108,9 @@ describe("antessala · planta e lugares", () => {
     expect(surfaceAt({ x: RUG.x0 + 0.1, z: RUG.z0 + 0.1 }, SURFACES, "granilite")).toBe("tapete");
     expect(surfaceAt(ANTESSALA_PLACES.entrada, SURFACES, "granilite")).toBe("granilite");
     expect(surfaceAt(ANTESSALA_PLACES.balcao, SURFACES, "granilite")).toBe("granilite");
-    // o caminho entrada → sofá pisa na tábua (o rangido sempre no mesmo lugar)
-    const a = ANTESSALA_PLACES.entrada;
+    // o caminho até o sofá (pelo centro, V0.2.3: o cabideiro fica na passagem da porta) pisa na tábua (o rangido sempre no mesmo lugar)
+    expect(ANTESSALA_GRAPH.edges.sofa).toContain("centro");
+    const a = ANTESSALA_PLACES.centro;
     const b = ANTESSALA_PLACES.sofa;
     let creaks = 0;
     for (let i = 0; i <= 40; i++) if (surfaceAt({ x: a.x + ((b.x - a.x) * i) / 40, z: a.z + ((b.z - a.z) * i) / 40 }, SURFACES, "granilite") === "tabua-solta") creaks++;
@@ -122,6 +124,23 @@ describe("antessala · planta e lugares", () => {
       OBJECT_ANCHORS.map((o) => ({ id: o.id, place: o.place, point: o.anchor })),
     );
     for (const r of reach) expect(r.distance, `${r.id} a ${r.distance.toFixed(2)} m`).toBeLessThanOrEqual(REACH_FLOOR);
+  });
+
+  it("pitch de todo lugar em [−0,55; +0,1] rad (fotografia §3.3 regra 11)", () => {
+    for (const p of Object.values(ANTESSALA_PLACES)) {
+      expect(p.pitch, p.id).toBeGreaterThanOrEqual(-0.55);
+      expect(p.pitch, p.id).toBeLessThanOrEqual(0.1);
+    }
+  });
+
+  it("V0.2.3: o cabideiro sai do eixo de nascimento (≥ 35° do olhar da entrada) e a entrada já não chega a ele em linha reta", () => {
+    const e = ANTESSALA_PLACES.entrada;
+    const to = { x: COAT_RACK_AT.x - e.x, z: COAT_RACK_AT.z - e.z };
+    const cos = (to.x * e.face.x + to.z * e.face.z) / Math.hypot(to.x, to.z);
+    expect((Math.acos(cos) * 180) / Math.PI).toBeGreaterThan(35);
+    expect(ANTESSALA_GRAPH.edges.entrada).not.toContain("sofa");
+    expect(ANTESSALA_GRAPH.edges.entrada).not.toContain("cabideiro");
+    expect(segmentClear(e, ANTESSALA_PLACES.sofa, PLAYER_RADIUS, COLLIDERS, NO_BOUNDS)).toBe(false);
   });
 
   it("luz da janela pela hora local: dia, entardecer e noite", () => {

@@ -177,25 +177,26 @@ describe("cabideiro · casaco e chapéu", () => {
     expect(Math.abs(COAT_POCKET.x) + COAT_POCKET.w / 2).toBeLessThan(0.255);
   });
 
-  it("o conjunto cabe na pegada do cabideiro (o casaco e o chapéu podem passar dela, o poste e os pés não) e fica na altura certa", () => {
+  it("o conjunto cabe na pegada do cabideiro (a colisão é a caixa do modelo) e fica na altura certa", () => {
     const parts = buildCoatRack(stub());
     const b = worldBox(parts.root, COAT_AT);
     expect(b.min.y).toBeGreaterThanOrEqual(-0.001);
     expect(b.max.y).toBeGreaterThan(1.78);
     expect(b.max.y).toBeLessThan(1.9);
-    // os pés (a 19 cm do poste) cabem na pegada de 40 cm
-    const feet = new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(COAT_AT.x, 0.03, COAT_AT.z), new THREE.Vector3(2 * (RACK.footLen + 0.03), 0.06, 2 * (RACK.footLen + 0.03)));
-    expect(feet.min.x).toBeGreaterThanOrEqual(COAT_RACK.x0 - 0.02);
-    expect(feet.max.x).toBeLessThanOrEqual(COAT_RACK.x1 + 0.02);
-    expect(feet.min.z).toBeGreaterThanOrEqual(COAT_RACK.z0 - 0.02);
-    expect(feet.max.z).toBeLessThanOrEqual(COAT_RACK.z1 + 0.02);
+    // V0.2.3: a colisão acompanha o MODELO inteiro (pés, poste, casaco e chapéu), não mais só a cruz dos pés (±2 cm)
+    expect(b.min.x).toBeGreaterThanOrEqual(COAT_RACK.x0 - 0.02);
+    expect(b.max.x).toBeLessThanOrEqual(COAT_RACK.x1 + 0.02);
+    expect(b.min.z).toBeGreaterThanOrEqual(COAT_RACK.z0 - 0.02);
+    expect(b.max.z).toBeLessThanOrEqual(COAT_RACK.z1 + 0.02);
+    expect(COAT_RACK.x1 - COAT_RACK.x0 - (b.max.x - b.min.x)).toBeLessThan(0.04);
+    expect(COAT_RACK.z1 - COAT_RACK.z0 - (b.max.z - b.min.z)).toBeLessThan(0.04);
     // o conjunto inteiro (casaco, chapéu) fica na sala e longe das paredes
     expect(b.max.z).toBeLessThan(ROOM.maxZ - 0.3);
     expect(b.max.x).toBeLessThan(VITRINE.x0 - 0.1);
-    // o casaco pende do gancho +z do cabideiro (a 17 cm do poste) e olha para o sudoeste, o lado de quem entra
+    // o casaco pende do gancho +z do cabideiro (a 17 cm do poste) e olha para o oeste, para o estar: de quem nasce na entrada
+    // (a sudeste do poste), a peça fica de perfil, nunca de frente (feedback do dono, 02/12; V0.2.3)
     expect(COAT_OFFSET.z).toBeGreaterThan(RACK.armReach);
-    expect(Math.sin(COAT_AT.ry)).toBeLessThan(0);
-    expect(Math.cos(COAT_AT.ry)).toBeGreaterThan(0);
+    expect(Math.sin(COAT_AT.ry)).toBeLessThan(-0.99);
   });
 
   it("a âncora do cabideiro, a do casaco e a do chapéu caem sobre o conjunto (10 cm de folga)", () => {

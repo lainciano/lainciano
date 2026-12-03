@@ -129,7 +129,10 @@ const SHOTS = {
  * Fotos de referência montadas sobre uma camada de verdade (T8): o shell carrega a camada pedida, põe o jogador no
  * lugar pedido e prende o tempo. `?debug=1&shot=cinza-entrada`. As da Antessala (B8) são o plano de entrada da
  * bíblia §3 e as fotos de revisão, com a janela à noite (o estado da hora fica preso; ver `antessala/index.ts`).
+ * V0.2.3 (fotografia §6): `act` aciona um objeto da camada depois de nascer (sentar no sofá, abrir o painel do cadeado) e `flags`
+ * entra no save antes da camada abrir (a porta norte aberta). Só debug; as flags ficam no save deste navegador.
  */
+type LayerShot = { layer: LayerId; place: string; act?: string; flags?: Readonly<Record<string, boolean>> };
 const LAYER_SHOTS = {
   "cinza-entrada": { layer: "cinza", place: "entrada" },
   "antessala-entrada": { layer: "antessala", place: "entrada" },
@@ -143,10 +146,13 @@ const LAYER_SHOTS = {
   "antessala-vitrine": { layer: "antessala", place: "vitrine" },
   "antessala-porta-norte": { layer: "antessala", place: "porta-norte" },
   "antessala-porta-porao": { layer: "antessala", place: "porta-porao" },
-} as const satisfies Record<string, { layer: LayerId; place: string }>;
+  "antessala-sofa-sentado": { layer: "antessala", place: "sofa", act: "sofa" },
+  "antessala-cadeado": { layer: "antessala", place: "atras-balcao", act: "cadeado" },
+  "antessala-porta-aberta": { layer: "antessala", place: "porta-norte", flags: { "antessala:porta-norte": true } },
+} as const satisfies Record<string, LayerShot>;
 
 /** A foto de camada pedida em `?shot=` (só com o debug ligado) ou null. */
-export function layerShot(search: string): { layer: LayerId; place: string } | null {
+export function layerShot(search: string): LayerShot | null {
   if (!debugEnabled(search)) return null;
   const name = new URLSearchParams(search).get("shot");
   return name && Object.hasOwn(LAYER_SHOTS, name) ? LAYER_SHOTS[name as keyof typeof LAYER_SHOTS] : null;

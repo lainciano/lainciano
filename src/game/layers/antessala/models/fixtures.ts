@@ -1,4 +1,4 @@
-import { COAT_RACK, VITRINE, WINDOW } from "../places";
+import { COAT_RACK_AT, VITRINE, WINDOW } from "../places";
 
 /**
  * Onde pousam as peças do lado sul/leste e do parapeito (B13), em MUNDO (x para leste, z para o sul, y para cima). Dados puros,
@@ -10,8 +10,8 @@ export type FixturePose = { x: number; y: number; z: number; ry: number };
 
 const center = (a: number, b: number) => (a + b) / 2;
 
-/** Cabideiro: o poste no centro da pegada; a frente do casaco olha para o sudoeste (para quem entra pela porta do pátio). */
-export const COAT_AT: FixturePose = { x: center(COAT_RACK.x0, COAT_RACK.x1), y: 0, z: center(COAT_RACK.z0, COAT_RACK.z1), ry: -0.88 };
+/** Cabideiro (V0.2.3): o poste em `COAT_RACK_AT`; a frente do casaco olha para o oeste (para o estar), de perfil para quem entra. */
+export const COAT_AT: FixturePose = { x: COAT_RACK_AT.x, y: 0, z: COAT_RACK_AT.z, ry: COAT_RACK_AT.ry };
 
 /** Vitrine de remédios: encostada na parede leste, o vidro olha para o oeste (para a sala). */
 export const VITRINE_SIZE = { w: 0.84, h: 1.82, d: 0.39 } as const;

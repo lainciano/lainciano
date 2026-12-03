@@ -107,6 +107,8 @@ const lazySession = {
 };
 
 /** Tempo preso das fotos de referência (grão e balanço estáveis entre capturas). */
+/** Fotos com ação (V0.2.3): segundos de jogo até a ação assentar (giro de até 0,9 s, painel 0,4 s, olho ~0,8 s). */
+const SHOT_SETTLE_S = 1.5;
 const FROZEN_T = 1;
 
 /** Debug: `?debug=1&falha=camada` faz a primeira carga falhar (prova o "a porta emperrou" no e2e). */
@@ -328,8 +330,8 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
       if (save.get().flags[readFlag(doc.id)] !== true) save.patch({ flags: { [readFlag(doc.id)]: true } });
       panels.openReader(doc);
     },
-    sit: (on) => {
-      player?.setSeated(on);
+    sit: (on, look) => {
+      player?.setSeated(on, look);
       seat.update(on);
     },
     focus: (panel) => panels.openFocus(panel),
@@ -378,6 +380,8 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     const entry = layerEntry(save.get(), target);
     if (entry.kind === "fresh") save.reset();
     if (entry.kind !== "keep") save.patch(entry.patch);
+    // foto de referência com estado (V0.2.3): a porta norte aberta entra no save antes da camada abrir
+    if (shot?.flags) save.patch({ flags: { ...shot.flags } });
     const base = target === "cinza" ? (await import("../layers/cinza")).cinzaLayer : antessalaLayer;
     if (signal.aborted || disposed) return false;
     const layer = debugFailure(search, "camada") && !enteredOnce ? failingOnce(base) : base;
@@ -470,9 +474,23 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     const saved = save.get().place;
     const start = shot?.place ?? (saved && inst.places.places[saved] ? saved : "entrada");
     player.placeAt(start);
+    // foto de referência com ação (V0.2.3): sentar no sofá, abrir o painel do cadeado
+    const shotAct = shot?.act ? inst.objects.find((o) => o.id === shot.act) : undefined;
+    if (shotAct) interaction.activate(shotAct);
     audio.room("calm");
     mark("layer");
-    if (shot) {
+    if (shot && shotAct) {
+      // a ação anda no tempo do jogo (o giro ao sentar, a ida ao painel): o tempo só prende depois que ela assenta
+      let waited = 0;
+      const stop = eng.onFrame((dt) => {
+        waited += dt;
+        if (waited < SHOT_SETTLE_S) return;
+        eng.freezeTime(FROZEN_T);
+        stop();
+      });
+      cleanups.push(stop);
+      eng.setQuality(eng.info().quality);
+    } else if (shot) {
       eng.freezeTime(FROZEN_T);
       // As fotos comparam pixel a pixel: a qualidade do aparelho fica presa.
       eng.setQuality(eng.info().quality);

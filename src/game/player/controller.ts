@@ -98,12 +98,21 @@ export type Player = {
   readonly reduced: boolean;
   /** Ajustes mudaram (balanço, sensibilidade): as mãos e a câmera seguem na hora (o celular chama, T11). */
   updateSettings(s: Settings): void;
-  /** Senta (a câmera desce) ou levanta; qualquer passo ou rota levanta sozinho. */
-  setSeated(on: boolean): void;
+  /**
+   * Senta (a câmera desce) ou levanta; qualquer passo ou rota levanta sozinho. Com `look`, ao sentar o olhar vira para o ponto
+   * (controles R3: "chegar a um lugar escolhido") na duração da R4 (`autoTurnSeconds`), smoothstep; cede a qualquer olhar ou passo;
+   * com movimento reduzido, corte.
+   */
+  setSeated(on: boolean, look?: { x: number; y: number; z: number }): void;
   readonly seated: boolean;
 };
 
 const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+
+/** Controles R4: giro automático leva `max(0,35 s; ângulo / 4 rad/s)`, com teto de 0,9 s. */
+export function autoTurnSeconds(angle: number): number {
+  return Math.min(0.9, Math.max(0.35, Math.abs(angle) / 4));
+}
 
 /** yaw da câmera (olhando −z em 0) para uma direção horizontal. */
 const yawOf = (dx: number, dz: number) => Math.atan2(-dx, -dz);
@@ -524,8 +533,25 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
       lookKnown = true;
       hands.update(dt, handsIn);
     },
-    setSeated(on) {
+    setSeated(on, look) {
       seated = on;
+      if (!on || !look || disposed || route) return;
+      // o olhar mira o ponto a partir do olho SENTADO (o de destino), não do que ainda está descendo
+      const dx = look.x - pos.x;
+      const dz = look.z - pos.z;
+      const ty = yawOf(dx, dz);
+      const tp = clamp(Math.atan2(look.y - targetEye(), Math.hypot(dx, dz)), PLAYER.pitchMin, PLAYER.pitchMax);
+      const dy = angDiff(ty, yaw);
+      const dp = tp - pitch;
+      if (reduced) {
+        turn = null;
+        yaw = ty;
+        pitch = tp;
+        lookKnown = false;
+        applyCamera();
+        return;
+      }
+      turn = { y0: yaw, dy, p0: pitch, dp, t: 0, dur: autoTurnSeconds(Math.hypot(dy, dp)) };
     },
     get seated() {
       return seated;
