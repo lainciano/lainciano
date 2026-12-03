@@ -79,7 +79,9 @@ describe("keyToAction · painéis (bíblia 12b.5: E, ⌫ ou botão direito fecha
       expect(keyToAction("Escape", true, mode)).toEqual({ type: "back" });
     });
     it(`em ${mode}, nada de andar`, () => {
-      expect(keyToAction("KeyW", true, mode)).toBeNull();
+      // no celular W é navegação (`nav`), nunca `move`
+      if (mode === "phone") expect(keyToAction("KeyW", true, mode)).toEqual({ type: "nav", dx: 0, dy: 1 });
+      else expect(keyToAction("KeyW", true, mode)).toBeNull();
       expect(keyToAction("KeyZ", true, mode)).toBeNull();
       expect(keyToAction("ShiftLeft", true, mode)).toBeNull();
     });
@@ -95,6 +97,15 @@ describe("keyToAction · painéis (bíblia 12b.5: E, ⌫ ou botão direito fecha
   });
   it("no celular, Tab fecha como abriu", () => {
     expect(keyToAction("Tab", true, "phone")).toEqual({ type: "phone" });
+  });
+  it("no celular, setas e WASD viram nav (cima +1), Enter confirma e E/⌫ voltam; soltar não gera ação", () => {
+    for (const code of ["ArrowUp", "KeyW"]) expect(keyToAction(code, true, "phone"), code).toEqual({ type: "nav", dx: 0, dy: 1 });
+    for (const code of ["ArrowDown", "KeyS"]) expect(keyToAction(code, true, "phone"), code).toEqual({ type: "nav", dx: 0, dy: -1 });
+    for (const code of ["ArrowLeft", "KeyA"]) expect(keyToAction(code, true, "phone"), code).toEqual({ type: "nav", dx: -1, dy: 0 });
+    for (const code of ["ArrowRight", "KeyD"]) expect(keyToAction(code, true, "phone"), code).toEqual({ type: "nav", dx: 1, dy: 0 });
+    expect(keyToAction("Enter", true, "phone")).toEqual({ type: "interact", down: true });
+    expect(keyToAction("KeyE", true, "phone")).toEqual({ type: "back" });
+    expect(keyToAction("KeyW", false, "phone")).toBeNull();
   });
 });
 

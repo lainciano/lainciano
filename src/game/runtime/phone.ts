@@ -206,6 +206,11 @@ export function createPhoneFlow(d: PhoneDeps): PhoneFlow {
     nav,
     handle(a) {
       if (a.type === "back") return nav({ type: "back" });
+      if (a.type === "nav") {
+        const dir = a.dy !== 0 ? -a.dy : a.dx;
+        return dir === 0 ? { ...NOTHING } : nav({ type: dir < 0 ? "up" : "down" });
+      }
+      if (a.type === "interact" && a.down) return nav({ type: "ok" });
       if (a.type === "phone") {
         flush();
         return close();

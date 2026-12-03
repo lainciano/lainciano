@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import type { GameLabels } from "../labels";
 import type { PhoneRect, PhoneView } from "../runtime/phone";
 import { phoneRows, type PhoneAction, type PhoneRow, type PhoneState } from "./phone-menu";
@@ -11,7 +11,7 @@ type Labels = GameLabels["phone"];
  * Tela do celular de 2005 (T11): o LCD é DOM por cima da tela do modelo 3D (como no protótipo 7, `.phone`/`.lcd-*`),
  * posicionado onde a sessão diz que a tela do aparelho está (`view.rect`, em px; null abrindo e fechando, e então
  * só o aparelho aparece). Controlado: o estado do menu é da sessão (`phone-menu.ts`); aqui só se desenha e se
- * repassam as teclas: setas sobem e descem, Enter/espaço (o clique nativo do botão marcado) e o toque escolhem; E,
+ * repassam os gestos: setas e WASD sobem e descem e Enter escolhe (adaptador de entrada: `nav`/`interact`; Enter/espaço no botão marcado é o clique nativo) e o toque escolhe; E,
  * ⌫ e o botão direito voltam (E/⌫ chegam pelo adaptador, o direito por aqui); Tab fecha (adaptador).
  *
  * `<dialog>` modal: o resto da casca fica inerte e o foco fica preso no LCD (o item marcado tem o foco, como um
@@ -89,12 +89,7 @@ export default function Phone({
     (target ?? dialogRef.current)?.focus({ preventScroll: true });
   }, [state.index, state.screen, state.detail, covered, hasRect]);
 
-  const onKeyDown = (e: KeyboardEvent<HTMLDialogElement>) => {
-    if (e.key === "ArrowUp" || e.key === "ArrowLeft") onNav({ type: "up" });
-    else if (e.key === "ArrowDown" || e.key === "ArrowRight") onNav({ type: "down" });
-    else return;
-    e.preventDefault();
-  };
+  // Setas, WASD e Enter chegam como ações do adaptador de entrada (keymap → `nav`/`interact`), não por keydown aqui.
 
   // O botão direito volta (o diálogo cobre o palco, que é quem o ouviria).
   const onPointerDown = (e: PointerEvent<HTMLDialogElement>) => {
@@ -109,7 +104,6 @@ export default function Phone({
       data-game-phone
       aria-label={labels.name}
       tabIndex={-1}
-      onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
       onContextMenu={(e) => e.preventDefault()}
       // O Esc é do navegador: o diálogo nativo fecharia sozinho; aqui vale como voltar (tolerância, sem rótulo).
@@ -132,6 +126,9 @@ export default function Phone({
             <button type="button" className="focus-ring" onClick={() => onNav({ type: "ok" })} disabled={rows.length === 0}>
               {labels.ok}
             </button>
+            <span data-lcd-hint aria-hidden="true">
+              {labels.keys}
+            </span>
             <button type="button" className="focus-ring" onClick={() => onNav({ type: "back" })}>
               {state.screen === "menu" && !state.detail ? labels.close : labels.back}
             </button>

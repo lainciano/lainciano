@@ -10,6 +10,8 @@
  * - `back`: fecha painéis (E, ⌫ ou botão direito; Esc só por tolerância, bíblia 12b.5).
  * - `nav`: só no painel de foco (B18): setas/WASD movem o foco entre as peças (`dx` direita +1, `dy` para cima +1) e, na
  *   peça que trata (as rodas do cadeado), giram. Arrastar no painel de foco manda `rotate` em pixels.
+ * - `nav` no celular (V0.0.5): setas/WASD movem a seleção do aparelho (cima/esquerda = item anterior, baixo/direita =
+ *   próximo) e Enter (`interact`) confirma, como o toque e o mouse; E e ⌫ voltam.
  * - `rotate`, `zoom`: só no exame (T9). `rotate` é arrasto em pixels (setas mandam passos de 24 px); `zoom` tem o
  *   sinal da roda: negativo aproxima, positivo afasta.
  */

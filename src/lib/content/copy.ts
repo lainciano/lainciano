@@ -393,6 +393,7 @@ export const game = {
     open: "abrir o celular",
     places: "abrir os lugares",
     network: "rede",
+    keys: "setas ou wasd",
     menu: "menu",
     mensagens: "mensagens",
     itens: "itens",

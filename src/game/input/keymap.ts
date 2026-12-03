@@ -6,6 +6,7 @@ import type { Action, InputMode } from "./actions";
  * - andando, Esc e ⌫ não fazem nada (o Esc é do navegador: solta o mouse e sai da tela cheia, bíblia 12b.5);
  * - nos painéis (exame, leitura, celular), E e ⌫ voltam; Esc também, por tolerância, sem rótulo na tela;
  * - no painel de foco (B18): setas/WASD navegam, E age, ⌫ volta;
+ * - no celular (V0.0.5): setas/WASD movem a seleção (`nav`) e Enter confirma (`interact`); E e ⌫ voltam, Tab fecha;
  * - no exame, as setas giram o objeto e +/− ampliam;
  * - no menu (lista de lugares), Tab, setas, Enter e espaço ficam com o foco e os botões nativos; L fecha como abriu;
  * - agachar é segurar C (Ctrl é do navegador: ver `isBrowserChord`).
@@ -98,6 +99,9 @@ const FOCUS_KEYS: Record<string, Action> = {
   KeyD: { type: "nav", dx: 1, dy: 0 },
 };
 
+/** Celular (V0.0.5): as mesmas teclas do painel de foco; o dy tem o sinal de "para cima" (+1) como lá. */
+const PHONE_KEYS = FOCUS_KEYS;
+
 export function keyToAction(code: string, down: boolean, mode: InputMode): Action | null {
   if (mode === "walk") return walkKey(code, down);
   if (mode === "focus") {
@@ -115,6 +119,10 @@ export function keyToAction(code: string, down: boolean, mode: InputMode): Actio
   if (BACK_KEYS.has(code)) return { type: "back" };
   if (mode === "examine" && Object.hasOwn(EXAMINE_KEYS, code)) return { ...EXAMINE_KEYS[code] };
   if (mode === "read" && code === "KeyR") return { type: "read" };
-  if (mode === "phone" && code === "Tab") return { type: "phone" };
+  if (mode === "phone") {
+    if (code === "Tab") return { type: "phone" };
+    if (code === "Enter" || code === "NumpadEnter") return { type: "interact", down: true };
+    if (Object.hasOwn(PHONE_KEYS, code)) return { ...PHONE_KEYS[code] };
+  }
   return null;
 }

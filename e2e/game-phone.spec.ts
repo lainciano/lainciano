@@ -15,7 +15,7 @@ type CriptaWindow = Window & {
   __cripta?: {
     place: string | null;
     interact: Interact | null;
-    camera: { fov: number };
+    camera: { fov: number; position: [number, number, number] };
     save: { settings: { fov: number; quality: unknown; subtitles: boolean } };
     renderer: { frames: number; programs: number; memory: { geometries: number; textures: number } };
     handsState: { mode: string; phone: string } | null;
@@ -159,6 +159,33 @@ test.describe("celular de 2005", () => {
     await choose(page, "exit");
     await expect(page.locator("[data-game-shell]")).toHaveCount(0, { timeout: 20_000 });
     expect(errors).toEqual([]);
+  });
+
+  test("V0.0.5: WASD e setas movem a seleção do celular, Enter confirma e o jogador não anda; o cursor do site não aparece com o jogo aberto", async ({ page }, testInfo) => {
+    await lightGame(page, testInfo, { place: "mesa" }, { once: true });
+    await openGame(page);
+    // cursor do site: o anel nunca fica visível com o jogo aberto, nem depois de mover e clicar na cena
+    const ring = page.locator(".cursor-cripta");
+    await page.mouse.move(300, 200);
+    await page.mouse.click(300, 200);
+    await page.mouse.move(320, 220);
+    await expect(ring).toBeHidden();
+
+    await openPhone(page);
+    const before = (await w(page))!.camera.position;
+    await expect(selected(page)).toHaveAttribute("data-row-id", "mensagens");
+    for (const [key, id] of [["KeyS", "itens"], ["ArrowDown", "mapa"], ["KeyD", "arquivo"], ["KeyW", "mapa"], ["ArrowUp", "itens"], ["KeyA", "mensagens"]] as const) {
+      await page.keyboard.press(key);
+      await expect(selected(page)).toHaveAttribute("data-row-id", id, { timeout: 10_000 });
+    }
+    await page.keyboard.press("KeyS");
+    await expect(selected(page)).toHaveAttribute("data-row-id", "itens");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("[data-lcd-title]")).toHaveText("itens");
+    await page.keyboard.press("KeyE");
+    await expect(page.locator("[data-lcd-title]")).not.toHaveText("itens");
+    expect((await w(page))!.camera.position).toEqual(before);
+    await expect(page.locator("[data-lcd-hint]")).toHaveText("setas ou wasd");
   });
 
   test("Arquivo: o documento abre em tela cheia como o celular; E volta ao celular (mesma tela e item); E, E fecha; o mouse só re-trava com a pilha vazia; a lanterna volta", async ({ page }, testInfo) => {

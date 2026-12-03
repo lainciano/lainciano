@@ -110,6 +110,21 @@ describe("celular na sessão (runtime/phone.ts)", () => {
     expect(s.ui.settings).toHaveBeenLastCalledWith(expected);
   });
 
+  it("nav (setas/WASD) move a seleção e interact confirma, sem andar o jogador (V0.0.5)", () => {
+    const s = setup();
+    s.flow.open();
+    s.flow.handle({ type: "nav", dx: 0, dy: -1 });
+    expect(s.flow.state()?.index).toBe(1);
+    s.flow.handle({ type: "nav", dx: 1, dy: 0 });
+    expect(s.flow.state()?.index).toBe(2);
+    s.flow.handle({ type: "nav", dx: 0, dy: 1 });
+    s.flow.handle({ type: "nav", dx: -1, dy: 0 });
+    expect(s.flow.state()?.index).toBe(0);
+    s.flow.handle({ type: "interact", down: true });
+    expect(s.flow.state()?.screen).toBe("mensagens");
+    expect(s.player.apply).not.toHaveBeenCalled();
+  });
+
   it("o LCD responde quando a tecla chega ao fundo (aperto aceito); passos na fila, na ordem", () => {
     const s = setup({ pressOk: true });
     s.flow.open();

@@ -784,6 +784,12 @@
   font: inherit;
 }
 
+[data-lcd-hint] {
+  align-self: center;
+  opacity: 0.55;
+  font-size: 0.8em;
+}
+
 [data-lcd-soft] button:disabled {
   opacity: 0.4;
 }
