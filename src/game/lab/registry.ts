@@ -1,5 +1,6 @@
 import type * as THREE from "three";
 import type { Maker } from "../render/kit";
+import { CONTRACTS, type ObjectContract } from "../layers/antessala/contracts";
 import { classBudget, type ModelClass } from "./classes";
 
 /**
@@ -21,7 +22,8 @@ export type LabGroup = "cinza" | "jogador" | "antessala";
 export type LabException = { reason: string };
 type RawMeta = { label: string; group: LabGroup; class: ModelClass; ceiling: LabBudget; exception?: LabException; goal?: LabBudget; size?: V3; place?: string };
 /** `place`: id do lugar da sala (`ANTESSALA_PLACES`) onde a peça mora; só rótulo do visualizador (a vista "sala" não a põe lá). */
-export type LabMeta = RawMeta & { budget: LabBudget };
+/** `contract`: o contrato da peça (`layers/antessala/contracts.ts`, V0.2.1); as da camada `cinza` não têm. */
+export type LabMeta = RawMeta & { budget: LabBudget; contract?: ObjectContract };
 
 /** Constrói o modelo na origem (o laboratório o centraliza). Descarte extra pelo `userData.labDispose`. */
 export type LabBuild = (m: Maker) => THREE.Object3D;
@@ -49,7 +51,7 @@ const RAW = {
   // Balcão (B9): o estático sai em 4 malhas (uma por material); a gaveta e o cadeado são soltos (`dynamic`). O cadeado
   // desenha 470 triângulos (as rodas são um InstancedMesh: 40 por roda, 4 instâncias; o painel conta a geometria uma vez).
   balcao: { label: "balcão de recepção em L", group: "antessala", class: "movel", ceiling: { triangles: 1150, calls: 4 }, size: [102, 100, 190], place: "balcao" },
-  "balcao-gaveta": { label: "gaveta do balcão (fechada)", group: "antessala", class: "mesa", ceiling: { triangles: 520, calls: 2 }, place: "atras-balcao" },
+  "gaveta": { label: "gaveta do balcão (fechada)", group: "antessala", class: "mesa", ceiling: { triangles: 520, calls: 2 }, place: "atras-balcao" },
   cadeado: { label: "cadeado de 4 rodas", group: "antessala", class: "heroi", ceiling: { triangles: 480, calls: 2 }, place: "balcao" },
   // Sobre o balcão (B10). As teclas da máquina são um InstancedMesh: o painel conta a geometria UMA vez (24 triângulos),
   // a GPU desenha 44 cópias; o `budget` é o que a GPU desenha de verdade (`live`, o que o e2e confere).
@@ -95,7 +97,9 @@ function budgetOf(id: string, raw: RawMeta): LabBudget {
   return { triangles, calls: calls ?? raw.ceiling.calls };
 }
 
-export const LAB_MODELS = Object.fromEntries(Object.entries(RAW).map(([id, raw]) => [id, { ...(raw as RawMeta), budget: budgetOf(id, raw as RawMeta) }])) as { [K in keyof typeof RAW]: LabMeta };
+const CONTRACT_BY_ID = new Map(CONTRACTS.map((c) => [c.id, c]));
+
+export const LAB_MODELS = Object.fromEntries(Object.entries(RAW).map(([id, raw]) => [id, { ...(raw as RawMeta), budget: budgetOf(id, raw as RawMeta), contract: CONTRACT_BY_ID.get(id) }])) as { [K in keyof typeof RAW]: LabMeta };
 
 export type LabId = keyof typeof RAW;
 export const LAB_IDS = Object.keys(LAB_MODELS) as LabId[];
