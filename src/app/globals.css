@@ -759,6 +759,12 @@ body {
   stroke-width: 4;
 }
 
+/* Jogo aberto: o anel é um popover (camada superior, acima de qualquer z-index) e reaparece a cada pointermove,
+   inclusive com o mouse travado. Fica desligado enquanto o jogo existe, em todos os estados (V0.0.5). */
+:root[data-game="open"] .cursor-cripta {
+  display: none;
+}
+
 /* Com o anel customizado ativo (ponteiro fino, fora do modo leitura), o cursor do sistema some em todo o
    site, inclusive em links, botões e diálogos: o anel fica na camada superior e acompanha o mouse. */
 @media (pointer: fine) {
