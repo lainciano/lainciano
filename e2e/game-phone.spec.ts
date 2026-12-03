@@ -184,7 +184,9 @@ test.describe("celular de 2005", () => {
     await expect(page.locator("[data-lcd-title]")).toHaveText("itens");
     await page.keyboard.press("KeyE");
     await expect(page.locator("[data-lcd-title]")).not.toHaveText("itens");
-    expect((await w(page))!.camera.position).toEqual(before);
+    // x e z: o jogador não andou (o y respira com a câmera)
+    const after = (await w(page))!.camera.position;
+    expect([after[0], after[2]]).toEqual([before[0], before[2]]);
     await expect(page.locator("[data-lcd-hint]")).toHaveText("setas ou wasd");
   });
 
