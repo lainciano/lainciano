@@ -33,8 +33,11 @@ export type GameAudioEnv = {
   rand(): number;
 };
 
-/** Um som de uma vez só, tocado em `out`. `at` é o tempo do contexto em que começa. */
-export type SoundPlayer = (ctx: AudioContext, out: AudioNode, at: number, scale: number) => void;
+/**
+ * Um som de uma vez só, tocado em `out`. `at` é o tempo do contexto em que começa. Devolver `false` diz "não toquei"
+ * (amostra ainda não carregada ou que falhou): a receita procedural da chave toca no lugar.
+ */
+export type SoundPlayer = (ctx: AudioContext, out: AudioNode, at: number, scale: number) => void | boolean;
 
 /** Chave de troca de cada som (ver `overrides`): `step:<superfície>`, `object:<material>:<tipo>`, `sfx:<nome>`, `flash-click`, `phone-key:<tecla>`, `paper`. */
 export const soundKey = {
@@ -118,7 +121,13 @@ function buildHum(ctx: AudioContext, out: AudioNode, level: "calm" | "tension"):
   return { ctx, level: levelGain, lowpass, subGain, nodes, stoppers };
 }
 
-export function createGameAudio(initialVolume = 1, overrides: Partial<Record<string, SoundPlayer>> = {}, env: GameAudioEnv = defaultEnv()): GameAudio {
+export function createGameAudio(
+  initialVolume = 1,
+  overrides: Partial<Record<string, SoundPlayer>> = {},
+  env: GameAudioEnv = defaultEnv(),
+  /** Chamado quando há barramento (e a cada mudança dele): ponto para carregar amostras sem criar áudio antes da hora. */
+  onBus?: (ctx: AudioContext) => void,
+): GameAudio {
   let volume = Math.min(1, Math.max(0, Number.isFinite(initialVolume) ? initialVolume : 1));
   let level: "calm" | "tension" = "calm";
   let inRoom = false;
@@ -211,7 +220,9 @@ export function createGameAudio(initialVolume = 1, overrides: Partial<Record<str
     const bus = env.bus();
     if (!bus) return;
     const out = graph(bus);
-    (overrides[key] ?? procedural(recipe()))(bus.ctx, out, bus.ctx.currentTime, scale);
+    const custom = overrides[key];
+    if (custom && custom(bus.ctx, out, bus.ctx.currentTime, scale) !== false) return;
+    procedural(recipe())(bus.ctx, out, bus.ctx.currentTime, scale);
   };
 
   const stopHum = (h: Hum, fade: number) => {
@@ -253,7 +264,18 @@ export function createGameAudio(initialVolume = 1, overrides: Partial<Record<str
     hum.subGain.gain.setTargetAtTime(Math.max(0.0001, HUM.sub.gain[level]), t, HUM.tau);
   };
 
-  const unsubscribe = env.subscribe(syncHum);
+  const onSite = () => {
+    syncHum();
+    if (!disposed && onBus) {
+      const bus = env.bus();
+      if (bus) onBus(bus.ctx);
+    }
+  };
+  const unsubscribe = env.subscribe(onSite);
+  if (onBus) {
+    const bus = env.bus();
+    if (bus) onBus(bus.ctx);
+  }
 
   return {
     step(surface, scale = 1) {

@@ -1,5 +1,6 @@
 import { soundEngine } from "@/interaction/sound/engine";
 import { createGameAudio } from "../audio/game-audio";
+import { createStepSampleBank } from "../audio/samples";
 import { bindInput, type InputBinding } from "../input/adapters";
 import { isRelease, type Action } from "../input/actions";
 import { antessalaLayer } from "../layers/antessala";
@@ -257,12 +258,15 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
 
   // Áudio da sessão (T13): procedural, mudo sem som ligado no site / em modo leitura / antes do 1º gesto. Aba escondida
   // = suspende (o loop já para; o zumbido e o contexto dormem também).
-  const audio = createGameAudio(save.get().settings.volume);
+  // Passos reais CC0 (V0.0.6): a banca só busca/decodifica com barramento de áudio (som ligado, 1º gesto); sem amostra, a receita toca.
+  const stepSamples = createStepSampleBank();
+  const audio = createGameAudio(save.get().settings.volume, stepSamples.overrides, undefined, stepSamples.warm);
   const onVisibility = () => (document.hidden ? audio.suspend() : audio.resume());
   document.addEventListener("visibilitychange", onVisibility);
   cleanups.push(() => {
     document.removeEventListener("visibilitychange", onVisibility);
     audio.dispose();
+    stepSamples.dispose();
   });
   if (document.hidden) audio.suspend();
 

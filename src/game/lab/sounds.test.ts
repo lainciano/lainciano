@@ -15,10 +15,11 @@ describe("catálogo de sons", () => {
     expect(SOUND_KEYS).toContain("paper");
   });
 
-  it("cada chave tem origem e categoria; hoje tudo é receita", () => {
+  it("cada chave tem origem e categoria; só os passos com amostra são arquivo", () => {
+    const withFile = new Set(["step:granilite", "step:tapete", "step:madeira", "step:metal"]);
     for (const key of SOUND_KEYS) {
       const e = SOUND_CATALOG[key];
-      expect(e.origin).toBe("receita");
+      expect(e.origin).toBe(withFile.has(key) ? "arquivo" : "receita");
       expect(e.category).toBeTruthy();
     }
     expect(SOUND_CATALOG["step:metal"].category).toBe("passo");

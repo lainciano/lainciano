@@ -171,6 +171,32 @@ describe("createGameAudio · sons", () => {
     expect(player).toHaveBeenCalledTimes(1);
     expect(Object.keys(ctx.made).filter((k) => k !== "gain")).toHaveLength(0);
   });
+
+  it("a troca que devolve false (amostra não carregada) cai na receita procedural", () => {
+    const player = vi.fn(() => false);
+    const { ctx, audio } = setup(1, { [soundKey.paper]: player });
+    audio.paper();
+    expect(player).toHaveBeenCalledTimes(1);
+    expect(ctx.count("src")).toBeGreaterThan(0);
+  });
+
+  it("onBus recebe o contexto assim que há barramento (e não antes)", () => {
+    const ctx = new FakeCtx();
+    const state = { on: false };
+    const listeners = new Set<() => void>();
+    const env: GameAudioEnv = {
+      bus: () => (state.on ? ({ ctx, destination: new FakeNode() } as unknown as AudioBus) : null),
+      subscribe: (fn) => (listeners.add(fn), () => listeners.delete(fn)),
+      noise: () => ({}) as AudioBuffer,
+      rand: () => 0.5,
+    };
+    const onBus = vi.fn();
+    createGameAudio(1, {}, env, onBus);
+    expect(onBus).not.toHaveBeenCalled();
+    state.on = true;
+    listeners.forEach((l) => l());
+    expect(onBus).toHaveBeenCalledWith(ctx);
+  });
 });
 
 describe("createGameAudio · volume", () => {

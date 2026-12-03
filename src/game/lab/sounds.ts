@@ -1,12 +1,13 @@
 import { footstepParams } from "../audio/footsteps";
 import { soundKey } from "../audio/game-audio";
+import { STEP_SAMPLE_KEYS } from "../audio/samples";
 import { FLASH_CLICK, GAME_SFX, objectRecipe, PAPER_RUSTLE, stepRecipe, type Recipe } from "../audio/recipes";
 import type { GameAudio, GameSfxName } from "../audio/types";
 import type { SurfaceMaterial } from "../world/surfaces";
 
 /**
  * Catálogo dos sons do jogo para a mesa de sons do laboratório (V0.1.4). Dados puros: chave de troca (`soundKey`) →
- * origem e categoria. Hoje tudo é receita procedural; a V0.7.1 passa a ler o registro novo por camada. `phone-key:*`
+ * origem e categoria. Passos com amostra CC0 (`audio/samples.ts`) aparecem como "arquivo"; o resto é receita procedural; a V0.7.1 passa a ler o registro novo por camada. `phone-key:*`
  * fica fora (a chave é aberta: uma por tecla do celular, sem lista fechada).
  */
 
@@ -43,7 +44,7 @@ function build(overrides: ReadonlySet<string>): Record<string, SoundEntry> {
   return out;
 }
 
-export const SOUND_CATALOG: Readonly<Record<string, SoundEntry>> = build(new Set());
+export const SOUND_CATALOG: Readonly<Record<string, SoundEntry>> = build(new Set(STEP_SAMPLE_KEYS));
 export const SOUND_KEYS: readonly string[] = Object.keys(SOUND_CATALOG);
 
 /** Receita da chave (a de passo usa a tomada 0). */

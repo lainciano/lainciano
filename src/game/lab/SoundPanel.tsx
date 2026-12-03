@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { whiteNoise } from "@/interaction/sound/buffers";
 import { soundEngine } from "@/interaction/sound/engine";
 import { createGameAudio } from "../audio/game-audio";
+import { createStepSampleBank, type StepSampleBank } from "../audio/samples";
 import type { GameAudio } from "../audio/types";
 import { playSound, SOUND_CATALOG, SOUND_KEYS, soundGain, toDb } from "./sounds";
 
@@ -24,6 +25,7 @@ export default function SoundPanel() {
   const [playing, setPlaying] = useState<string | null>(null);
   const [status, setStatus] = useState<"none" | "ready">("none");
   const audioRef = useRef<GameAudio | null>(null);
+  const samplesRef = useRef<StepSampleBank | null>(null);
   const tapRef = useRef<{ ctx: AudioContext; analyser: AnalyserNode } | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
 
@@ -32,6 +34,8 @@ export default function SoundPanel() {
       clearInterval(timerRef.current);
       audioRef.current?.dispose();
       audioRef.current = null;
+      samplesRef.current?.dispose();
+      samplesRef.current = null;
       tapRef.current?.analyser.disconnect();
       tapRef.current = null;
     },
@@ -40,9 +44,11 @@ export default function SoundPanel() {
 
   const ensureAudio = (): GameAudio => {
     if (audioRef.current) return audioRef.current;
+    const samples = createStepSampleBank();
+    samplesRef.current = samples;
     audioRef.current = createGameAudio(
       1,
-      {},
+      samples.overrides,
       {
         bus: () => {
           const real = soundEngine.ambienceBus();
@@ -60,6 +66,7 @@ export default function SoundPanel() {
         noise: whiteNoise,
         rand: Math.random,
       },
+      samples.warm, // carrega as amostras no 1º barramento; o 1º toque logo depois ainda pode sair procedural
     );
     setStatus("ready");
     return audioRef.current;
