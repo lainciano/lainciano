@@ -1,6 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { lightGame } from "./helpers/light";
 
+/** `CRIPTA_BLOCKOUT=1` roda o fluxo inteiro em cinza (`&blockout=1`, V0.2.2): mesmos caminhos, caixas no lugar dos modelos. */
+const BO = process.env.CRIPTA_BLOCKOUT === "1" ? "&blockout=1" : "";
+
 // B18: puzzle opcional do relógio ponta a ponta (cadeado 0444 → gaveta → chave → corda → portinhola → relíquia) e a saída
 // forçada. O que aparece nas rodas é lido da CENA (`__cripta.lock.visibleDigits()`), nunca do estado do puzzle. Desktop só
 // com teclado (setas, E) e com arrasto; mobile (marco) por arrasto e segurar com o dedo (ponteiro grosso).
@@ -50,7 +53,7 @@ const rotY = (page: Page, n: string) => page.evaluate((name) => (window as unkno
 const rotZ = (page: Page, n: string) => page.evaluate((name) => (window as unknown as CriptaWindow).__cripta?.rotationZ(name) ?? null, n);
 
 async function boot(page: Page, place: string) {
-  await page.goto("/?jogo=1&debug=1");
+  await page.goto(`/?jogo=1&debug=1${BO}`);
   await page.waitForLoadState("networkidle");
   await expect(page.locator("[data-game-loading]")).toHaveCount(0, { timeout: 60_000 });
   await expect.poll(() => frames(page), { timeout: 30_000 }).toBeGreaterThan(3);
@@ -276,7 +279,7 @@ test("saída forçada: depois da 3ª pista, segurar no cadeado parte a gaveta e 
 test("pistas do rádio (hintgap=2, depois de ver o relógio): as 3 chegam com a voz do rádio", async ({ page, isMobile }, testInfo) => {
   test.skip(isMobile, "escada: desktop");
   await lightGame(page, testInfo, seedClock({ place: "balcao" }), { once: true });
-  await page.goto("/?jogo=1&debug=1&hintgap=2");
+  await page.goto(`/?jogo=1&debug=1&hintgap=2${BO}`);
   await page.waitForLoadState("networkidle");
   await expect(page.locator("[data-game-loading]")).toHaveCount(0, { timeout: 60_000 });
   // o relógio é visível do balcão: a escada só corre depois que a pessoa o viu (aqui, olhando para ele)

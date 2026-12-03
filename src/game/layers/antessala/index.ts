@@ -107,6 +107,7 @@ export function windowLightFor(search: string, now: Date): WindowLight {
 }
 
 /** `?debug=1&placeholders=1`: as caixas cinza dos objetos que ainda não existem. */
+export const blockoutRequested = (search: string) => debugEnabled(search) && new URLSearchParams(search).get("blockout") === "1";
 export const placeholdersRequested = (search: string) => debugEnabled(search) && new URLSearchParams(search).get("placeholders") === "1";
 
 export const antessalaLayer: Layer = {
@@ -130,7 +131,7 @@ export const antessalaLayer: Layer = {
       signal.throwIfAborted();
     };
     await step();
-    const built = await buildAntessalaScene(maker, root, step, { light: windowLightFor(search, new Date()), placeholders: placeholdersRequested(search) });
+    const built = await buildAntessalaScene(maker, root, step, { light: windowLightFor(search, new Date()), placeholders: placeholdersRequested(search), blockout: blockoutRequested(search) });
     signal.throwIfAborted();
 
     const reduced = prefersReducedMotion();
@@ -579,6 +580,7 @@ export const antessalaLayer: Layer = {
       },
       update(dt, t) {
         clock += dt;
+        built.blockout?.sync();
         // o celular vibra no balcão aos ~30 s, se ninguém o pegou (gancho; some com o celular na mão)
         if (!buzzed && clock >= BUZZ_AT_S && parts.seat.visible && !flagOn(ctx.save.get(), FLAGS.celular)) {
           buzzed = true;

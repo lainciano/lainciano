@@ -182,6 +182,8 @@ export type AntessalaScene = {
   /** Gancho da estranheza 1 (B19): a calha marcada e o material dos tubos dela (emissivo 0 = apagada). */
   oddity: { fixture: THREE.Group; tube: THREE.MeshPhongMaterial };
   light: WindowLight;
+  /** Modo blockout (V0.2.2): o espelho que põe as caixas cinza na pose dos objetos reais a cada quadro (ausente no jogo normal). */
+  blockout?: { sync(): void };
   /** O que há sobre o balcão (B10): as peças de cada objeto, para as interações (B16) e as estranhezas (B19) agirem nelas. */
   props: { typewriter: TypewriterParts; guestbook: GuestbookParts; mug: MugParts; letter: LetterParts; dock: PhoneDockParts; phone: PhoneModel };
   /** As peças de parede (B11): o pêndulo e a portinhola do relógio, o LED do leitor e a folha do Porão são soltos (B16/B18/B19 os usam). */
@@ -306,9 +308,13 @@ function buildLights(m: Maker, root: THREE.Object3D, lampPivot: THREE.Group, bul
  * Monta a casca no `root` privado da camada (Ruling 7: nada aqui toca a cena), cedendo o quadro entre as partes.
  * `light`: o estado da janela (hora local, ou o de debug); `placeholders`: as caixas cinza de debug.
  */
-export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () => Promise<void>, o: { light: WindowLight; placeholders: boolean; seedlingStage?: SeedlingStage }): Promise<AntessalaScene> {
+export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () => Promise<void>, o: { light: WindowLight; placeholders: boolean; blockout?: boolean; seedlingStage?: SeedlingStage }): Promise<AntessalaScene> {
   const bake = antessalaBake(o.light);
   const batch = createStaticBatch(m.T, m.own, { material: (mat) => m.kit.baked(mat), bake, name: "antessala-lote" });
+  // blockout (V0.2.2): os modelos ficam soltos (sem lote) e o material deles vira invisível no fim; a casca (piso, paredes, teto, rodapé) segue no lote
+  const toLot = (obj: THREE.Object3D) => {
+    if (!o.blockout) batch.add(obj);
+  };
   const floor = buildFloor(m, root, ANTESSALA_ROOM);
   batch.add(floor.mesh);
   if (floor.wear) batch.add(floor.wear);
@@ -321,20 +327,20 @@ export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () 
   const north = buildNorthDoor(m, mats);
   root.add(north.root);
   // as folhas abrem na B17: são `dynamic` (soltas do lote), com a luz assada na pose de repouso (`bakeAtRest` abaixo)
-  batch.add(north.root);
+  toLot(north.root);
   const south = buildSouthDoor(m, mats, o.light);
   root.add(south);
-  batch.add(south);
+  toLot(south);
   await step();
   const win = buildWindow(m, mats, o.light);
   root.add(win.root);
-  batch.add(win.root);
+  toLot(win.root);
   const basement = buildBasementOpening(m, mats);
   root.add(basement);
-  batch.add(basement);
+  toLot(basement);
   const ceiling = buildCeilingFixtures(m, mats);
   root.add(ceiling.root);
-  batch.add(ceiling.root);
+  toLot(ceiling.root);
   await step();
   // fio um pouco mais grosso que o da cinza: na sala maior ele fica longe e sumiria entre as linhas do PSX
   const { pivot, bulbY } = buildLamp(m, LAMP.x, ROOM.h, LAMP.z, LAMP.bulbY, { cord: 0.006 });
@@ -344,7 +350,7 @@ export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () 
   // balcão em L: o corpo e o tampo vão para o lote; a gaveta e o cadeado (as rodas giram) ficam soltos, `dynamic`
   const counter = buildCounter(m);
   root.add(counter.root);
-  batch.add(counter.root);
+  toLot(counter.root);
   const drawer = buildCounterDrawer(m);
   root.add(drawer);
   const padlock = buildPadlock(m);
@@ -389,7 +395,7 @@ export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () 
   place(letter.root, LETTER_AT);
   const dock = buildPhoneDock(m);
   place(dock.root, PHONE_DOCK);
-  batch.add(dock.root);
+  toLot(dock.root);
   // o aparelho na base (B15), fechado e solto do lote (a B16 liga o "pegar" e o esconde daqui)
   const phone = createPhoneModel(m.T, m.kit);
   phone.root.traverse((o) => {
@@ -416,16 +422,16 @@ export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () 
   };
   const clock = buildClock(m);
   wallPose(clock.root, CLOCK_AT);
-  batch.add(clock.root);
+  toLot(clock.root);
   const corkboard = buildCorkboard(m);
   wallPose(corkboard.root, CORKBOARD_AT);
-  batch.add(corkboard.root);
+  toLot(corkboard.root);
   const plaque = buildPlaque(m);
   wallPose(plaque.root, PLAQUE_AT);
-  batch.add(plaque.root);
+  toLot(plaque.root);
   const reader = buildCardReader(m);
   wallPose(reader.root, READER_AT);
-  batch.add(reader.root);
+  toLot(reader.root);
   const basementDoor = buildBasementDoor(m, mats);
   root.add(basementDoor.root);
   await step();
@@ -438,42 +444,42 @@ export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () 
   };
   const rug = buildLivingRug(m);
   root.add(rug.root);
-  batch.add(rug.root);
+  toLot(rug.root);
   const sofa = buildSofa(m);
   pose(sofa.root, SOFA_AT);
-  batch.add(sofa.root);
+  toLot(sofa.root);
   const sideTable = buildSideTable(m);
   pose(sideTable.root, SIDE_TABLE_AT);
-  batch.add(sideTable.root);
+  toLot(sideTable.root);
   const radio = buildRadio(m);
   pose(radio.root, RADIO_AT);
   const heater = buildHeater(m);
   pose(heater.root, HEATER_AT);
-  batch.add(heater.root);
+  toLot(heater.root);
   const shape = buildSkateboard(m);
   pose(shape.root, SHAPE_AT);
-  batch.add(shape.root);
+  toLot(shape.root);
   const sneakers = buildSneakers(m);
   root.add(sneakers.root);
-  batch.add(sneakers.root);
+  toLot(sneakers.root);
   await step();
   // o lado sul/leste e o parapeito (B13): o cabideiro com o casaco e o chapéu, a vitrine (com o vidro) e o vaso e o regador são estáticos
   // (lote); só as plantas da muda ficam soltas (a B20 troca o estágio visível). Quem chega ao jogo já tem a relíquia do Limiar: estágio 1
   // até a B20 ligar a contagem de verdade.
   const coatRack = buildCoatRack(m);
   pose(coatRack.root, COAT_AT);
-  batch.add(coatRack.root);
+  toLot(coatRack.root);
   const vitrine = buildAntessalaVitrine(m);
   pose(vitrine.root, VITRINE_AT);
-  batch.add(vitrine.root);
+  toLot(vitrine.root);
   const seedling = buildSeedling(m, o.seedlingStage ?? seedlingStageFor(1));
   pose(seedling.root, SEEDLING_AT);
-  batch.add(seedling.root);
+  toLot(seedling.root);
   const can = buildWateringCan(m);
   pose(can.root, CAN_AT);
   // solto (a B16 o pega: some da sala)
   can.root.userData.dynamic = true;
-  batch.add(can.root);
+  toLot(can.root);
   await step();
   if (o.placeholders) buildPlaceholders(m, root, PLACEHOLDERS);
   // Alvos da mira (B16): o que vai para o lote perde as malhas, então cada objeto estático interativo ganha uma caixa de acerto
@@ -492,7 +498,11 @@ export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () 
   relicHit.castShadow = false;
   relicHit.receiveShadow = false;
   clock.root.add(relicHit);
+  const before = new Set<THREE.Object3D>();
+  if (o.blockout) root.traverse((n) => before.add(n));
   batch.build(root);
+  const lot = new Set<THREE.Object3D>();
+  if (o.blockout) root.traverse((n) => !before.has(n) && lot.add(n));
   // o que ficou solto e um dia se mexe recebe a mesma luz fixa, assada onde está (sem luz real nova)
   const bakeOpts = { material: (mat: THREE.Material) => m.kit.baked(mat), bake };
   bakeAtRest(m.T, [...north.leaves, ceiling.oddity.tubes, drawer, padlock.root, typewriter.root, guestbook.root, mug.root, letter.root, phone.root, clock.pendulum, clock.door, basementDoor.root, radio.root, relic.root, shape.deck, seedling.plant, can.root], root, bakeOpts);
@@ -502,5 +512,33 @@ export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () 
   // o material que está de fato nos tubos (o gêmeo assado): é ele que a estranheza acende
   const tubeMesh = ceiling.oddity.tubes.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh | undefined;
   const tube = (tubeMesh?.material ?? ceiling.oddity.tube) as THREE.MeshPhongMaterial;
-  return { lamp, lampPivot: pivot, mist: win.mist, northLeaves: north.leaves, oddity: { fixture: ceiling.oddity.fixture, tube }, light: o.light, props: { typewriter, guestbook, mug, letter, dock, phone }, walls: { clock, corkboard, plaque, reader, basementDoor }, living: { rug, sofa, sideTable, radio, heater, shape, sneakers }, fixtures: { coatRack, vitrine, seedling, can }, parts: { seat, drawer, padlock, hits: { ...hits, reliquia: relicHit }, winding, relic, lockPieces, lockShackle } };
+  let blockout: AntessalaScene["blockout"];
+  if (o.blockout) {
+    const bo = await import("./blockout");
+    // cada material real vira um gêmeo invisível (o código da camada ainda mexe nas cores e nos emissivos: o LED do leitor, a relíquia)
+    const twins = new Map<THREE.Material, THREE.Material>();
+    const hide = (mat: THREE.Material) => {
+      let t = twins.get(mat);
+      if (!t) {
+        t = m.own(mat.clone());
+        t.visible = false;
+        twins.set(mat, t);
+      }
+      return t;
+    };
+    root.traverse((n) => {
+      const mesh = n as THREE.Mesh;
+      if (!mesh.isMesh || lot.has(mesh)) return;
+      for (let p: THREE.Object3D | null = mesh; p; p = p.parent) if (p === pivot) return; // a lâmpada pendente segue à vista
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(hide) : hide(mesh.material);
+    });
+    const nodes = bo.buildBlockout(m, root, undefined, { stage: 1 });
+    blockout = bo.mirrorBlockout(m, root, nodes, {
+      visible: { cadeado: padlock.root, livro: guestbook.root, caneca: mug.root, carta: letter.root, maquina: typewriter.root, "base-celular": dock.root, reliquia: relic.root, radio: radio.root, relogio: clock.root },
+      move: { gaveta: drawer },
+      turn: { "relogio-pendulo": clock.pendulum, "relogio-portinhola": clock.door, "porta-norte-folha-o": north.leaves[0], "porta-norte-folha-l": north.leaves[1] },
+      extra: { "celular-na-base": seat },
+    });
+  }
+  return { blockout, lamp, lampPivot: pivot, mist: win.mist, northLeaves: north.leaves, oddity: { fixture: ceiling.oddity.fixture, tube }, light: o.light, props: { typewriter, guestbook, mug, letter, dock, phone }, walls: { clock, corkboard, plaque, reader, basementDoor }, living: { rug, sofa, sideTable, radio, heater, shape, sneakers }, fixtures: { coatRack, vitrine, seedling, can }, parts: { seat, drawer, padlock, hits: { ...hits, reliquia: relicHit }, winding, relic, lockPieces, lockShackle } };
 }

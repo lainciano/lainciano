@@ -3,6 +3,9 @@ import { MAIN_HINTS } from "../src/game/layers/antessala/puzzleMain";
 import { BIBLIA, OBJETOS } from "../src/game/layers/antessala/texts";
 import { lightGame } from "./helpers/light";
 
+/** `CRIPTA_BLOCKOUT=1` roda o fluxo inteiro em cinza (`&blockout=1`, V0.2.2): mesmos caminhos, caixas no lugar dos modelos. */
+const BO = process.env.CRIPTA_BLOCKOUT === "1" ? "&blockout=1" : "";
+
 // B17: o puzzle principal da Antessala ponta a ponta (celular → carta → casaco → leitor → porta norte → cartão final).
 // Desktop só com teclado (E, Tab); mobile pelo mesmo caminho por toque (marco). Para mudar de lugar o teste grava o
 // lugar no save e recarrega (também prova que o puzzle sobrevive ao recarregar). Quadro leve (helpers/light.ts).
@@ -30,7 +33,7 @@ const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getIte
 const spoken = async (page: Page) => (await page.locator("[data-game-line]").allTextContents()).join(" ");
 
 async function boot(page: Page, place: string) {
-  await page.goto("/?jogo=1&debug=1");
+  await page.goto(`/?jogo=1&debug=1${BO}`);
   await page.waitForLoadState("networkidle");
   await expect(page.locator("[data-game-loading]")).toHaveCount(0, { timeout: 60_000 });
   await expect.poll(() => frames(page), { timeout: 30_000 }).toBeGreaterThan(3);
@@ -147,7 +150,7 @@ test("caminho ponta a ponta: celular, carta, casaco, leitor, porta e cartão fin
 test("pistas por SMS (hintgap=2): as 3 chegam e a 3ª nomeia o casaco", async ({ page, isMobile }, testInfo) => {
   test.skip(isMobile, "escada: desktop");
   await lightGame(page, testInfo, { place: "balcao" }, { once: true });
-  await page.goto("/?jogo=1&debug=1&hintgap=2");
+  await page.goto(`/?jogo=1&debug=1&hintgap=2${BO}`);
   await page.waitForLoadState("networkidle");
   await expect(page.locator("[data-game-loading]")).toHaveCount(0, { timeout: 60_000 });
   await expect.poll(async () => (await saved(page)).puzzles.antessalaMain?.hints ?? 0, { timeout: 120_000 }).toBe(3);
