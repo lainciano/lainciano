@@ -395,10 +395,10 @@ test.describe("legendas", () => {
     const shownAt = Date.now();
     await expect(line).toHaveText(text);
     await expect(line).toHaveAttribute("data-kind", "speech");
-    // serifa grande (21–31 px): lida logo que a fala aparece, antes das esperas longas (num PC lento a linha já saiu ao fim delas)
+    // serifa grande (18–26 px): lida logo que a fala aparece, antes das esperas longas (num PC lento a linha já saiu ao fim delas)
     const px = await line.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-    expect(px).toBeGreaterThanOrEqual(21);
-    expect(px).toBeLessThanOrEqual(31);
+    expect(px).toBeGreaterThanOrEqual(18);
+    expect(px).toBeLessThanOrEqual(26);
     // faixa escura só durante a fala; o fio vermelho (::before da fala) acende com ela
     await expect(live).toHaveAttribute("data-speaking", "");
     await expect.poll(() => live.evaluate((el) => getComputedStyle(el, "::before").opacity), { timeout: 10_000 }).toBe("1");

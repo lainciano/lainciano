@@ -287,7 +287,7 @@
 
 /* Fala: serifa grande, centrada; o fio vermelho e o rótulo (mono) vêm acima, as palavras entram em sequência. */
 [data-game-subtitles] p {
-  max-width: 34ch;
+  max-width: min(var(--sub-measure), 100%);
   margin: 0;
   text-align: center;
   font-family: var(--font-instrument-serif), serif;
