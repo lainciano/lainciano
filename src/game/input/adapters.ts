@@ -1,6 +1,6 @@
 import { isPanel, type Action, type InputMode } from "./actions";
 import { bindEscapeLock, createKeyTurn, isControl, isTextField } from "./keyboard";
-import { isBrowserChord, keyToAction, moveEnabled, shiftLooks, turnFor, type KeyPreset } from "./keymap";
+import { isBrowserChord, keyToAction, moveEnabled, shiftLooks, turnFor, TURN_KEYS, type KeyPreset } from "./keymap";
 import { createPointerLock } from "./pointerLock";
 import { createPointerMode, type PointerMode } from "./pointerMode";
 import type { Moves } from "../layers/types";
@@ -165,6 +165,8 @@ export function bindInput(target: HTMLElement, onAction: (a: Action) => void, op
     if (turn) {
       e.preventDefault();
       turning.press(e.code, turn);
+      // o Shift segurado virou olhar (R7): não conta como apertar para correr
+      if (held.run && e.shiftKey && !Object.hasOwn(TURN_KEYS, e.code)) onAction({ type: "run", on: false, undo: true });
       return;
     }
     const a = keyToAction(e.code, true, m, preset());
@@ -184,6 +186,10 @@ export function bindInput(target: HTMLElement, onAction: (a: Action) => void, op
         return;
       case "run":
         held.run = true;
+        if (preset() === "arrows" && e.code === "ShiftLeft") {
+          dispatch({ ...a, look: true });
+          return;
+        }
         break;
       case "crouch":
         held.crouch = true;

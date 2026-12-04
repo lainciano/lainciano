@@ -53,14 +53,20 @@ export function createPauseGate(mode: () => InputMode, onChange: (frozen: boolea
  */
 export const pauseNotice = (unlocked: boolean, frozen: boolean): boolean => unlocked && frozen;
 
+type LetGo = { interaction: () => { cancelHold(): void } | null; player: () => { stopRun(): void } | null };
+
+/** Larga o que ficaria ligado sozinho: o segurar em andamento ("tocar duas vezes") e a corrida alternada. */
+export const letGo = (d: LetGo) => {
+  d.interaction()?.cancelHold();
+  d.player()?.stopRun();
+};
+
 /**
- * O que acompanha o mundo parar e voltar: o som baixa, a casca segura as falas e o segurar em andamento cai, para
- * "tocar duas vezes" não completar sozinho na volta (na volta cai também o que foi começado com o mundo parado).
+ * O que acompanha o mundo parar e voltar: o som baixa, a casca segura as falas e cai o que estava ligado (na volta cai
+ * também o que foi começado com o mundo parado).
  */
-export const worldFreeze =
-  (d: { audio: { pause(on: boolean): void }; hold(on: boolean): void; interaction: () => { cancelHold(): void } | null }) =>
-  (frozen: boolean) => {
-    d.audio.pause(frozen);
-    d.hold(frozen);
-    d.interaction()?.cancelHold();
-  };
+export const worldFreeze = (d: { audio: { pause(on: boolean): void }; hold(on: boolean): void } & LetGo) => (frozen: boolean) => {
+  d.audio.pause(frozen);
+  d.hold(frozen);
+  letGo(d);
+};

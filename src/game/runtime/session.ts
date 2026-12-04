@@ -26,7 +26,7 @@ import { motionReduced } from "./motion";
 import { createPostControl } from "./post";
 import { createHintDriver, HINT_TIMING, hintClockRuns, hintGapFrom, type HintDriver } from "./hints";
 import { announcePanels } from "./announcePanels";
-import { createPauseGate, worldFreeze } from "./pause";
+import { createPauseGate, letGo, worldFreeze } from "./pause";
 import { createPanels, type PanelsUi } from "./panels";
 import { createSeatWatch } from "./seat";
 import { createPhoneFlow, readFlag, type PhoneUi } from "./phone";
@@ -299,7 +299,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
   const stepSamples = createStepSampleBank();
   const audio = createGameAudio(save.get().settings.volume, stepSamples.overrides, undefined, stepSamples.warm);
   // A pausa única (R17): aba escondida (o celular bloqueado chega assim) ou "pausado" param o mundo e baixam o som.
-  const gate = createPauseGate(() => mode(), worldFreeze({ audio, hold: (on) => ui.hold(on), interaction: () => interaction }));
+  const gate = createPauseGate(() => mode(), worldFreeze({ audio, hold: (on) => ui.hold(on), interaction: () => interaction, player: () => player }));
   const onVisibility = () => {
     gate.setHidden(document.hidden);
     if (document.hidden) audio.suspend();
@@ -572,8 +572,8 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
         ui.paused(on);
         gate.setUnlocked(on);
       },
-      // sem foco não há 2º toque: "tocar duas vezes" cai como o segurar de "manter"
-      onBlur: () => interaction?.cancelHold(),
+      // sem foco não há 2º toque nem Shift que desligue: "tocar duas vezes" e a corrida alternada caem
+      onBlur: () => letGo({ interaction: () => interaction, player: () => player }),
       onTap: (cx, cy, run) => {
         const p = ndc(cx, cy);
         interaction?.userLooked();

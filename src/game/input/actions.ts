@@ -7,7 +7,8 @@
  * - `look`: delta em pixels de mouse, ou do dedo já ampliado com `from: "touch"` (a sensibilidade é do controlador, uma
  *   para cada). `turn`: giro pelas teclas, já em radianos (yaw + é esquerda, pitch + é cima), sem sensibilidade.
  * - `interact`: apertar/soltar (ações de segurar).
- * - `run`, `crouch`, `peek`: estado enquanto a tecla é segurada.
+ * - `run`, `crouch`, `peek`: estado enquanto a tecla é segurada. Em "alternar", `run` com `look` é o Shift que só olha
+ *   ("setas, uma mão", o esquerdo) e `undo` avisa que o Shift apertado virou olhar: nenhum dos dois alterna.
  * - `back`: fecha painéis (E, ⌫ ou botão direito; Esc só por tolerância, bíblia 12b.5).
  * - `nav`: só no painel de foco (B18): setas/WASD movem o foco entre as peças (`dx` direita +1, `dy` para cima +1) e, na
  *   peça que trata (as rodas do cadeado), giram. Arrastar no painel de foco manda `rotate` em pixels.
@@ -24,7 +25,7 @@ export type Action =
   | { type: "cycle" }
   | { type: "places" }
   | { type: "phone" }
-  | { type: "run"; on: boolean }
+  | { type: "run"; on: boolean; look?: boolean; undo?: boolean }
   | { type: "crouch"; on: boolean }
   | { type: "peek"; dir: -1 | 0 | 1 }
   | { type: "flash" }

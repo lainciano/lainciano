@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 import type { InteractiveObject } from "../layers/types";
 import { createPlayer } from "../player/controller";
-import { createPauseGate, worldFreeze } from "../runtime/pause";
+import { createPauseGate, letGo, worldFreeze } from "../runtime/pause";
 import { DEFAULT_SETTINGS, type SaveV1 } from "../save/schema";
 import { createInteraction, type InteractionUi } from "./interaction";
 import type { PromptModel } from "./targeting";
@@ -643,7 +643,23 @@ describe("interação · segurar \"tocar duas vezes\" (V0.3.6a, R24)", () => {
   }
 
   /** A pausa da sessão de verdade ligada nesta interação. */
-  const pauseOf = (w: Awaited<ReturnType<typeof setup>>) => createPauseGate(() => "walk", worldFreeze({ audio: { pause() {} }, hold() {}, interaction: () => w.it }));
+  const stopRun = vi.fn();
+  const pauseOf = (w: Awaited<ReturnType<typeof setup>>) => createPauseGate(() => "walk", worldFreeze({ audio: { pause() {} }, hold() {}, interaction: () => w.it, player: () => ({ stopRun }) }));
+
+  it.each(["setUnlocked", "setHidden"] as const)("pausa e aba escondida (%s) desligam a corrida alternada", async (how) => {
+    const w = await atDoor();
+    stopRun.mockClear();
+    pauseOf(w)[how](true);
+    expect(stopRun).toHaveBeenCalled();
+  });
+
+  it("perder o foco larga o segurar e a corrida alternada", () => {
+    const cancelHold = vi.fn();
+    stopRun.mockClear();
+    letGo({ interaction: () => ({ cancelHold }), player: () => ({ stopRun }) });
+    expect(cancelHold).toHaveBeenCalled();
+    expect(stopRun).toHaveBeenCalled();
+  });
 
   it.each([
     ["pausar", "setUnlocked"],

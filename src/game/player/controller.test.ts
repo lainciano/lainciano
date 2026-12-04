@@ -1190,19 +1190,22 @@ describe("controlador · ajustes de movimento e controles (V0.3.6b)", () => {
     p.dispose();
   });
 
+  /** Velocidade andando para a frente a partir da entrada, em m/s. */
+  const speedOf = (p: ReturnType<typeof createPlayer>) => {
+    p.placeAt("entrada");
+    p.apply({ type: "move", x: 0, z: -1 });
+    run(p, 0.25);
+    const a = p.position;
+    run(p, 0.2);
+    const b = p.position;
+    p.apply({ type: "move", x: 0, z: 0 });
+    return Math.hypot(b.x - a.x, b.z - a.z) / 0.2;
+  };
+
   it("andar rápido 'alternar': um aperto liga, soltar não desliga, o próximo desliga; voltar a 'segurar' solta", async () => {
     const { engine, layer } = await world();
     const p = createPlayer(engine, layer, { ...DEFAULT_SETTINGS, sprintMode: "toggle" });
-    const speed = () => {
-      p.placeAt("entrada");
-      p.apply({ type: "move", x: 0, z: -1 });
-      run(p, 0.25);
-      const a = p.position;
-      run(p, 0.2);
-      const b = p.position;
-      p.apply({ type: "move", x: 0, z: 0 });
-      return Math.hypot(b.x - a.x, b.z - a.z) / 0.2;
-    };
+    const speed = () => speedOf(p);
     p.apply({ type: "run", on: true });
     p.apply({ type: "run", on: false });
     expect(speed()).toBeCloseTo(PLAYER.run, 1);
@@ -1212,6 +1215,47 @@ describe("controlador · ajustes de movimento e controles (V0.3.6b)", () => {
     p.apply({ type: "run", on: true });
     p.updateSettings(DEFAULT_SETTINGS);
     expect(speed()).toBeCloseTo(PLAYER.walk, 1);
+    p.dispose();
+  });
+
+  it("andar rápido 'alternar': o Shift que virou olhar não alterna; o Shift de olhar das setas também não", async () => {
+    const { engine, layer } = await world();
+    const p = createPlayer(engine, layer, { ...DEFAULT_SETTINGS, sprintMode: "toggle" });
+    const speed = () => speedOf(p);
+    const lookWithShift = () => {
+      p.apply({ type: "run", on: true });
+      p.apply({ type: "run", on: false, undo: true });
+      p.apply({ type: "run", on: false, undo: true });
+      p.apply({ type: "run", on: false });
+    };
+    lookWithShift();
+    expect(speed()).toBeCloseTo(PLAYER.walk, 1);
+    // já correndo: olhar com Shift deixa como estava
+    p.apply({ type: "run", on: true });
+    p.apply({ type: "run", on: false });
+    lookWithShift();
+    expect(speed()).toBeCloseTo(PLAYER.run, 1);
+    p.apply({ type: "run", on: true, look: true });
+    p.apply({ type: "run", on: false, undo: true });
+    expect(speed()).toBeCloseTo(PLAYER.run, 1);
+    p.dispose();
+  });
+
+  it("andar rápido 'alternar': abrir painel e largar tudo desligam a corrida; em 'segurar' o Shift apertado fica", async () => {
+    const { engine, layer } = await world();
+    const p = createPlayer(engine, layer, { ...DEFAULT_SETTINGS, sprintMode: "toggle" });
+    p.apply({ type: "run", on: true });
+    p.setPanel(true);
+    p.setPanel(false);
+    expect(speedOf(p)).toBeCloseTo(PLAYER.walk, 1);
+    p.apply({ type: "run", on: true });
+    p.stopRun();
+    expect(speedOf(p)).toBeCloseTo(PLAYER.walk, 1);
+    p.updateSettings(DEFAULT_SETTINGS);
+    p.apply({ type: "run", on: true });
+    p.apply({ type: "run", on: false, undo: true });
+    p.stopRun();
+    expect(speedOf(p)).toBeCloseTo(PLAYER.run, 1);
     p.dispose();
   });
 

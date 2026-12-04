@@ -657,3 +657,30 @@ describe("bindInput · predefinição \"setas, uma mão\" (V0.3.6a)", () => {
     }
   });
 });
+
+describe("bindInput · Shift que vira olhar não é corrida (V0.3.6b, I1)", () => {
+  const shift = { shiftKey: true };
+
+  it.each(["ArrowUp", "ArrowDown"])("padrão: Shift + %s avisa para desfazer a alternância", (code) => {
+    const f = setup();
+    key(f, "keydown", "ShiftLeft", shift);
+    key(f, "keydown", code, shift);
+    expect(f.actions).toContainEqual({ type: "run", on: false, undo: true });
+  });
+
+  it("Shift sozinho, junto de andar, ou com Home (que olha sem ele) não desfaz nada", () => {
+    const f = setup();
+    key(f, "keydown", "ShiftLeft", shift);
+    key(f, "keydown", "KeyW", shift);
+    key(f, "keydown", "Home", shift);
+    expect(f.actions).toEqual([{ type: "run", on: true }, { type: "move", x: 0, z: -1 }]);
+  });
+
+  it("setas, uma mão: o Shift esquerdo (o de olhar) vai marcado; o direito não", () => {
+    const f = setup(false, { preset: () => "arrows" });
+    key(f, "keydown", "ShiftLeft", shift);
+    key(f, "keyup", "ShiftLeft");
+    key(f, "keydown", "ShiftRight", shift);
+    expect(f.actions).toEqual([{ type: "run", on: true, look: true }, { type: "run", on: false }, { type: "run", on: true }]);
+  });
+});

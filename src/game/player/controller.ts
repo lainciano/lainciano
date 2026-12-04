@@ -115,6 +115,8 @@ export type Player = {
   setHandsVisible(v: boolean): void;
   /** Painel aberto (lista, leitor, exame, celular): a lanterna é guardada; ao voltar a andar, sacada. */
   setPanel(open: boolean): void;
+  /** Desliga a corrida alternada (painel, pausa, aba escondida, foco perdido); em "segurar" não faz nada. */
+  stopRun(): void;
   readonly hands: Hands;
   /** Mirando um objeto ao alcance (com histerese). */
   readonly aiming: boolean;
@@ -239,6 +241,13 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
   let move = { x: 0, z: 0 };
   /** Shift segurado (ou ligado, em "alternar"); correr de fato é `runHeld && !crouch` (soltar o C com Shift ainda apertado volta a correr). */
   let runHeld = false;
+  /** Em "alternar": o último aperto do Shift trocou a corrida (e ainda pode ser desfeito, se virar olhar). */
+  let runFlipped = false;
+  const stopRun = () => {
+    if (!sprintToggle) return;
+    runHeld = false;
+    runFlipped = false;
+  };
   let crouch = false;
   /** Sentado no sofá (B16): olho baixo até andar. `seatFront` é o yaw da frente do assento (limite do olhar, R9). */
   let seated = false;
@@ -613,6 +622,7 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
       if ((next.sprintMode === "toggle") !== sprintToggle) {
         sprintToggle = !sprintToggle;
         runHeld = false;
+        runFlipped = false;
       }
       sens = PLAYER.sensitivity * next.sensitivity;
       touchSens = PLAYER.sensitivity * next.touchSensitivity;
@@ -738,8 +748,15 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
           lookBy(a.yaw, a.pitch);
           return;
         case "run":
-          if (!sprintToggle) runHeld = a.on;
-          else if (a.on) runHeld = !runHeld;
+          if (!sprintToggle) {
+            if (!a.undo) runHeld = a.on;
+          } else if (a.on) {
+            runFlipped = !a.look;
+            if (runFlipped) runHeld = !runHeld;
+          } else if (a.undo && runFlipped) {
+            runHeld = !runHeld;
+            runFlipped = false;
+          }
           return;
         case "crouch":
           crouch = a.on;
@@ -798,9 +815,11 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
     setHandsVisible(v) {
       hands.setVisible(v);
     },
+    stopRun,
     setPanel(open) {
       panel = open;
       if (open) {
+        stopRun();
         aiming = false;
         aimedId = null;
         aimTarget = null;
