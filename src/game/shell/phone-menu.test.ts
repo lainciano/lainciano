@@ -97,7 +97,7 @@ describe("celular · ajustes", () => {
   const ajustes = () => run(openPhone(DATA), "up", "ok");
 
   it("lista os ajustes e o sair do jogo", () => {
-    expect(rowIds(ajustes())).toEqual(["volume", "fov", "quality", "motion", "bob", "inertia", "sensitivity", "touchSensitivity", "invertY", "holdMode", "sprintMode", "keyPreset", "scares", "subtitles", "restore", "reading", "exit"]);
+    expect(rowIds(ajustes())).toEqual(["volume", "fov", "quality", "motion", "bob", "inertia", "sensitivity", "touchSensitivity", "invertY", "holdMode", "sprintMode", "keyPreset", "bigReticle", "scares", "subtitles", "restore", "reading", "exit"]);
   });
 
   it("ok gira o valor e devolve os ajustes inteiros (save.patch com o valor completo); o celular segue no mesmo item", () => {
@@ -207,6 +207,8 @@ describe("celular · ajustes que voltam (V0.3.6b, controles §5.4)", () => {
       expect(turn("inertia", type).inertia).toBe(false);
       expect(turn("invertY", type).invertY).toBe(true);
       expect(turn("scares", type).scares).toBe(false);
+      expect(turn("bigReticle", type).bigReticle).toBe(true);
+      expect(turn("bigReticle", type, { ...DEFAULT_SETTINGS, bigReticle: true }).bigReticle).toBe(false);
       expect(turn("holdMode", type).holdMode).toBe("toggle");
       expect(turn("sprintMode", type).sprintMode).toBe("toggle");
       expect(turn("keyPreset", type).keyPreset).toBe("arrows");
@@ -215,6 +217,7 @@ describe("celular · ajustes que voltam (V0.3.6b, controles §5.4)", () => {
     const changed = { ...DEFAULT_SETTINGS, fov: 50.5, volume: 0.2, motion: "reduced" as const, invertY: true, holdMode: "toggle" as const, keyPreset: "arrows" as const, bigReticle: true };
     const s = phoneReducer(on("restore", changed), { type: "ok" });
     expect(s.effect).toEqual({ kind: "settings", settings: DEFAULT_SETTINGS });
+    expect(s.data.settings.bigReticle).toBe(false);
     expect(s.closed).toBe(false);
     expect(DEFAULT_SETTINGS).toMatchObject({ motion: "system", inertia: true, invertY: false, sprintMode: "hold" });
   });

@@ -46,6 +46,7 @@ export type SettingKey =
   | "holdMode"
   | "sprintMode"
   | "keyPreset"
+  | "bigReticle"
   | "scares"
   | "subtitles";
 
@@ -81,8 +82,8 @@ export type PhoneRow =
   | { id: "exit"; kind: "exit" };
 
 const MENU: Exclude<PhoneScreen, "menu">[] = ["mensagens", "itens", "mapa", "arquivo", "ajustes"];
-/** Os ajustes na ordem da §5.4: som, imagem, movimento, controles, sustos (texto é da V0.8.1). */
-const SETTINGS: SettingKey[] = ["volume", "fov", "quality", "motion", "bob", "inertia", "sensitivity", "touchSensitivity", "invertY", "holdMode", "sprintMode", "keyPreset", "scares", "subtitles"];
+/** Os ajustes na ordem da §5.4: som, imagem, movimento, controles, mira maior (o resto de "texto" é da V0.8.1), sustos. */
+const SETTINGS: SettingKey[] = ["volume", "fov", "quality", "motion", "bob", "inertia", "sensitivity", "touchSensitivity", "invertY", "holdMode", "sprintMode", "keyPreset", "bigReticle", "scares", "subtitles"];
 const ACTIONS: PhoneRow[] = [
   { id: "restore", kind: "restore" },
   { id: "reading", kind: "reading" },
@@ -108,6 +109,7 @@ export const SETTING_STEPS: Record<SettingKey, readonly Settings[SettingKey][]> 
   holdMode: ["hold", "toggle"],
   sprintMode: ["hold", "toggle"],
   keyPreset: ["wasd", "arrows"],
+  bigReticle: BOOL,
   scares: BOOL,
   subtitles: BOOL,
 };

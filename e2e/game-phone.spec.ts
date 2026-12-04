@@ -286,6 +286,14 @@ test.describe("celular de 2005", () => {
         return top >= body.scrollTop && top + (row as HTMLElement).offsetHeight <= body.scrollTop + body.clientHeight + 1;
       }),
     ).toBe(true);
+    await mark(page, "bigReticle");
+    await expect(selected(page)).toContainText("mira maior");
+    await page.keyboard.press("ArrowLeft");
+    await expect.poll(async () => (await settings()).bigReticle, { timeout: 10_000 }).toBe(true);
+    await page.keyboard.press("Tab");
+    await expect(page.locator("[data-game-reticle]")).toHaveAttribute("data-big", "", { timeout: 20_000 });
+    await openPhone(page);
+    await choose(page, "ajustes");
     await choose(page, "restore");
     await expect.poll(async () => (await settings()).keyPreset, { timeout: 10_000 }).toBe("wasd");
     expect(await settings()).toEqual(DEFAULT_SETTINGS);

@@ -35,6 +35,7 @@ export const SETTING_NAMES = {
   holdMode: "segurar",
   sprintMode: "andar rápido",
   keyPreset: "teclas",
+  bigReticle: "mira maior",
   restore: "restaurar padrão",
   reading: "modo leitura",
 } as const;
