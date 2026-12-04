@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { lineDuration, splitWords } from "../src/game/shell/subtitles";
 import { lightGame } from "./helpers/light";
-import { bigEnough, swipeDown } from "./helpers/touch";
+import { bigEnough, fingerDrag, swipeDown } from "./helpers/touch";
 
 // T10: leitor em dois níveis e legendas. Desktop, teclado e mouse; o fechar por toque (V0.3.5) roda no projeto mobile.
 // `window.__cripta.interact` (debug) dá o estado da pilha de painéis; o resto é a tela de
@@ -379,6 +379,36 @@ test.describe("leitor em dois níveis", () => {
   });
 });
 
+test("lista de lugares numa janela baixa: o item focado fica à vista e a roda rola a lista", async ({ page, isMobile }, testInfo) => {
+  test.skip(isMobile, "teclado e roda: desktop");
+  await lightGame(page, testInfo, { place: "entrada" });
+  await page.setViewportSize({ width: 800, height: 390 });
+  await page.goto("/?jogo=1&debug=1");
+  await hydrated(page);
+  await expect(page.locator("[data-game-loading]")).toHaveCount(0, { timeout: 30_000 });
+  await expect.poll(() => page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.renderer.frames ?? 0), { timeout: 30_000 }).toBeGreaterThan(3);
+  const ul = page.locator("[data-game-places] ul");
+  const last = ul.locator("button:not(:disabled)").last();
+  await page.keyboard.press("KeyL");
+  await expect(ul).toBeVisible({ timeout: 20_000 });
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest("[data-game-places] ul"))).toBe(true);
+  const nav = (await page.locator("[data-game-places]").boundingBox())!;
+  expect(nav.y + nav.height).toBeLessThanOrEqual(390);
+  await page.keyboard.press("ArrowUp");
+  await expect(last).toBeFocused();
+  expect(
+    await last.evaluate((b) => {
+      const r = b.getBoundingClientRect();
+      const box = b.closest("ul")!.getBoundingClientRect();
+      return r.top >= box.top - 0.5 && r.bottom <= Math.min(box.bottom, window.innerHeight) + 0.5;
+    }),
+  ).toBe(true);
+  await ul.evaluate((el) => (el.scrollTop = 0));
+  await ul.hover();
+  await page.mouse.wheel(0, 200);
+  await expect.poll(() => ul.evaluate((el) => el.scrollTop), { timeout: 20_000 }).toBeGreaterThan(0);
+});
+
 test.describe("legendas", () => {
   test.skip(({ isMobile }) => isMobile, "leitor e legendas com teclado e mouse: desktop");
   test("uma fala aparece palavra a palavra com faixa e fio, fica lineDuration e some", async ({ page }, testInfo) => {
@@ -507,6 +537,66 @@ test.describe("painéis por toque (R15)", () => {
     await swipeDown(page, card, 100);
     await expect(card).toHaveCount(0);
     await walking(page);
+  });
+
+  test("lista de lugares deitado (844×390): rola no dedo e no teclado, o último lugar é tocável e o arrasto ainda fecha", async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await lightGame(page, testInfo, { place: "entrada" });
+    await page.goto("/?jogo=1&debug=1");
+    await hydrated(page);
+    await expect(page.locator("[data-game-loading]")).toHaveCount(0, { timeout: 30_000 });
+    await expect.poll(() => page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.renderer.frames ?? 0), { timeout: 30_000 }).toBeGreaterThan(3);
+    const list = page.locator("[data-game-places]");
+    const ul = list.locator("ul");
+    const last = ul.locator("button:not(:disabled)").last();
+    const open = () => page.getByRole("button", { name: "abrir os lugares" }).tap();
+    /** O botão está inteiro dentro da área visível da lista e da tela. */
+    const inView = () =>
+      last.evaluate((b) => {
+        const r = b.getBoundingClientRect();
+        const box = b.closest("ul")!.getBoundingClientRect();
+        return r.top >= box.top - 0.5 && r.bottom <= Math.min(box.bottom, window.innerHeight) + 0.5;
+      });
+    const scrollTop = () => ul.evaluate((el) => el.scrollTop);
+    const toEnd = async () => {
+      await expect(async () => {
+        const box = (await ul.boundingBox())!;
+        await fingerDrag(page, box.x + box.width / 2, box.y + box.height - 12, -(box.height - 40));
+        await page.waitForTimeout(300);
+        expect(await inView()).toBe(true);
+      }).toPass({ timeout: 40_000 });
+    };
+
+    await open();
+    await expect(list).toBeVisible({ timeout: 20_000 });
+    const nav = (await list.boundingBox())!;
+    expect(nav.y + nav.height).toBeLessThanOrEqual(390);
+    expect(await inView()).toBe(false);
+    await toEnd();
+    expect(await scrollTop()).toBeGreaterThan(0);
+    // rolada: arrastar para baixo é rolar de volta, não fechar
+    const rolled = (await ul.boundingBox())!;
+    await fingerDrag(page, rolled.x + rolled.width / 2, rolled.y + 12, 120);
+    await page.waitForTimeout(500);
+    await expect(list).toBeVisible();
+    await toEnd();
+    const target = (await last.boundingBox())!;
+    await page.touchscreen.tap(target.x + target.width / 2, target.y + target.height / 2);
+    await expect(list).toHaveCount(0, { timeout: 20_000 });
+    await walking(page);
+
+    // teclado: da primeira, seta para cima dá a volta até a última, que fica à vista
+    await open();
+    await expect(list).toBeVisible({ timeout: 20_000 });
+    await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest("[data-game-places] ul"))).toBe(true);
+    await page.keyboard.press("ArrowUp");
+    await expect(last).toBeFocused();
+    expect(await inView()).toBe(true);
+    // no topo da lista, o arrasto que começa numa linha ainda fecha
+    await ul.evaluate((el) => (el.scrollTop = 0));
+    const top = (await ul.boundingBox())!;
+    await fingerDrag(page, top.x + top.width / 2, top.y + 12, 120);
+    await expect(list).toHaveCount(0, { timeout: 20_000 });
   });
 
   test("lista de lugares: botão fechar ≥ 48 px e arrasto para baixo", async ({ page }, testInfo) => {

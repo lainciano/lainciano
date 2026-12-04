@@ -448,7 +448,8 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
               {labels.readerClose}
             </button>
           )}
-          <ul ref={placesRef} onKeyDown={onPlacesKey}>
+          {/* o Lenis do site, parado com o jogo aberto, cancela toque e roda: a lista é quem rola */}
+          <ul ref={placesRef} onKeyDown={onPlacesKey} data-lenis-prevent>
             {places.map((p) => (
               <li key={p.id}>
                 <button type="button" className="focus-ring" disabled={p.here} onClick={() => sessionRef.current?.choosePlace(p.id)}>
