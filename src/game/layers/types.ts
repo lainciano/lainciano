@@ -117,7 +117,7 @@ export type ActApi = {
    * Senta (a câmera desce e a trilha baixa) ou levanta. Andar levanta sozinho. `look` (V0.2.3): ao sentar, o olhar vira para o
    * ponto na duração da R4 (cancelável; corte com movimento reduzido).
    */
-  sit?(on: boolean, look?: { x: number; y: number; z: number }): void;
+  sit?(on: boolean, look?: { x: number; y: number; z: number }, front?: { x: number; z: number }): void;
   /** Abre um painel de foco (B18): a câmera vai a uma pose e as setas/arrasto mexem nas peças (o cadeado de rodas). */
   focus?(panel: FocusPanel): void;
 };

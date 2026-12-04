@@ -2,6 +2,7 @@ import type * as THREE from "three";
 import type { HoldSpec, InteractiveObject } from "../layers/types";
 import type { Player } from "../player/controller";
 import type { SaveV1 } from "../save/schema";
+import { STRINGS } from "../shell/strings";
 import { createGlow } from "./glow";
 import { createHold, holdFor, type Hold } from "./hold";
 import { aimPoint, cycleOrder, nextInCycle, objectVisible, promptFor, type PromptModel } from "./targeting";
@@ -13,6 +14,8 @@ import { aimPoint, cycleOrder, nextInCycle, objectVisible, promptFor, type Promp
  * - O aviso e o brilho existem SÓ com o objeto mirado e ao alcance (1,45 m no chão, 2,4 m em 3D).
  * - `E` com alvo age (ou começa o segurar, se o objeto é de segurar); `E` sem alvo ao alcance faz o ciclo, `Q`
  *   sempre faz: o olhar vira para o próximo objeto do lugar (habilitado, visível, não encoberto).
+ * - Sentado (R9): sem outro objeto mirado, o aviso é "levantar" e `E` levanta (o próprio assento conta como "nenhum"); `Q`
+ *   segue ciclando. No toque quem levanta é o botão da casca.
  * - Painel aberto: sem aviso, sem brilho, o segurar cai, `E` não faz nada aqui (o painel trata as próprias teclas).
  * - Toque (`coarse`): não há mira de passagem; tocar num objeto ao alcance age, num de segurar mostra a dica.
  *   Segurar por toque (T12, `touchHold`): o dedo parado no objeto de segurar faz o anel subir perto do dedo; quem
@@ -31,7 +34,7 @@ export type InteractionUi = {
 export type InteractionOptions = {
   three: typeof THREE;
   camera: THREE.Camera;
-  player: Pick<Player, "aimedId" | "aimTarget" | "place" | "lookAt" | "reduced">;
+  player: Pick<Player, "aimedId" | "aimTarget" | "place" | "lookAt" | "reduced" | "seated" | "setSeated">;
   objects: readonly InteractiveObject[];
   save: () => SaveV1;
   /** Aciona o objeto (a casca monta o `ActApi`). */
@@ -92,6 +95,8 @@ export function createInteraction(opts: InteractionOptions): Interaction {
   /** Segurar por toque: onde está o dedo (o alvo é o que está sob ele, não o centro da tela). */
   let holdAt: { x: number; y: number } | null = null;
   let lastCycled: string | null = null;
+  /** O objeto que sentou o jogador: mirado de novo, sentado, `E` levanta. */
+  let seatId: string | null = null;
   let shown = "";
   let reticle = "";
   const point = new three.Vector3();
@@ -125,6 +130,14 @@ export function createInteraction(opts: InteractionOptions): Interaction {
     const o = byId(id);
     return o && o.enabled(opts.save()) ? o : undefined;
   };
+
+  const run = (o: InteractiveObject) => {
+    const was = player.seated;
+    opts.act(o);
+    if (!was && player.seated) seatId = o.id;
+  };
+  /** Sentado e sem outro objeto em vista: o que `E` faz é levantar. */
+  const canStand = (o: InteractiveObject | undefined) => player.seated && (!o || o.id === seatId);
 
   const startHold = (o: InteractiveObject) => {
     const spec = holdFor(o, opts.save());
@@ -178,19 +191,23 @@ export function createInteraction(opts: InteractionOptions): Interaction {
           if (r.done) {
             const o = holdObj;
             endHold();
-            opts.act(o);
+            run(o);
           } else if (!hold.pressed && r.progress === 0) {
             endHold();
           }
         }
       }
       // O aviso e o brilho seguem o alvo da histerese (o mesmo que levanta a mão), não a leitura crua.
-      const strict = coarse ? undefined : byId(player.aimedId);
+      const aim = coarse ? undefined : byId(player.aimedId);
+      const stand = !coarse && canStand(aim);
+      const strict = stand ? undefined : aim;
       glow.set(strict ? strict.id : null);
       glow.update(t);
       setReticle(coarse ? "off" : strict ? "hot" : "idle");
       if (holdObj && hold && holdSpec) {
         emit(holdAt ? { text: holdSpec.verb, key: "hold", progress: hold.progress, at: holdAt } : { text: holdSpec.verb, key: "hold", progress: hold.progress });
+      } else if (stand) {
+        emit({ text: STRINGS.standUp, key: "press", progress: null });
       } else {
         emit(strict ? promptFor({ id: strict.id, inReach: true }, strict, opts.save(), 0, false) : null);
       }
@@ -198,9 +215,10 @@ export function createInteraction(opts: InteractionOptions): Interaction {
     press() {
       if (disposed || panel) return;
       const o = aimed();
+      if (canStand(o)) return player.setSeated(false);
       if (!o) return cycle();
       if (holdFor(o, opts.save())) startHold(o);
-      else opts.act(o);
+      else run(o);
     },
     release() {
       if (disposed || !hold || !holdObj) return;
@@ -220,7 +238,7 @@ export function createInteraction(opts: InteractionOptions): Interaction {
     activate(o) {
       if (disposed || panel) return;
       if (holdFor(o, opts.save())) hint(o);
-      else opts.act(o);
+      else run(o);
     },
     touchHold(o, at) {
       if (disposed || panel || !o.enabled(opts.save()) || !holdFor(o, opts.save())) return false;

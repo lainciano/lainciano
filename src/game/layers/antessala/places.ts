@@ -102,6 +102,8 @@ export const HEATER_GLOW = { x: center(HEATER.x0, HEATER.x1), y: 0.36, z: HEATER
  * à direita; é "chegar a um lugar escolhido" (controles R3), com a duração da R4.
  */
 export const SOFA_SEATED_LOOK = { x: 0.99, y: 1.4, z: -0.62 } as const;
+/** Frente do assento do sofá (encostado na parede oeste): o olhar sentado vai até ±100° dela (controles R9). */
+export const SOFA_FRONT = { x: 1, z: 0 } as const;
 
 /* ------------------------------------------------------------------ lugares */
 

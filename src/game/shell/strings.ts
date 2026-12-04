@@ -1,0 +1,8 @@
+/**
+ * Rótulos de UI que só o jogo usa: moram no chunk lazy do jogo (fora do `copy.ts` e do JS inicial do site).
+ * Minúsculas, como o resto da interface do jogo.
+ */
+export const STRINGS = {
+  /** Sentado: o aviso sob a mira (E) e o botão do toque (controles R9). */
+  standUp: "levantar",
+} as const;

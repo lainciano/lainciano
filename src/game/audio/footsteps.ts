@@ -10,11 +10,59 @@ const STRIDE = { walk: 0.77, perMetreSecond: 0.095, refSpeed: 1.4 } as const;
 /** Agachado, o passo é mais espaçado (e a velocidade já é menor). */
 const CROUCH_SLOWER = 1.4;
 
-/** Segundos entre dois passos: andar (1,4 m/s) ~0,55 s, correr (2,6 m/s) ~0,34 s, agachado ×1,4. */
+/** Segundos entre dois passos: andar (1,4 m/s) ~0,55 s, apertar o passo (2,2 m/s) ~0,38 s, agachado ×1,4. */
 export function stepInterval(speed: number, crouched: boolean): number {
   const v = Math.max(0.2, Number.isFinite(speed) ? speed : STRIDE.refSpeed);
   const stride = STRIDE.walk + (v - STRIDE.refSpeed) * STRIDE.perMetreSecond;
   return (stride / v) * (crouched ? CROUCH_SLOWER : 1);
+}
+
+export type Gait = "walk" | "run" | "crouch";
+
+/** Velocidade de cada andadura em m/s (controles R1); "run" é apertar o passo. */
+export const GAIT_SPEED: Readonly<Record<Gait, number>> = { walk: 1.4, run: 2.2, crouch: 0.8 };
+
+/** Metros entre dois passos de uma andadura: o que se anda em um `stepInterval` na velocidade nominal. */
+export function strideLength(gait: Gait): number {
+  const speed = GAIT_SPEED[gait];
+  return speed * stepInterval(speed, gait === "crouch");
+}
+
+/**
+ * A fase da passada, pela distância andada: o som e o balanço da câmera leem daqui (controles R2).
+ * `phase` = passos já dados + fração do passo em curso; a fração zera no instante do som.
+ */
+export type StepClock = {
+  /** Andou `metres` numa passada de `stride` metros; `true` quando um passo cai. */
+  advance(metres: number, stride: number): boolean;
+  /** Parou: o próximo avanço recomeça de meia passada (aplicado só nele: parado, a fase não salta). */
+  rest(): void;
+  readonly phase: number;
+};
+
+export function createStepClock(): StepClock {
+  let steps = 0;
+  let part = 0.5;
+  let rested = false;
+  return {
+    advance(metres, stride) {
+      if (rested) {
+        part = 0.5;
+        rested = false;
+      }
+      part += metres / stride;
+      if (part < 1) return false;
+      part %= 1;
+      steps += 1;
+      return true;
+    },
+    rest() {
+      rested = true;
+    },
+    get phase() {
+      return steps + part;
+    },
+  };
 }
 
 /** Quantas tomadas diferentes cada superfície tem (3 a 5, para o passo não soar metralhadora). */

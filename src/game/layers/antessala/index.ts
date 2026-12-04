@@ -33,7 +33,7 @@ import {
   RASCUNHO,
   QUADRO_ID,
 } from "./texts";
-import { ANTESSALA_GRAPH, FURNITURE_COLLIDERS, SOFA_SEATED_LOOK, SURFACES, WALL_COLLIDERS, windowLightAt, type WindowLight } from "./places";
+import { ANTESSALA_GRAPH, FURNITURE_COLLIDERS, SOFA_FRONT, SOFA_SEATED_LOOK, SURFACES, WALL_COLLIDERS, windowLightAt, type WindowLight } from "./places";
 import { buildAntessalaScene } from "./scene";
 
 /**
@@ -481,7 +481,7 @@ export const antessalaLayer: Layer = {
         },
       }),
       obj({ id: "sofa", place: "sofa", roots: hit("sofa"), material: "tecido", verb: () => V.sofa, act: (api) => {
-        api.sit?.(true, SOFA_SEATED_LOOK);
+        api.sit?.(true, SOFA_SEATED_LOOK, SOFA_FRONT);
         speak(api, OBJETOS.sofa);
       } }),
       obj({

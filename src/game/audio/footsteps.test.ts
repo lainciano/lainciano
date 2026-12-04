@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SurfaceMaterial } from "../world/surfaces";
-import { FOOTSTEP_TAKES, footstepParams, nextSeed, stepInterval, takeOf } from "./footsteps";
+import { createStepClock, FOOTSTEP_TAKES, footstepParams, GAIT_SPEED, nextSeed, stepInterval, strideLength, takeOf } from "./footsteps";
 
 const SURFACES: SurfaceMaterial[] = ["granilite", "tapete", "madeira", "tabua-solta", "metal", "papel", "vidro", "tecido", "ceramica"];
 
@@ -8,13 +8,19 @@ describe("stepInterval", () => {
   it("andar a 1,4 m/s dá ~0,55 s", () => {
     expect(stepInterval(1.4, false)).toBeCloseTo(0.55, 2);
   });
-  it("correr é mais rápido que andar (~0,34 s)", () => {
-    expect(stepInterval(2.6, false)).toBeLessThan(stepInterval(1.4, false));
-    expect(stepInterval(2.6, false)).toBeCloseTo(0.34, 2);
+  it("apertar o passo é mais rápido que andar (~0,38 s a 2,2 m/s)", () => {
+    expect(stepInterval(2.2, false)).toBeLessThan(stepInterval(1.4, false));
+    expect(stepInterval(2.2, false)).toBeCloseTo(0.38, 2);
   });
   it("agachado espaça ×1,4", () => {
     expect(stepInterval(1.4, true)).toBeCloseTo(stepInterval(1.4, false) * 1.4, 6);
     expect(stepInterval(1.4, true)).toBeGreaterThan(stepInterval(1.4, false));
+  });
+  it("cada andadura tem a sua passada: velocidade × intervalo", () => {
+    expect(GAIT_SPEED).toEqual({ walk: 1.4, run: 2.2, crouch: 0.8 });
+    expect(strideLength("walk")).toBeCloseTo(0.77, 6);
+    expect(strideLength("run")).toBeCloseTo(2.2 * stepInterval(2.2, false), 6);
+    expect(strideLength("crouch")).toBeCloseTo(0.8 * stepInterval(0.8, true), 6);
   });
   it("velocidade inválida ou zero não explode", () => {
     for (const v of [0, -1, Number.NaN, Infinity]) {
@@ -72,5 +78,34 @@ describe("nextSeed", () => {
   });
   it("rand perto de 1 continua dentro das tomadas", () => {
     expect(takeOf(nextSeed(2, 0.9999999))).not.toBe(2);
+  });
+});
+
+describe("createStepClock (o passo e o balanço leem a mesma fase)", () => {
+  it("o 1º passo vem depois de meia passada; depois, um por passada, e a fase conta os passos", () => {
+    const c = createStepClock();
+    expect(c.advance(0.38, 0.77)).toBe(false);
+    expect(c.advance(0.01, 0.77)).toBe(true);
+    const at = c.phase;
+    expect(at - Math.floor(at)).toBeLessThan(0.02);
+    expect(c.advance(0.7, 0.77)).toBe(false);
+    expect(c.advance(0.08, 0.77)).toBe(true);
+    expect(Math.floor(c.phase)).toBe(Math.floor(at) + 1);
+  });
+  it("trocar de andadura no meio do passo não faz a fase saltar", () => {
+    const c = createStepClock();
+    c.advance(0.2, 0.77);
+    const before = c.phase;
+    c.advance(0, 0.846);
+    expect(c.phase).toBe(before);
+  });
+  it("descansar volta a meia passada só no passo seguinte (nada salta parado)", () => {
+    const c = createStepClock();
+    c.advance(0.6, 0.77);
+    const held = c.phase;
+    c.rest();
+    expect(c.phase).toBe(held);
+    c.advance(0, 0.77);
+    expect(c.phase - Math.floor(c.phase)).toBeCloseTo(0.5, 6);
   });
 });

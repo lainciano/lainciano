@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { CINZA_PLACES, PLAYER_RADIUS, TABLE } from "../src/game/layers/cinza/places";
+import { lightGame } from "./helpers/light";
 
 // T8: o jogador na sala cinza. Só teclado no desktop (lista de lugares acessível, WASD, Shift) e toque no
 // celular (tocar no chão anda). Posições lidas de `window.__cripta` (Ruling 1: `place` e `camera` ligados).
@@ -90,8 +91,10 @@ const snapshot = (page: Page) =>
  * soltar, então todo quadro contado teve as teclas seguradas (independe do fps do SwiftShader).
  */
 async function speedWhile(page: Page, keys: string[], ms: number) {
+  const t0 = (await snapshot(page)).t;
   for (const k of keys) await page.keyboard.down(k);
-  await page.waitForTimeout(250);
+  // a partida (0,15 s, V0.3.1) fica fora da medida: espera em tempo simulado, não de parede
+  await expect.poll(async () => (await snapshot(page)).t - t0, { timeout: 30_000 }).toBeGreaterThan(0.25);
   const a = await snapshot(page);
   await page.waitForTimeout(ms);
   const b = await snapshot(page);
@@ -189,15 +192,15 @@ test.describe("teclado (desktop)", () => {
     }
   });
 
-  test("Shift corre: 2,6 m/s contra 1,4 m/s andando (por segundo simulado, não por quadro)", async ({ page }) => {
+  test("Shift aperta o passo: 2,2 m/s contra 1,4 m/s andando (por segundo simulado, não por quadro)", async ({ page }) => {
     await openGame(page);
     await startSimClock(page);
     const walk = await speedWhile(page, ["KeyW"], 1200);
     await goByList(page, "a entrada", "entrada");
     const run = await speedWhile(page, ["ShiftLeft", "KeyW"], 900);
-    // Valores do brief (1,4 e 2,6 m/s); 5 % de folga para o balanço lateral da câmera (±1 cm) sobre ~0,5 m.
+    // Controles R1 (1,4 e 2,2 m/s); 5 % de folga para o balanço lateral da câmera (±1 cm) sobre ~0,5 m.
     expect(Math.abs(walk - 1.4) / 1.4, `andou a ${walk.toFixed(3)} m/s`).toBeLessThan(0.05);
-    expect(Math.abs(run - 2.6) / 2.6, `correu a ${run.toFixed(3)} m/s`).toBeLessThan(0.05);
+    expect(Math.abs(run - 2.2) / 2.2, `correu a ${run.toFixed(3)} m/s`).toBeLessThan(0.05);
   });
 
   test("a porta emperrou: a carga que falha mostra o aviso e “tentar de novo” carrega a sala", async ({ page }) => {
@@ -233,5 +236,56 @@ test.describe("toque (celular)", () => {
     const after = await xz(page);
     // Andou para a frente (norte, −z), que é para onde a entrada olha.
     expect(after.z).toBeLessThan(before.z);
+  });
+});
+
+// V0.3.1 (controles R9): sentar no sofá da Antessala e levantar — aviso "levantar" no teclado, botão no toque.
+test.describe("sentado no sofá", () => {
+  const eyeY = (page: Page) => page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.camera.position[1] ?? NaN);
+
+  async function sit(page: Page, isMobile: boolean) {
+    await page.goto("/?jogo=1&debug=1");
+    await hydrated(page);
+    await expect(page.locator("[data-game-loading]")).toHaveCount(0, { timeout: 30_000 });
+    await expect.poll(() => place(page), { timeout: 30_000 }).toBe("sofa");
+    type Aim = { __cripta: { aimAt(id: string): boolean; interact: { aimedId: string | null } | null } };
+    expect(await page.evaluate(() => (window as unknown as Aim).__cripta.aimAt("sofa"))).toBe(true);
+    await expect.poll(() => page.evaluate(() => (window as unknown as Aim).__cripta.interact?.aimedId ?? null), { timeout: 30_000 }).toBe("sofa");
+    if (isMobile) {
+      const box = await page.locator("[data-game-stage]").boundingBox();
+      if (!box) throw new Error("sem palco");
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    } else await page.keyboard.press("KeyE");
+    await expect.poll(() => eyeY(page), { timeout: 40_000 }).toBeLessThan(1.14);
+  }
+
+  test("teclado: o aviso “levantar” aparece e E levanta", async ({ page, isMobile }, testInfo) => {
+    test.skip(isMobile, "só teclado");
+    await lightGame(page, testInfo, { place: "sofa" });
+    await sit(page, false);
+    const prompt = page.locator("[data-game-prompt]");
+    await expect(prompt).toContainText("levantar", { timeout: 30_000 });
+    await expect(page.locator("[data-game-stand]"), "botão é só do toque").toHaveCount(0);
+    await page.keyboard.press("KeyE");
+    await expect.poll(() => eyeY(page), { timeout: 40_000 }).toBeGreaterThan(1.58);
+    await expect(prompt).not.toContainText("levantar");
+  });
+
+  test("toque: o botão “levantar” (≥ 48 px) aparece sentado, levanta e some", async ({ page, isMobile }, testInfo) => {
+    test.skip(!isMobile, "só toque");
+    test.setTimeout(360_000); // Pixel 7 no SwiftShader: cada quadro e a foto custam caro
+    await lightGame(page, testInfo, { place: "sofa" });
+    await sit(page, true);
+    const stand = page.getByRole("button", { name: "levantar" });
+    await expect(stand).toBeVisible({ timeout: 30_000 });
+    const box = await stand.boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(48);
+    // a fala some pelo relógio de parede (no SwiftShader pode já ter saído): confere o pé da área das falas, onde ela mora
+    const floor = await page.locator("[data-game-subtitles]").evaluate((el) => el.getBoundingClientRect().bottom - parseFloat(getComputedStyle(el).paddingBottom));
+    expect(floor, "a fala não cai sobre o botão").toBeLessThanOrEqual((box?.y ?? 0) + 1);
+    await testInfo.attach("sentado", { body: await page.screenshot({ path: testInfo.outputPath("sentado.png") }), contentType: "image/png" });
+    await stand.tap();
+    await expect.poll(() => eyeY(page), { timeout: 40_000 }).toBeGreaterThan(1.58);
+    await expect(stand).toHaveCount(0);
   });
 });

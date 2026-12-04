@@ -48,16 +48,21 @@ function run(player: { update(dt: number): void }, seconds: number) {
 }
 
 describe("controlador · velocidade", () => {
-  it("anda 1,4 m/s e corre 2,6 m/s", async () => {
+  it("anda 1,4 m/s e aperta o passo a 2,2 m/s", async () => {
     const { engine, layer } = await world();
     const p = createPlayer(engine, layer, DEFAULT_SETTINGS);
     p.placeAt("entrada");
     const a = p.position;
     p.apply({ type: "move", x: 0, z: -1 });
+    run(p, 0.25); // a partida (0,15 s) fica fora da medida
+    const a2 = p.position;
     run(p, 0.5);
-    const b = p.position;
-    expect(Math.hypot(b.x - a.x, b.z - a.z)).toBeCloseTo(PLAYER.walk * 0.5, 2);
+    const b0 = p.position;
+    expect(Math.hypot(b0.x - a2.x, b0.z - a2.z)).toBeCloseTo(PLAYER.walk * 0.5, 2);
+    expect(Math.hypot(b0.x - a.x, b0.z - a.z)).toBeLessThan(PLAYER.walk * 0.75);
     p.apply({ type: "run", on: true });
+    run(p, 0.25);
+    const b = p.position;
     run(p, 0.5);
     const c = p.position;
     expect(Math.hypot(c.x - b.x, c.z - b.z)).toBeCloseTo(PLAYER.run * 0.5, 2);
@@ -71,15 +76,209 @@ describe("controlador · velocidade", () => {
     p.apply({ type: "run", on: true });
     p.apply({ type: "crouch", on: true });
     p.apply({ type: "move", x: 0, z: -1 });
+    run(p, 0.2);
     const a = p.position;
     run(p, 0.25);
-    const b = p.position;
-    expect(Math.hypot(b.x - a.x, b.z - a.z), "agachado anda devagar").toBeCloseTo(PLAYER.crouchSpeed * 0.25, 2);
+    const b0 = p.position;
+    expect(Math.hypot(b0.x - a.x, b0.z - a.z), "agachado anda devagar").toBeCloseTo(PLAYER.crouchSpeed * 0.25, 2);
     p.apply({ type: "crouch", on: false });
+    run(p, 0.2);
+    const b = p.position;
     run(p, 0.25);
     const c = p.position;
     expect(Math.hypot(c.x - b.x, c.z - b.z), "de pé com Shift: corre").toBeCloseTo(PLAYER.run * 0.25, 2);
     p.dispose();
+  });
+});
+
+describe("controlador · andar com aceleração (V0.3.1, R1)", () => {
+  /** Sem colisores: linha reta livre, para medir velocidade quadro a quadro. */
+  async function open(settings = DEFAULT_SETTINGS) {
+    const w = await world();
+    const p = createPlayer(w.engine, { ...w.layer, colliders: [] }, settings);
+    p.placeAt("entrada");
+    return { ...w, p };
+  }
+  const STEP = 0.005;
+  /** Avança `seconds` em passos de 5 ms e devolve a velocidade (m/s) do último. */
+  function speedAt(p: ReturnType<typeof createPlayer>, seconds: number) {
+    let v = 0;
+    for (let k = 0; k < Math.round(seconds / STEP); k++) {
+      const a = p.position;
+      p.update(STEP);
+      v = Math.hypot(p.position.x - a.x, p.position.z - a.z) / STEP;
+    }
+    return v;
+  }
+
+  it("acelera de 0 a 1,4 m/s em 0,15 s", async () => {
+    const { p } = await open();
+    p.apply({ type: "move", x: 0, z: -1 });
+    expect(speedAt(p, STEP), "o 1º quadro não sai na velocidade cheia").toBeLessThan(0.3);
+    const half = speedAt(p, 0.075 - STEP);
+    expect(half).toBeLessThan(1.2);
+    expect(half, "ease-out: na metade do tempo já passou da metade da velocidade").toBeGreaterThan(0.7);
+    const full = speedAt(p, 0.075);
+    expect(full).toBeGreaterThanOrEqual(1.38);
+    expect(full).toBeLessThanOrEqual(1.4 + 1e-6);
+    expect(speedAt(p, 0.3)).toBeCloseTo(1.4, 6);
+    p.dispose();
+  });
+
+  it("para em ≤ 0,10 s ao soltar", async () => {
+    const { p } = await open();
+    p.apply({ type: "move", x: 0, z: -1 });
+    speedAt(p, 0.4);
+    p.apply({ type: "move", x: 0, z: 0 });
+    const early = speedAt(p, 0.02);
+    expect(early, "não trava seco").toBeGreaterThan(0.4);
+    expect(early).toBeLessThan(1.4);
+    speedAt(p, 0.08);
+    const at = p.position;
+    speedAt(p, 0.3);
+    expect(Math.hypot(p.position.x - at.x, p.position.z - at.z)).toBeLessThan(1e-9);
+    p.dispose();
+  });
+
+  it("rápido é 2,2 m/s", async () => {
+    const { p } = await open();
+    p.apply({ type: "run", on: true });
+    p.apply({ type: "move", x: 0, z: -1 });
+    speedAt(p, 0.2);
+    expect(speedAt(p, 0.1)).toBeCloseTo(2.2, 6);
+    expect(PLAYER.run).toBe(2.2);
+    p.dispose();
+  });
+
+  it("o deslocamento não depende do tamanho do quadro", async () => {
+    const dist = async (dt: number) => {
+      const { p } = await open();
+      const a = p.position;
+      p.apply({ type: "move", x: 0, z: -1 });
+      for (let k = 0; k < Math.round(0.6 / dt); k++) p.update(dt);
+      const d = Math.hypot(p.position.x - a.x, p.position.z - a.z);
+      p.dispose();
+      return d;
+    };
+    expect(await dist(0.05)).toBeCloseTo(await dist(0.005), 6);
+  });
+});
+
+describe("controlador · balanço preso ao passo (V0.3.1, R2)", () => {
+  const DT = 1 / 60;
+  type Sample = { y: number; x: number; roll: number; step: boolean };
+  async function walk(opts: { fast?: boolean; metres?: number; settings?: typeof DEFAULT_SETTINGS } = {}) {
+    const w = await world();
+    let stepped = false;
+    let steps = 0;
+    const audio = { ...silentAudio, step: () => ((stepped = true), void steps++) };
+    const p = createPlayer(w.engine, { ...w.layer, colliders: [] }, opts.settings ?? DEFAULT_SETTINGS, { audio });
+    p.placeAt("entrada");
+    const start = p.position;
+    const samples: Sample[] = [];
+    if (opts.fast) p.apply({ type: "run", on: true });
+    p.apply({ type: "move", x: 0, z: -1 });
+    for (let k = 0; k < 2000 && Math.hypot(p.position.x - start.x, p.position.z - start.z) < (opts.metres ?? 10); k++) {
+      stepped = false;
+      p.update(DT);
+      const yaw = w.camera.rotation.y;
+      const pos = p.position;
+      // deslocamento lateral: a parte da câmera na direita do olhar
+      const x = (w.camera.position.x - pos.x) * Math.cos(yaw) - (w.camera.position.z - pos.z) * Math.sin(yaw);
+      samples.push({ y: w.camera.position.y - PLAYER.eye, x, roll: w.camera.rotation.z, step: stepped });
+    }
+    return { ...w, p, samples, steps: () => steps };
+  }
+  const minima = (s: Sample[], depth: number) => s.filter((v, i) => i > 0 && i < s.length - 1 && v.y < s[i - 1].y && v.y <= s[i + 1].y && v.y < -depth / 2).length;
+
+  for (const [name, fast, depth] of [["andando", false, 0.014], ["rápido", true, 0.022]] as const) {
+    it(`em 10 m andados, descidas do balanço = passos tocados ±1 (${name})`, async () => {
+      const { p, samples, steps } = await walk({ fast });
+      expect(steps()).toBeGreaterThan(8);
+      expect(Math.abs(minima(samples, depth) - steps()), `descidas ${minima(samples, depth)} × passos ${steps()}`).toBeLessThanOrEqual(1);
+      // no instante do som a cabeça está no fundo da descida
+      for (const s of samples.filter((v) => v.step)) expect(s.y).toBeLessThan(-depth * 0.95);
+      const ys = samples.map((v) => v.y);
+      expect(Math.min(...ys)).toBeCloseTo(-depth, 3);
+      expect(Math.max(...ys)).toBeLessThanOrEqual(0.0031);
+      expect(Math.max(...samples.map((v) => Math.abs(v.x)))).toBeCloseTo(depth * 0.45, 3);
+      const roll = Math.max(...samples.map((v) => Math.abs(v.roll)));
+      expect(roll).toBeGreaterThan(0);
+      expect(roll).toBeLessThanOrEqual((0.2 * Math.PI) / 180 + 1e-9);
+      p.dispose();
+    });
+  }
+
+  it("o lado alterna a cada passo (um ciclo lateral a cada dois)", async () => {
+    const { p, samples } = await walk({ metres: 6 });
+    const sides: number[] = [];
+    let peak = 0;
+    for (const s of samples) {
+      if (Math.abs(s.x) > Math.abs(peak)) peak = s.x;
+      if (s.step) {
+        sides.push(Math.sign(peak));
+        peak = 0;
+      }
+    }
+    const tail = sides.slice(1);
+    expect(tail.length).toBeGreaterThan(3);
+    tail.forEach((v, i) => i > 0 && expect(v).toBe(-tail[i - 1]));
+    p.dispose();
+  });
+
+  it("parado: só a respiração, 3 mm a 0,22 Hz", async () => {
+    const w = await world();
+    const p = createPlayer(w.engine, w.layer, DEFAULT_SETTINGS);
+    p.placeAt("entrada");
+    const ys: number[] = [];
+    for (let k = 0; k < 20 * 60; k++) {
+      p.update(DT);
+      ys.push(w.camera.position.y - PLAYER.eye);
+    }
+    expect(Math.max(...ys)).toBeCloseTo(0.003, 5);
+    expect(Math.min(...ys)).toBeCloseTo(-0.003, 5);
+    const ups = ys.filter((v, i) => i > 0 && ys[i - 1] < 0 && v >= 0).length;
+    expect(ups).toBeGreaterThanOrEqual(3);
+    expect(ups).toBeLessThanOrEqual(5); // 0,22 Hz × 20 s = 4,4
+    p.dispose();
+  });
+
+  it("parar assenta o balanço sem salto", async () => {
+    const { p, camera } = await walk({ metres: 1.3 });
+    p.apply({ type: "move", x: 0, z: 0 });
+    let prev = camera.position.y;
+    for (let k = 0; k < 60; k++) {
+      p.update(DT);
+      expect(Math.abs(camera.position.y - prev)).toBeLessThan(0.004);
+      prev = camera.position.y;
+    }
+    expect(Math.abs(camera.rotation.z)).toBeLessThan(1e-9);
+    p.dispose();
+  });
+
+  it("bob desligado ou reduzido: deslocamento 0", async () => {
+    const check = async (settings: typeof DEFAULT_SETTINGS) => {
+      const { p, samples, steps } = await walk({ metres: 3, settings });
+      expect(steps(), "os passos seguem soando").toBeGreaterThan(2);
+      for (const s of samples) {
+        expect(s.y).toBe(0);
+        expect(Math.abs(s.x)).toBeLessThan(1e-12);
+        expect(Math.abs(s.roll)).toBe(0);
+      }
+      p.dispose();
+    };
+    await check({ ...DEFAULT_SETTINGS, bob: false });
+    const mq = Object.assign(new EventTarget(), { matches: true });
+    const g = globalThis as unknown as { window?: unknown };
+    const had = "window" in g;
+    const prev = g.window;
+    g.window = { matchMedia: () => mq };
+    try {
+      await check(DEFAULT_SETTINGS);
+    } finally {
+      if (had) g.window = prev;
+      else delete g.window;
+    }
   });
 });
 
@@ -526,5 +725,67 @@ describe("controlador · sentar e virar (V0.2.3, controles R3/R4)", () => {
       if (had) g.window = prev;
       else delete g.window;
     }
+  });
+});
+
+describe("controlador · sentado (V0.3.1, R9)", () => {
+  const SENS = PLAYER.sensitivity;
+  const FRONT = { x: 1, z: 0 };
+  const FRONT_YAW = -Math.PI / 2;
+  const deg = (r: number) => (r * 180) / Math.PI;
+  async function sat() {
+    const w = await world();
+    const p = createPlayer(w.engine, w.layer, DEFAULT_SETTINGS, { still: true });
+    p.placeAt("entrada");
+    p.setSeated(true, { x: p.position.x + 2, y: PLAYER.seatedEye, z: p.position.z }, FRONT);
+    run(p, 1);
+    const look = (dx: number, dy: number) => {
+      p.apply({ type: "look", dx: dx / SENS, dy: dy / SENS });
+      p.update(0.001);
+    };
+    return { ...w, p, look };
+  }
+
+  it("o olhar não passa de ±100° da frente do assento nem de −45°/+60°", async () => {
+    const { p, camera, look } = await sat();
+    look(-10, -10); // tudo para a esquerda e para cima
+    expect(deg(camera.rotation.y - FRONT_YAW)).toBeCloseTo(100, 4);
+    expect(deg(camera.rotation.x)).toBeCloseTo(60, 4);
+    look(10, 10);
+    look(10, 10);
+    expect(deg(camera.rotation.y - FRONT_YAW)).toBeCloseTo(-100, 4);
+    expect(deg(camera.rotation.x)).toBeCloseTo(-45, 4);
+    p.lookAt(p.position.x - 2, 3, p.position.z + 0.1, 0); // o ciclo para algo atrás do encosto
+    expect(Math.abs(deg(camera.rotation.y - FRONT_YAW))).toBeLessThanOrEqual(100 + 1e-4);
+    expect(deg(camera.rotation.x)).toBeLessThanOrEqual(60 + 1e-4);
+    p.dispose();
+  });
+
+  it("levantar (movimento) devolve os limites de pé; uma viagem também levanta", async () => {
+    const { p, camera, look } = await sat();
+    p.apply({ type: "move", x: 0, z: -1 });
+    p.apply({ type: "move", x: 0, z: 0 });
+    expect(p.seated).toBe(false);
+    look(10, 10);
+    expect(deg(camera.rotation.x)).toBeCloseTo(deg(PLAYER.pitchMin), 3);
+    p.setSeated(true, undefined, FRONT);
+    void p.goTo("mesa");
+    expect(p.seated).toBe(false);
+    p.dispose();
+  });
+
+  it("sentar logo depois de andar não levanta pela inércia", async () => {
+    const w = await world();
+    const p = createPlayer(w.engine, w.layer, DEFAULT_SETTINGS);
+    p.placeAt("entrada");
+    p.apply({ type: "move", x: 0, z: -1 });
+    run(p, 0.3);
+    p.apply({ type: "move", x: 0, z: 0 });
+    p.setSeated(true);
+    const at = p.position;
+    run(p, 0.5);
+    expect(p.seated).toBe(true);
+    expect(p.position).toEqual(at);
+    p.dispose();
   });
 });

@@ -6,26 +6,40 @@ import type { SaveV1, Settings } from "../save/schema";
 import { moveWithCollision, segmentClear, type Box2, type Vec2 } from "../world/collision";
 import { nearestPlace, pathBetween, type Place } from "../world/places";
 import { pickTarget, rayHit, type Target } from "../interaction/targeting";
-import { stepInterval } from "../audio/footsteps";
+import { createStepClock, GAIT_SPEED, strideLength, type Gait } from "../audio/footsteps";
 import { surfaceAt } from "../world/surfaces";
+import { clampSeatLook } from "../runtime/seat";
 import { createAim, stepAim } from "./aim";
 import { createHands, type Hands, type HandsUpdate } from "./hands";
 import type { PhoneKind } from "./phone";
 
 /**
  * Jogador em primeira pessoa (valores do brief da T8, verbatim):
- * andar 1,4 m/s · correr 2,6 m/s · agachar baixa o olho de 1,6 para 1,05 m · espiar (Z/X) inclina 12° e desloca
+ * andar 1,4 m/s · apertar o passo 2,2 m/s (controles R1) · agachar baixa o olho de 1,6 para 1,05 m · espiar (Z/X) inclina 12° e desloca
  * 0,28 m para o lado sem atravessar colisão · raio 0,22 · sensibilidade 0,0022 × settings.sensitivity.
  * - `goTo(lugar)` anda pelo grafo (`pathBetween`) com as mesmas velocidades; mexer-se (WASD) cancela e resolve
  *   `false`. Com movimento reduzido, escurece, teleporta e clareia.
+ * - Andar livre parte em 0,15 s e para em 0,10 s (ease-out); rotas seguem em velocidade constante.
+ * - O balanço lê a mesma fase da passada que o som (R2): uma descida por passo, no instante dele.
+ * - Sentado, o olhar tem limite (R9); qualquer passo ou rota levanta.
  * - O balanço da câmera e das mãos some com `settings.bob` desligado ou com movimento reduzido.
  * - Colisão: círculo no plano XZ contra `layer.colliders` (paredes e móveis já vêm como caixas).
  */
 
 export const PLAYER = {
-  walk: 1.4,
-  run: 2.6,
-  crouchSpeed: 0.8,
+  walk: GAIT_SPEED.walk,
+  run: GAIT_SPEED.run,
+  crouchSpeed: GAIT_SPEED.crouch,
+  /** Partida e parada do andar livre, em segundos (R1). */
+  accelSeconds: 0.15,
+  stopSeconds: 0.1,
+  /** Balanço (R2): descida andando e apertando o passo (m), lateral em fração dela, rolagem máxima. */
+  bobWalk: 0.014,
+  bobRun: 0.022,
+  bobSide: 0.45,
+  bobRollDeg: 0.2,
+  breath: 0.003,
+  breathHz: 0.22,
   eye: 1.6,
   /** Olho sentado no sofá (B16). */
   seatedEye: 1.12,
@@ -101,9 +115,9 @@ export type Player = {
   /**
    * Senta (a câmera desce) ou levanta; qualquer passo ou rota levanta sozinho. Com `look`, ao sentar o olhar vira para o ponto
    * (controles R3: "chegar a um lugar escolhido") na duração da R4 (`autoTurnSeconds`), smoothstep; cede a qualquer olhar ou passo;
-   * com movimento reduzido, corte.
+   * com movimento reduzido, corte. `front` é a direção da frente do assento (limite do olhar, R9); sem ela vale o rumo de `look`.
    */
-  setSeated(on: boolean, look?: { x: number; y: number; z: number }): void;
+  setSeated(on: boolean, look?: { x: number; y: number; z: number }, front?: Vec2): void;
   readonly seated: boolean;
 };
 
@@ -124,6 +138,18 @@ const angDiff = (a: number, b: number) => {
   return d;
 };
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+/** O quanto a velocidade que dá a amplitude do balanço pode mudar por segundo (m/s²): parar de súbito não é salto. */
+const GAIT_SLEW = 14;
+/** Descida do balanço para a velocidade em que se anda de fato (m/s). */
+const bobDepth = (speed: number) =>
+  speed <= PLAYER.walk
+    ? (PLAYER.bobWalk * speed) / PLAYER.walk
+    : PLAYER.bobWalk + (PLAYER.bobRun - PLAYER.bobWalk) * Math.min(1, (speed - PLAYER.walk) / (PLAYER.run - PLAYER.walk));
+/** Rampa ease-out (quadrática) de uma velocidade a outra: valor no instante `t` e distância percorrida até ele. */
+type Ramp = { fx: number; fz: number; tx: number; tz: number; t: number; dur: number };
+const STILL_RAMP: Ramp = { fx: 0, fz: 0, tx: 0, tz: 0, t: 0, dur: PLAYER.stopSeconds };
+const rampAt = (from: number, to: number, t: number, dur: number) => to + (from - to) * (1 - Math.min(1, t / dur)) ** 2;
+const rampDistance = (from: number, to: number, t: number, dur: number) => to * t + ((from - to) * dur * (1 - (1 - Math.min(1, t / dur)) ** 3)) / 3;
 /** Giro maior que isto num quadro é salto (teleporte, rota reduzida): não é velocidade de câmera, a mão não reage. */
 const LOOK_JUMP = 1.5;
 
@@ -183,15 +209,19 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
   /** Shift segurado; correr de fato é `runHeld && !crouch` (soltar o C com Shift ainda apertado volta a correr). */
   let runHeld = false;
   let crouch = false;
-  /** Sentado no sofá (B16): olho baixo até andar. */
+  /** Sentado no sofá (B16): olho baixo até andar. `seatFront` é o yaw da frente do assento (limite do olhar, R9). */
   let seated = false;
+  let seatFront = 0;
   const targetEye = () => (crouch ? PLAYER.crouchEye : seated ? PLAYER.seatedEye : PLAYER.eye);
   const isRunning = () => runHeld && !crouch;
   let peekTarget = 0;
   let peek = 0;
-  let bob = 0;
-  /** Metros andados desde o último passo (som). */
-  let walked = 0;
+  /** A fase da passada: o som e o balanço leem a mesma (R2). */
+  const stride = createStepClock();
+  /** Velocidade de fato (suavizada), que dá a amplitude do balanço. */
+  let gaitSpeed = 0;
+  /** Velocidade do andar livre nos eixos de tela (x direita, z para trás). */
+  let ramp: Ramp = STILL_RAMP;
   let moving = false;
   let time = 0;
   let route: Route | null = null;
@@ -252,6 +282,8 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
 
   const startRoute = (pts: Vec2[], face: Route["face"], target: string | null, run: boolean): Promise<boolean> => {
     cancelRoute();
+    ramp = STILL_RAMP;
+    seated = false;
     return new Promise<boolean>((resolve) => {
       route = { pts, i: 0, face, run, phase: reduced ? "fadeOut" : "walk", t: 0, target, resolve };
     });
@@ -335,15 +367,24 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
 
   const stepFree = (dt: number): boolean => {
     const len = Math.hypot(move.x, move.z);
-    if (len < 1e-6) return false;
     const speed = crouch ? PLAYER.crouchSpeed : isRunning() ? PLAYER.run : PLAYER.walk;
-    const mx = move.x / Math.max(1, len);
-    const mz = move.z / Math.max(1, len);
+    const k = len < 1e-6 ? 0 : speed / Math.max(1, len);
+    const tx = move.x * k;
+    const tz = move.z * k;
+    if (tx !== ramp.tx || tz !== ramp.tz) {
+      // alvo novo (tecla, andadura): a rampa recomeça da velocidade de agora
+      ramp = { fx: rampAt(ramp.fx, ramp.tx, ramp.t, ramp.dur), fz: rampAt(ramp.fz, ramp.tz, ramp.t, ramp.dur), tx, tz, t: 0, dur: k === 0 ? PLAYER.stopSeconds : PLAYER.accelSeconds };
+    }
+    const t = ramp.t + dt;
+    const mx = rampDistance(ramp.fx, ramp.tx, t, ramp.dur) - rampDistance(ramp.fx, ramp.tx, ramp.t, ramp.dur);
+    const mz = rampDistance(ramp.fz, ramp.tz, t, ramp.dur) - rampDistance(ramp.fz, ramp.tz, ramp.t, ramp.dur);
+    ramp.t = t;
+    if (Math.hypot(mx, mz) < 1e-9) return false;
     const sy = Math.sin(yaw);
     const cy = Math.cos(yaw);
     // direita = (cos, −sin); frente = (−sin, −cos); move.z −1 é para a frente
-    const dx = (cy * mx + sy * mz) * speed * dt;
-    const dz = (-sy * mx + cy * mz) * speed * dt;
+    const dx = cy * mx + sy * mz;
+    const dz = -sy * mx + cy * mz;
     const next = moveWithCollision(pos, { x: dx, z: dz }, PLAYER.radius, boxes, NO_BOUNDS);
     const moved = Math.hypot(next.x - pos.x, next.z - pos.z) > 1e-5;
     pos = next;
@@ -380,6 +421,9 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
   /** Virada suave do olhar (ciclo de alvos). */
   let turn: { y0: number; dy: number; p0: number; dp: number; t: number; dur: number } | null = null;
 
+  /** Ângulo do balanço a partir da fase da passada (câmera e mãos). */
+  const bobAngle = () => Math.PI * (stride.phase + 0.5);
+
   const applyCamera = () => {
     const fixed = focusPose ?? pose;
     if (fixed) {
@@ -388,10 +432,14 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
       camera.updateMatrixWorld();
       return;
     }
-    const amp = sway && moving ? (crouch ? 0.012 : isRunning() || route?.run ? 0.04 : 0.022) : 0;
-    const bobY = -Math.abs(Math.sin(bob)) * amp;
-    const bobX = Math.cos(bob) * amp * 0.45;
-    const breath = sway ? Math.sin(time * 1.4) * 0.003 : 0;
+    const amp = sway ? bobDepth(gaitSpeed) : 0;
+    const walking = Math.min(1, gaitSpeed / PLAYER.walk);
+    const swing = bobAngle();
+    // no instante do passo o seno é ±1 (fundo da descida); o lado troca a cada passo
+    const bobY = -(Math.sin(swing) ** 2) * amp;
+    const bobX = Math.cos(swing) * amp * PLAYER.bobSide;
+    // respiração é de quem está parado: some enquanto se anda
+    const breath = sway ? Math.sin(time * Math.PI * 2 * PLAYER.breathHz) * PLAYER.breath * (1 - walking) : 0;
     // espiar: desloca para o lado (direita da câmera) até onde a colisão deixa, e inclina
     const right = { x: Math.cos(yaw), z: -Math.sin(yaw) };
     const want = { x: right.x * peek * PLAYER.peekShift, z: right.z * peek * PLAYER.peekShift };
@@ -399,7 +447,7 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
     const ox = allowed.x - pos.x;
     const oz = allowed.z - pos.z;
     camera.position.set(pos.x + Math.cos(yaw) * bobX + ox, eye + bobY + breath, pos.z - Math.sin(yaw) * bobX + oz);
-    const roll = (-peek * PLAYER.peekDeg * Math.PI) / 180 + (sway && moving ? Math.cos(bob) * 0.005 : 0);
+    const roll = (-peek * PLAYER.peekDeg * Math.PI) / 180 + (sway ? (Math.cos(swing) * walking * PLAYER.bobRollDeg * Math.PI) / 180 : 0);
     camera.rotation.set(pitch, yaw, roll, "YXZ");
     camera.updateMatrixWorld();
   };
@@ -430,15 +478,23 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
       const dz = z - pos.z;
       const targetYaw = yawOf(dx, dz);
       const targetPitch = clamp(Math.atan2(y - eye, Math.hypot(dx, dz)), PLAYER.pitchMin, PLAYER.pitchMax);
+      let dy = angDiff(targetYaw, yaw);
+      let dp = targetPitch - pitch;
+      if (seated) {
+        // sentado, o giro vai pela frente do assento (nunca por trás do encosto) e para no limite
+        const to = clampSeatLook({ yaw, pitch }, { yaw: angDiff(targetYaw, seatFront) - angDiff(yaw, seatFront), pitch: dp }, seatFront);
+        dy = to.yaw - yaw;
+        dp = to.pitch - pitch;
+      }
       if (seconds <= 0 || reduced) {
         turn = null;
-        yaw = targetYaw;
-        pitch = targetPitch;
+        yaw += dy;
+        pitch += dp;
         lookKnown = false;
         applyCamera();
         return;
       }
-      turn = { y0: yaw, dy: angDiff(targetYaw, yaw), p0: pitch, dp: targetPitch - pitch, t: 0, dur: seconds };
+      turn = { y0: yaw, dy, p0: pitch, dp, t: 0, dur: seconds };
     },
     updateSettings(next) {
       bobSetting = next.bob;
@@ -462,6 +518,9 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
       ({ yaw, pitch } = faceOf(p));
       lookKnown = false;
       seated = false;
+      ramp = STILL_RAMP;
+      gaitSpeed = 0;
+      stride.rest();
       eye = targetEye();
       setPlace(id);
       applyCamera();
@@ -470,8 +529,8 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
       if (disposed) return;
       if (!still) time += dt;
       const was = { x: pos.x, z: pos.z };
-      // a velocidade nominal é a de antes do quadro (a rota pode terminar dentro dele)
-      const nominal = route ? (route.run ? PLAYER.run : PLAYER.walk) : crouch ? PLAYER.crouchSpeed : isRunning() ? PLAYER.run : PLAYER.walk;
+      // a andadura é a de antes do quadro (a rota pode terminar dentro dele)
+      const gait: Gait = route ? (route.run ? "run" : "walk") : crouch ? "crouch" : isRunning() ? "run" : "walk";
       const fromRoute = route ? stepRoute(dt) : false;
       const fromFree = route ? false : stepFree(dt);
       moving = fromRoute || fromFree;
@@ -486,16 +545,13 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
       if (moving && seated) seated = false;
       eye += (targetEye() - eye) * Math.min(1, dt * 5);
       peek += (peekTarget - peek) * Math.min(1, dt * 8);
-      if (moving) bob += dt * (crouch ? 6 : isRunning() || route?.run ? 12 : 8.5);
-      // Passos pela distância andada (não pelo balanço da câmera): um passo a cada `velocidade × stepInterval` metros.
-      const stride = nominal * stepInterval(nominal, crouch && !route);
+      // Passos pela distância andada: um a cada passada da andadura; o balanço lê a mesma fase.
+      const metres = moving ? Math.hypot(pos.x - was.x, pos.z - was.z) : 0;
+      const actual = dt > 0 ? metres / dt : 0;
+      gaitSpeed += clamp(actual - gaitSpeed, -GAIT_SLEW * dt, GAIT_SLEW * dt);
       if (moving) {
-        walked += Math.hypot(pos.x - was.x, pos.z - was.z);
-        if (walked >= stride) {
-          walked %= stride;
-          opts.audio?.step(surfaceAt(pos, layer.surfaces, "granilite"), crouch && !route ? 0.55 : isRunning() || route?.run ? 1.2 : 1);
-        }
-      } else walked = stride * 0.5; // parar e voltar a andar: o 1º passo vem depois de meia passada
+        if (stride.advance(metres, strideLength(gait))) opts.audio?.step(surfaceAt(pos, layer.surfaces, "granilite"), gait === "crouch" ? 0.55 : gait === "run" ? 1.2 : 1);
+      } else if (gaitSpeed === 0) stride.rest(); // parar e voltar a andar: o 1º passo vem depois de meia passada
       applyCamera();
       // o corpo de sombra fica nos pés, virado para onde se olha
       hands.body.position.set(pos.x, 0, pos.z);
@@ -512,7 +568,7 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
       }
       handsIn.moving = moving;
       handsIn.run = isRunning() || !!route?.run;
-      handsIn.bob = bob;
+      handsIn.bob = bobAngle();
       handsIn.crouch = crouch;
       handsIn.panel = panel;
       handsIn.aiming = aiming;
@@ -533,9 +589,13 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
       lookKnown = true;
       hands.update(dt, handsIn);
     },
-    setSeated(on, look) {
+    setSeated(on, look, front) {
       seated = on;
-      if (!on || !look || disposed || route) return;
+      if (!on) return;
+      // senta parado: o resto da rampa de quem acabou de soltar a tecla não levanta ninguém
+      ramp = STILL_RAMP;
+      seatFront = front ? yawOf(front.x, front.z) : look ? yawOf(look.x - pos.x, look.z - pos.z) : yaw;
+      if (!look || disposed || route) return;
       // o olhar mira o ponto a partir do olho SENTADO (o de destino), não do que ainda está descendo
       const dx = look.x - pos.x;
       const dz = look.z - pos.z;
@@ -570,8 +630,11 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
         case "look":
           if (route) return;
           turn = null;
-          yaw -= a.dx * sens;
-          pitch = clamp(pitch - a.dy * sens, PLAYER.pitchMin, PLAYER.pitchMax);
+          if (seated) ({ yaw, pitch } = clampSeatLook({ yaw, pitch }, { yaw: -a.dx * sens, pitch: -a.dy * sens }, seatFront));
+          else {
+            yaw -= a.dx * sens;
+            pitch = clamp(pitch - a.dy * sens, PLAYER.pitchMin, PLAYER.pitchMax);
+          }
           return;
         case "run":
           runHeld = a.on;

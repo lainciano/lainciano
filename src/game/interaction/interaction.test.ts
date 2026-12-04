@@ -492,3 +492,74 @@ describe("interação · segurar por toque (T12)", () => {
     expect(w.acted).toEqual([]);
   });
 });
+
+describe("interação · sentado: levantar (V0.3.1, R9)", () => {
+  /** O "assento" do teste: a mesa; acionar senta o jogador. */
+  async function sat() {
+    const w = await setup();
+    w.act.mockImplementation((o: InteractiveObject) => {
+      w.acted.push(o.id);
+      if (o.id === "bilhete") w.player.setSeated(true);
+    });
+    w.player.placeAt("mesa");
+    lookAtObject(w, "bilhete");
+    w.step(0.6);
+    w.it.press();
+    w.step(0.8);
+    expect(w.player.seated).toBe(true);
+    // o olho desceu: mira o assento de novo
+    lookAtObject(w, "bilhete");
+    w.step(0.6);
+    return w;
+  }
+
+  it("mirando o próprio assento, o aviso é “levantar” e E levanta sem agir", async () => {
+    const w = await sat();
+    expect(w.player.aimedId).toBe("bilhete");
+    expect(w.lastPrompt()).toEqual({ text: "levantar", key: "press", progress: null });
+    w.it.press();
+    expect(w.player.seated).toBe(false);
+    expect(w.acted).toEqual(["bilhete"]);
+  });
+
+  it("sem alvo, o aviso é “levantar” e E levanta em vez de ciclar; Q segue ciclando", async () => {
+    const w = await sat();
+    w.player.lookAt(w.player.position.x, 3, w.player.position.z - 1, 0);
+    w.step(0.6);
+    expect(w.player.aimedId).toBeNull();
+    expect(w.lastPrompt()?.text).toBe("levantar");
+    w.it.cycle();
+    expect(w.player.seated).toBe(true);
+    w.player.lookAt(w.player.position.x, 3, w.player.position.z - 1, 0);
+    w.step(0.6);
+    w.it.press();
+    expect(w.player.seated).toBe(false);
+    w.step(0.1);
+    expect(w.lastPrompt()).toBeNull();
+  });
+
+  it("mirando outro objeto ao alcance, E age nele e continua sentado", async () => {
+    const w = await sat();
+    lookAtObject(w, "caderno");
+    w.step(0.6);
+    expect(w.player.aimedId).toBe("caderno");
+    expect(w.lastPrompt()?.text).not.toBe("levantar");
+    w.it.press();
+    expect(w.acted).toEqual(["bilhete", "caderno"]);
+    expect(w.player.seated).toBe(true);
+  });
+
+  it("painel aberto esconde o aviso; no toque não há aviso (há o botão da casca)", async () => {
+    const w = await sat();
+    w.it.setPanel(true);
+    w.step(0.1);
+    expect(w.lastPrompt()).toBeNull();
+    const t = await setup({ coarse: true });
+    t.act.mockImplementation(() => void t.player.setSeated(true));
+    t.player.placeAt("mesa");
+    t.it.activate(t.layer.objects.find((o) => o.id === "bilhete") as InteractiveObject);
+    t.step(0.6);
+    expect(t.player.seated).toBe(true);
+    expect(t.lastPrompt()).toBeNull();
+  });
+});

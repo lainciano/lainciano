@@ -15,6 +15,7 @@ import Reader from "./Reader";
 import Prompt from "./Prompt";
 import type { ReaderView } from "./readerFlow";
 import Subtitles from "./Subtitles";
+import { STRINGS } from "./strings";
 import { lineDuration } from "./subtitles";
 import { createLineQueue, tierOf, TIER } from "./lineQueue";
 import "./shell.css";
@@ -105,6 +106,7 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
   const [reticle, setReticle] = useState<"off" | "idle" | "hot">("off");
   const [examine, setExamine] = useState<ExamineInfo | null>(null);
   const [focusOpen, setFocusOpen] = useState(false);
+  const [seated, setSeated] = useState(false);
   // Ponteiro grosso (toque): rótulos sem tecla. Decidido uma vez, ao abrir (o jogo só abre no cliente).
   const [coarse] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true);
   useGameSession();
@@ -191,6 +193,7 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
           setPlaces(null);
           setReticle("off");
           setPaused(false);
+          setSeated(false);
         }
       },
       restored: () => {
@@ -222,6 +225,9 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
       },
       examine: (info: ExamineInfo | null) => {
         if (!signal.aborted) setExamine(info);
+      },
+      seated: (on: boolean) => {
+        if (!signal.aborted) setSeated(on);
       },
       focus: (open: boolean) => {
         if (!signal.aborted) setFocusOpen(open);
@@ -382,6 +388,11 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
       {coarse && status === "live" && focusOpen && !examine && !reader && !phone && (
         <button type="button" data-game-focus-close className="focus-ring" onClick={() => sessionRef.current?.closeFocus()}>
           {labels.examineClose}
+        </button>
+      )}
+      {coarse && seated && status === "live" && !focusOpen && !examine && !reader && !phone && !places && (
+        <button type="button" data-game-stand className="focus-ring" onClick={() => sessionRef.current?.standUp()}>
+          {STRINGS.standUp}
         </button>
       )}
       {coarse && status === "live" && !focusOpen && !examine && !reader && !phone && !places && (

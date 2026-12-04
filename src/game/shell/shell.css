@@ -945,8 +945,10 @@
   stroke-width: 1.5;
 }
 
-/* Painel de foco no toque (V0.1, R15): "fechar" ≥ 48 px na área segura, no pé e ao centro ("sair do jogo" fica no alto à direita). */
-[data-game-focus-close] {
+/* Painel de foco no toque (V0.1, R15): "fechar" ≥ 48 px na área segura, no pé e ao centro ("sair do jogo" fica no alto à
+   direita). Sentado (R9), o "levantar" ocupa o mesmo lugar, entre os botões do toque. */
+[data-game-focus-close],
+[data-game-stand] {
   position: absolute;
   left: 50%;
   bottom: max(var(--space-sm), env(safe-area-inset-bottom));
@@ -963,4 +965,9 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   pointer-events: auto;
+}
+
+/* Com o "levantar" no pé, a fala sobe para não cair em cima dele. */
+[data-game-shell]:has([data-game-stand]) [data-game-subtitles] {
+  padding-bottom: calc(var(--tap-close) + 2 * var(--space-sm) + env(safe-area-inset-bottom));
 }

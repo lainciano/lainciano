@@ -61,6 +61,8 @@ export type SessionUi = InteractionUi &
     restored(): void;
     paused(on: boolean): void;
     say(line: Line): void;
+    /** Sentou (`true`) ou levantou. */
+    seated(on: boolean): void;
   };
 
 export type Session = {
@@ -75,6 +77,8 @@ export type Session = {
   phoneNav(a: PhoneAction): void;
   /** Celular: fechar pelo botão da casca. */
   closePhone(): void;
+  /** Toque: o botão "levantar" da casca. */
+  standUp(): void;
   /** Toque: abre o celular / a lista de lugares pelos botões da casca (só andando, sem painel). */
   openPhone(): void;
   openPlaces(): void;
@@ -161,8 +165,11 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
   let layerId: string = save.get().layer;
   let disconnected = false;
   const cleanups: (() => void)[] = [];
-  /** Sentou/levantou: a trilha baixa e volta (também quando o controlador levanta sozinho). */
-  const seat = createSeatWatch((on) => audio.hush(on));
+  /** Sentou/levantou: a trilha baixa e volta, e a casca mostra o "levantar" no toque (também quando o controlador levanta sozinho). */
+  const seat = createSeatWatch((on) => {
+    audio.hush(on);
+    ui.seated(on);
+  });
   /** Contexto perdido: o engine (canvas e slot) fica de pé só para ouvir a restauração; `teardown` o solta. */
   let heldEngine: Engine | null = null;
 
@@ -330,8 +337,8 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
       if (save.get().flags[readFlag(doc.id)] !== true) save.patch({ flags: { [readFlag(doc.id)]: true } });
       panels.openReader(doc);
     },
-    sit: (on, look) => {
-      player?.setSeated(on, look);
+    sit: (on, look, front) => {
+      player?.setSeated(on, look, front);
       seat.update(on);
     },
     focus: (panel) => panels.openFocus(panel),
@@ -708,6 +715,11 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     phoneNav(a) {
       // Tecla ou clique na casca: é gesto, o mouse pode travar de novo se o celular fechou e a pilha esvaziou.
       if (phone.nav(a).emptied) input?.panelClosed();
+    },
+    standUp() {
+      if (mode() !== "walk" || !player) return;
+      player.setSeated(false);
+      seat.update(false);
     },
     openPhone() {
       if (mode() === "walk") phone.open();
