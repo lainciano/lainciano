@@ -46,3 +46,9 @@ export function createPauseGate(mode: () => InputMode, onChange: (frozen: boolea
     },
   };
 }
+
+/**
+ * O aviso "pausado" esconde as falas, então só vai à tela com o mundo de fato parado (e a fila de falas segurada): com
+ * um painel aberto pelo teclado ele sai, e nenhuma fala corre ou expira invisível.
+ */
+export const pauseNotice = (unlocked: boolean, frozen: boolean): boolean => unlocked && frozen;

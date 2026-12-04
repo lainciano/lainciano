@@ -8,6 +8,7 @@ import type { ExamineInfo, PlaceItem, Session, SessionStatus } from "../runtime/
 import type { PhoneRect, PhoneView } from "../runtime/phone";
 import type { Settings } from "../save/schema";
 import { hudRequested, labRequested } from "../runtime/debug";
+import { pauseNotice } from "../runtime/pause";
 import { createRecoveryLimiter } from "../runtime/recovery";
 import ExamineCard from "./ExamineCard";
 import Phone from "./Phone";
@@ -89,6 +90,7 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
   const [hud] = useState(() => typeof window !== "undefined" && !labRequested(window.location.search) && hudRequested(window.location.search));
   const [places, setPlaces] = useState<PlaceItem[] | null>(null);
   const [paused, setPaused] = useState(false);
+  const [held, setHeld] = useState(false);
   const [line, setLine] = useState<Line | null>(null);
   const [lineSeq, setLineSeq] = useState(0);
   const [reader, setReader] = useState<ReaderView | null>(null);
@@ -200,6 +202,7 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
           setReticle("off");
           setAnnouncement(null);
           setPaused(false);
+          setHeld(false);
           setSeated(false);
           setRotate(false);
         }
@@ -217,6 +220,7 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
       hold: (on: boolean) => {
         if (signal.aborted) return;
         heldNow = on;
+        setHeld(on);
         syncHold();
       },
       say: (l: Line) => {
@@ -465,7 +469,7 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
         at={prompt?.at ?? null}
         announcement={announcement}
       />
-      <Subtitles line={line} seq={lineSeq} reduced={reduced} notice={paused ? labels.paused : null} />
+      <Subtitles line={line} seq={lineSeq} reduced={reduced} notice={pauseNotice(paused, held) ? labels.paused : null} />
       <div data-game-overlay>
         {examine && <ExamineCard title={examine.title} text={examine.text} closeLabel={labels.examineClose} showKeys={!coarse} onClose={() => sessionRef.current?.closeExamine()} />}
       </div>

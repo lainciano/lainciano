@@ -13,7 +13,8 @@ import { createTouchGestures, type TouchHooks } from "./touchGestures";
  * - Mouse (ponteiro fino): o clique na cena trava o ponteiro (`requestPointerLock`); travado, mover olha, o botão
  *   esquerdo é `interact` e o direito, num painel, é `back`. Cada clique tenta travar de novo; só depois de 3
  *   falhas seguidas (ou de uma falha sem nunca ter travado) arrastar também olha, e o "pausado" sai da tela
- *   (`onPause(false)`). Perder o travamento sem pedir (Esc do navegador) chama `onPause(true)`.
+ *   (`onPause(false)`). Perder o travamento sem pedir (Esc do navegador) chama `onPause(true)`; em aparelho que
+ *   também tem toque, tocar no palco retoma (`onPause(false)`, sem travar; andando, esse toque não faz mais nada).
  *   Abrir um painel com o mouse travado solta o mouse e lembra; fechar (E, ⌫, L ou botão direito) trava de novo no
  *   MESMO gesto (bíblia 12b.5). Painel fechado ou aberto fora de uma entrada (clique na lista; um segurar que
  *   completa no quadro): o shell chama `panelClosed()`/`panelOpened()` no próprio gesto. Toda entrada ressincroniza
@@ -89,7 +90,12 @@ export function bindInput(target: HTMLElement, onAction: (a: Action) => void, op
 
   /* ------------------------------------------------ ponteiro travado */
   let relock = false;
-  const lock = createPointerLock({ target, doc, coarse: opts.coarse, walking: () => mode() === "walk", onPause: opts.onPause, onGrab: () => gestures.drop(), onLost: () => releaseAll(), on });
+  let paused = false;
+  const setPaused = (on: boolean) => {
+    paused = on;
+    opts.onPause?.(on);
+  };
+  const lock = createPointerLock({ target, doc, coarse: opts.coarse, walking: () => mode() === "walk", onPause: setPaused, onGrab: () => gestures.drop(), onLost: () => releaseAll(), on });
 
   /** Depois de cada ação: abrir painel solta o mouse (e lembra), fechar trava de novo no mesmo gesto. */
   const afterAction = (closingGesture: boolean) => {
@@ -211,6 +217,12 @@ export function bindInput(target: HTMLElement, onAction: (a: Action) => void, op
       return;
     }
     if (e.button !== 0) return;
+    // Mouse e toque no mesmo aparelho: depois do Esc o dedo também retoma, sem pedir o travamento. Andando, o toque
+    // que retoma só retoma (não vira toque, arrasto nem segurar).
+    if (e.pointerType !== "mouse" && paused) {
+      setPaused(false);
+      if (m === "walk") return;
+    }
     if (gestures.intercept(e)) return;
     if (!touch && m === "walk" && lock.canLock()) {
       if (lock.locked()) {

@@ -383,7 +383,16 @@ test("pausa (R17/R18): Esc solta o mouse, mostra \"pausado\" com a saída à vis
   const frames = (await debug(page))?.frames ?? 0;
   await expect.poll(async () => (await debug(page))?.frames ?? 0, { timeout: 30_000 }).toBeGreaterThan(frames + 5);
   expect((await world(page))?.updates).toBe(stopped?.updates);
+  // um painel aberto pelo teclado: o mundo roda e o aviso sai da frente das falas; fechar volta a pausar
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("dialog", { name: "celular" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator("[data-game-paused]")).toHaveCount(0, { timeout: 10_000 });
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("dialog", { name: "celular" })).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.locator("[data-game-paused]")).toBeVisible({ timeout: 20_000 });
+  await expect.poll(async () => (await world(page))?.frozen, { timeout: 20_000 }).toBe(true);
+  const again = (await world(page))!.updates;
   await page.mouse.click(400, 250);
   await expect(page.locator("[data-game-paused]")).toHaveCount(0);
-  await expect.poll(async () => (await world(page))?.updates ?? 0, { timeout: 30_000 }).toBeGreaterThan(stopped!.updates + 2);
+  await expect.poll(async () => (await world(page))?.updates ?? 0, { timeout: 30_000 }).toBeGreaterThan(again + 2);
 });

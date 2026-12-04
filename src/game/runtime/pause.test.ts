@@ -4,7 +4,7 @@ import type { LayerPuzzle, Line } from "../layers/types";
 import { initialSave } from "../save/schema";
 import { createLineQueue } from "../shell/lineQueue";
 import { createHintDriver, hintClockRuns } from "./hints";
-import { createPauseGate } from "./pause";
+import { createPauseGate, pauseNotice } from "./pause";
 
 function setup() {
   const state = { mode: "walk" as InputMode };
@@ -80,5 +80,49 @@ describe("pausa de verdade (R17)", () => {
   it("tempo preso das fotos (dt 0) passa direto", () => {
     const { gate } = setup();
     expect(gate.frame(0, 1)).toEqual({ dt: 0, t: 1 });
+  });
+});
+
+describe("aviso de pausa × fila de falas (I1)", () => {
+  it("enquanto o aviso esconde as falas a fila não corre; com um painel aberto pelo teclado o aviso sai e a pista aparece", () => {
+    let now = 0;
+    let unlocked = false;
+    const state = { mode: "walk" as InputMode };
+    const queue = createLineQueue(() => 4);
+    const gate = createPauseGate(() => state.mode, (frozen) => {
+      queue.pause(frozen, now);
+      if (!frozen && !queue.current()) queue.expire(now);
+    });
+    /** O que a pessoa vê: com o aviso na tela, nenhuma fala é desenhada. */
+    const visible = () => (pauseNotice(unlocked, gate.frozen()) ? null : (queue.current()?.text ?? null));
+    const lock = (on: boolean) => {
+      unlocked = on;
+      gate.setUnlocked(on);
+    };
+    queue.offer({ text: "pista", kind: "speech", hint: true }, now);
+    now = 1;
+    lock(true);
+    expect(pauseNotice(unlocked, gate.frozen())).toBe(true);
+    expect(visible()).toBeNull();
+    now = 20;
+    state.mode = "phone";
+    gate.frame(0.05, now);
+    // o mundo roda com o celular no topo: a fala que corre é a fala que se vê
+    expect(pauseNotice(unlocked, gate.frozen())).toBe(false);
+    expect(visible()).toBe("pista");
+    now = 22;
+    state.mode = "walk";
+    gate.frame(0.05, now);
+    expect(pauseNotice(unlocked, gate.frozen())).toBe(true);
+    now = 60;
+    expect(queue.expire(now)).toBeNull();
+    lock(false);
+    expect(visible()).toBe("pista");
+  });
+
+  it("sem mouse solto não há aviso, mesmo com o mundo parado pela aba escondida", () => {
+    expect(pauseNotice(false, true)).toBe(false);
+    expect(pauseNotice(true, false)).toBe(false);
+    expect(pauseNotice(true, true)).toBe(true);
   });
 });

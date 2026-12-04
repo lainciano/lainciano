@@ -465,3 +465,51 @@ describe("bindInput · Shift com as setas verticais (V0.3.2, R7)", () => {
     expect(moves(f)).toEqual([{ type: "move", x: 0, z: 0 }]);
   });
 });
+
+describe("bindInput · aparelho com mouse e toque: o dedo sai do \"pausado\" (I2)", () => {
+  const touch = { pointerType: "touch", pointerId: 7, isPrimary: true, clientX: 40, clientY: 40 };
+  const paused = () => {
+    let taps = 0;
+    let holds = 0;
+    const g = setup(false, { onTap: () => void (taps += 1), onHoldStart: () => ((holds += 1), false) });
+    pointer(g, "pointerdown");
+    pointer(g, "pointerup");
+    g.doc.exitPointerLock(); // Esc do navegador
+    expect(g.paused.at(-1)).toBe(true);
+    return { g, taps: () => taps, holds: () => holds };
+  };
+
+  it("tocar no palco limpa a pausa sem pedir pointer lock, e esse toque não age nem anda; o seguinte vale", () => {
+    const { g, taps, holds } = paused();
+    const requests = g.requestLock.mock.calls.length;
+    const actions = g.actions.length;
+    pointer(g, "pointerdown", touch);
+    expect(g.paused.at(-1)).toBe(false);
+    pointer(g, "pointermove", { ...touch, clientX: 90 });
+    pointer(g, "pointerup", { ...touch, clientX: 90 });
+    expect(g.requestLock.mock.calls.length).toBe(requests);
+    expect(g.actions.length).toBe(actions);
+    expect([taps(), holds()]).toEqual([0, 0]);
+    pointer(g, "pointerdown", touch);
+    pointer(g, "pointerup", touch);
+    expect([taps(), holds()]).toEqual([1, 1]);
+  });
+
+  it("com um painel no topo o toque limpa a pausa e segue valendo para o painel", () => {
+    const { g } = paused();
+    g.setMode("examine");
+    pointer(g, "pointerdown", touch);
+    expect(g.paused.at(-1)).toBe(false);
+    pointer(g, "pointermove", { ...touch, clientX: 90 });
+    expect(g.actions.at(-1)).toMatchObject({ type: "rotate" });
+  });
+
+  it("o mouse continua igual: o clique pede o travamento, e é o travamento que limpa a pausa", () => {
+    const { g } = paused();
+    g.nextLock = "silent";
+    pointer(g, "pointerdown");
+    expect(g.paused.at(-1)).toBe(true);
+    g.grantLock();
+    expect(g.paused.at(-1)).toBe(false);
+  });
+});
