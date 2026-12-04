@@ -27,7 +27,9 @@ export type GameAudio = {
   hush(on: boolean): void;
   /** Volume do jogo (0..1, `settings.volume`), aplicado ao vivo. */
   setVolume(volume: number): void;
-  /** Aba escondida / jogo pausado. */
+  /** O mundo parou (controles R17): o volume abaixa em 0,3 s; `false` volta. */
+  pause(on: boolean): void;
+  /** Aba escondida: o zumbido sai e o contexto dorme. */
   suspend(): void;
   resume(): void;
   /** Solta nós e escutas (fim da sessão). Idempotente. */
@@ -45,6 +47,7 @@ export const silentAudio: GameAudio = {
   paper() {},
   hush() {},
   setVolume() {},
+  pause() {},
   suspend() {},
   resume() {},
   dispose() {},

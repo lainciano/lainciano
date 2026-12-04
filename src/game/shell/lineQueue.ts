@@ -10,8 +10,9 @@ import type { Line } from "../layers/types";
  *   antes de aparecer: um "segure E" fora de hora confunde mais do que ajuda.
  * - Aviso de sistema vindo de um gesto do jogador (`gesture: true`: "segure E…", "nada ao alcance") corta a pista
  *   (ela volta para a fila, como na história), mas nunca a história.
- * - Pausado (mouse solto pelo Esc, jogo fora de "live"): a pista na tela volta para a frente da fila e nenhuma pista
- *   sai da fila até voltar (a legenda some sob o "pausado"; uma pista não pode expirar invisível).
+ * - Pausado (aba escondida, mouse solto pelo Esc, jogo fora de "live"): o relógio da fila para (a fala retoma de onde
+ *   estava, controles R17), a pista na tela volta para a frente da fila e nenhuma pista sai até voltar (a legenda some
+ *   sob o "pausado"; uma pista não pode expirar invisível).
  * Lógica pura: o tempo é o `now` (segundos) de quem chama; a casca agenda o `expire` pelo tempo da fala.
  */
 
@@ -33,8 +34,8 @@ export type LineQueue = {
   current(): Line | null;
   /** Até quando (s) a fala atual fica na tela. */
   until(): number;
-  /** Pausa/retoma (idempotente). Pausar devolve à fila a pista que estava na tela e segura as da fila. */
-  pause(on: boolean): void;
+  /** Pausa/retoma em `now` (idempotente). Pausar para o relógio, devolve à fila a pista da tela e segura as da fila. */
+  pause(on: boolean, now: number): void;
   /** Legendas desligadas: tira a fala de história da tela; pistas e avisos (na tela ou na fila) ficam. */
   dropStory(): void;
   clear(): void;
@@ -44,7 +45,9 @@ export function createLineQueue(duration: (l: Line) => number): LineQueue {
   let cur: { line: Line; start: number; until: number } | null = null;
   let hints: Line[] = [];
   let system: { line: Line; deadline: number } | null = null;
-  let paused = false;
+  /** Instante em que parou: enquanto isso o tempo da fila é este. */
+  let pausedAt: number | null = null;
+  const at = (now: number) => pausedAt ?? now;
 
   const show = (line: Line, now: number) => {
     cur = { line, start: now, until: now + duration(line) };
@@ -56,8 +59,9 @@ export function createLineQueue(duration: (l: Line) => number): LineQueue {
   };
 
   return {
-    offer(line, now) {
-      if (paused && tierOf(line) === TIER.hint) {
+    offer(line, time) {
+      const now = at(time);
+      if (pausedAt !== null && tierOf(line) === TIER.hint) {
         enqueueHint(line);
         return null;
       }
@@ -73,10 +77,11 @@ export function createLineQueue(duration: (l: Line) => number): LineQueue {
       else system = { line, deadline: now + SYSTEM_TTL };
       return null;
     },
-    expire(now) {
+    expire(time) {
+      const now = at(time);
       if (cur && now < cur.until) return cur.line;
       cur = null;
-      const next = paused ? undefined : hints.shift();
+      const next = pausedAt !== null ? undefined : hints.shift();
       if (next) return show(next, now);
       const s = system;
       system = null;
@@ -85,13 +90,20 @@ export function createLineQueue(duration: (l: Line) => number): LineQueue {
     },
     current: () => cur?.line ?? null,
     until: () => cur?.until ?? 0,
-    pause(on) {
-      if (on === paused) return;
-      paused = on;
-      if (on && cur && tierOf(cur.line) === TIER.hint) {
-        enqueueHint(cur.line, true);
-        cur = null;
+    pause(on, now) {
+      if (on === (pausedAt !== null)) return;
+      if (on) {
+        pausedAt = now;
+        if (cur && tierOf(cur.line) === TIER.hint) {
+          enqueueHint(cur.line, true);
+          cur = null;
+        }
+        return;
       }
+      const stopped = now - (pausedAt as number);
+      pausedAt = null;
+      if (cur) cur = { line: cur.line, start: cur.start + stopped, until: cur.until + stopped };
+      if (system) system.deadline += stopped;
     },
     dropStory() {
       if (cur && tierOf(cur.line) === TIER.story) cur = null;

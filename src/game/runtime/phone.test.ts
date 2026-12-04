@@ -4,7 +4,9 @@ import type { Doc, LayerInstance } from "../layers/types";
 import { DEFAULT_SETTINGS, type Settings } from "../save/schema";
 import { createSaveStore } from "../save/store";
 import { createPanels } from "./panels";
-import { createPhoneFlow, readFlag, type PhoneView } from "./phone";
+import { ITEM_NAMES } from "../shell/strings";
+import { phoneRows } from "../shell/phone-menu";
+import { createPhoneFlow, phoneData, readFlag, type PhoneView } from "./phone";
 
 const BILHETE: Doc = { id: "bilhete", title: "bilhete", text: "x" };
 
@@ -245,5 +247,33 @@ describe("celular na sessão (runtime/phone.ts)", () => {
     s.fire("down");
     expect(s.flow.state()).toBeNull();
     expect(s.views.at(-1)).toBeNull();
+  });
+});
+
+describe("pilha celular → leitor (R16) e nomes dos itens", () => {
+  it("pilha: celular → leitor → fechar volta ao celular com o mesmo documento em foco", () => {
+    const s = setup({ flags: { [readFlag("bilhete")]: true } });
+    s.flow.open();
+    s.flow.nav({ type: "select", index: 3 });
+    s.flow.nav({ type: "select", index: 0 });
+    expect(s.panels.stack.size()).toBe(2);
+    expect(s.panels.mode()).toBe("read");
+    // o 3º nível não existe
+    s.panels.openPlaces();
+    expect(s.panels.stack.size()).toBe(2);
+    expect(s.panels.closeReader()).toMatchObject({ closed: true, emptied: false, back: "phone" });
+    expect(s.flow.state()).toMatchObject({ screen: "arquivo", index: 0 });
+    expect(phoneRows(s.flow.state()!)[0]).toMatchObject({ id: "doc:bilhete" });
+  });
+
+  it("a lista de itens do celular nunca mostra o id cru", () => {
+    const ids = ["cartao", "chave-corda", "mapa", "radio", "regador"];
+    const s = setup({ items: ids });
+    const items = phoneData(s.save.get(), null, null).items;
+    expect(items.map((i) => i.id)).toEqual(ids);
+    expect(items.map((i) => i.name)).toEqual(["cartão de reconhecimento", "chave de corda", "mapa", "rádio de bolso", "regador"]);
+    expect(items.find((i) => i.id === "chave-corda")).toMatchObject({ name: "chave de corda", desc: expect.stringContaining("Latão") });
+    // sem entrada no catálogo, vale o nome do jogo (ITEM_NAMES)
+    for (const id of ids) expect(ITEM_NAMES[id], id).toBeTruthy();
   });
 });

@@ -1,9 +1,10 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { lineDuration, splitWords } from "../src/game/shell/subtitles";
 import { lightGame } from "./helpers/light";
+import { bigEnough, swipeDown } from "./helpers/touch";
 
-// T10: leitor em dois níveis e legendas. Desktop, teclado e mouse (o toque tem os mesmos botões; o marco mobile roda
-// no fim da fase). `window.__cripta.interact` (debug) dá o estado da pilha de painéis; o resto é a tela de
+// T10: leitor em dois níveis e legendas. Desktop, teclado e mouse; o fechar por toque (V0.3.5) roda no projeto mobile.
+// `window.__cripta.interact` (debug) dá o estado da pilha de painéis; o resto é a tela de
 // `[data-game-*]` e `[data-reader-*]`. O travamento do mouse é simulado (o SwiftShader headless não trava de verdade).
 // Quadro leve (helpers/light.ts): estes testes são de ciclo de vida e DOM, não de imagem.
 
@@ -28,7 +29,6 @@ type CriptaWindow = Window & {
 };
 
 test.describe.configure({ timeout: 120_000 });
-test.skip(({ isMobile }) => isMobile, "leitor e legendas com teclado e mouse: desktop");
 
 const NOTE_TEXT = "na prateleira de cima, lá no fundo.";
 
@@ -120,6 +120,7 @@ async function paperStats(canvas: Locator) {
 }
 
 test.describe("leitor em dois níveis", () => {
+  test.skip(({ isMobile }) => isMobile, "leitor e legendas com teclado e mouse: desktop");
   test("E no bilhete abre o leitor: nome acessível, papel pintado (nível 1), R mostra o texto limpo (nível 2), E fecha", async ({ page }, testInfo) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -379,6 +380,7 @@ test.describe("leitor em dois níveis", () => {
 });
 
 test.describe("legendas", () => {
+  test.skip(({ isMobile }) => isMobile, "leitor e legendas com teclado e mouse: desktop");
   test("uma fala aparece palavra a palavra com faixa e fio, fica lineDuration e some", async ({ page }, testInfo) => {
     await openAt(page, testInfo, "mesa");
     await aimAndWait(page, "mesa", "examinar a mesa");
@@ -451,5 +453,78 @@ test.describe("legendas", () => {
     expect(await page.locator("[data-game-subtitles]").evaluate((el) => parseFloat(getComputedStyle(el, "::before").transitionDuration))).toBe(0);
     // e some sem a saída animada, ainda dentro do tempo da fala
     await expect(line).toHaveCount(0, { timeout: 15_000 });
+  });
+});
+
+test.describe("painéis por toque (R15)", () => {
+  test.skip(({ isMobile }) => !isMobile, "toque: projeto mobile");
+
+  async function tapAimed(page: Page, id: string) {
+    expect(await page.evaluate((i) => (window as unknown as CriptaWindow).__cripta?.aimAt(i) ?? false, id)).toBe(true);
+    await expect.poll(async () => (await interact(page))?.aimedId, { timeout: 40_000 }).toBe(id);
+    const box = await page.locator("[data-game-stage]").boundingBox();
+    if (!box) throw new Error("sem palco");
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  }
+  const walking = (page: Page) => expect.poll(async () => (await interact(page))?.mode, { timeout: 30_000 }).toBe("walk");
+
+  test("leitor: botão fechar ≥ 48 px e arrasto para baixo a partir do topo", async ({ page }, testInfo) => {
+    await openAt(page, testInfo, "mesa");
+    await tapAimed(page, "bilhete");
+    await expect(dialog(page)).toBeVisible({ timeout: 20_000 });
+    const close = page.locator("[data-reader-close]");
+    expect(await bigEnough(page, close)).toBe(true);
+    await close.tap();
+    await expect(dialog(page)).toHaveCount(0);
+    await walking(page);
+
+    await tapAimed(page, "bilhete");
+    await expect(dialog(page)).toBeVisible({ timeout: 20_000 });
+    await swipeDown(page, page.locator("[data-game-reader]"));
+    await expect(dialog(page)).toHaveCount(0);
+    await walking(page);
+  });
+
+  test("exame: botão ≥ 48 px, arrasto para baixo no cartão fecha e tocar fora do objeto não fecha", async ({ page }, testInfo) => {
+    await openAt(page, testInfo, "mesa");
+    const card = page.locator("[data-game-examine]");
+    await tapAimed(page, "caderno");
+    await expect(card).toBeVisible({ timeout: 20_000 });
+    const close = card.getByRole("button");
+    expect(await bigEnough(page, close)).toBe(true);
+    const vp = page.viewportSize()!;
+    await page.touchscreen.tap(20, vp.height * 0.3);
+    await page.waitForTimeout(500);
+    await expect(card).toBeVisible();
+    await close.tap();
+    await expect(card).toHaveCount(0);
+    await walking(page);
+
+    await tapAimed(page, "caderno");
+    await expect(card).toBeVisible({ timeout: 20_000 });
+    // o cartão entra com animação: espera assentar antes de medir o topo
+    await page.waitForTimeout(500);
+    await swipeDown(page, card, 100);
+    await expect(card).toHaveCount(0);
+    await walking(page);
+  });
+
+  test("lista de lugares: botão fechar ≥ 48 px e arrasto para baixo", async ({ page }, testInfo) => {
+    await openAt(page, testInfo, "mesa");
+    const list = page.locator("[data-game-places]");
+    const open = () => page.getByRole("button", { name: "abrir os lugares" }).tap();
+    await open();
+    await expect(list).toBeVisible({ timeout: 20_000 });
+    const close = page.locator("[data-game-places-close]");
+    expect(await bigEnough(page, close)).toBe(true);
+    await close.tap();
+    await expect(list).toHaveCount(0);
+    await walking(page);
+    await open();
+    await expect(list).toBeVisible({ timeout: 20_000 });
+    await swipeDown(page, list);
+    await expect(list).toHaveCount(0);
+    await walking(page);
+    expect((await interact(page))?.panels).toBe(0);
   });
 });

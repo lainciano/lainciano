@@ -283,3 +283,22 @@ describe("createGameAudio · zumbido da sala", () => {
     expect(ctx.made.gain.some((g) => g.disconnected > 0)).toBe(true);
   });
 });
+
+describe("pausa (R17)", () => {
+  it("pause(true) abaixa o volume numa rampa de 0,3 s; pause(false) devolve", () => {
+    const { audio, ctx } = setup(1);
+    audio.flashClick();
+    const out = ctx.made.gain[0].gain;
+    const full = out.value;
+    const ramps: [number, number][] = [];
+    out.linearRampToValueAtTime = ((v: number, at: number) => void ramps.push([v, at])) as never;
+    ctx.currentTime = 2;
+    audio.pause(true);
+    expect(ramps.at(-1)?.[0]).toBeCloseTo(full * 0.25);
+    expect(ramps.at(-1)?.[1]).toBeCloseTo(2.3);
+    ctx.currentTime = 5;
+    audio.pause(false);
+    expect(ramps.at(-1)?.[0]).toBeCloseTo(full);
+    expect(ramps.at(-1)?.[1]).toBeCloseTo(5.3);
+  });
+});

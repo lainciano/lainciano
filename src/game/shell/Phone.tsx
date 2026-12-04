@@ -6,6 +6,7 @@ import type { PhoneRect, PhoneView } from "../runtime/phone";
 import { phoneRows, type PhoneAction, type PhoneRow, type PhoneState } from "./phone-menu";
 import { STRINGS } from "./strings";
 import { horizontalSetting } from "../runtime/fov";
+import { useSwipeClose } from "./useSwipeClose";
 
 type Labels = GameLabels["phone"];
 
@@ -15,6 +16,9 @@ type Labels = GameLabels["phone"];
  * só o aparelho aparece). Controlado: o estado do menu é da sessão (`phone-menu.ts`); aqui só se desenha e se
  * repassam os gestos: setas e WASD sobem e descem e Enter escolhe (adaptador de entrada: `nav`/`interact`; Enter/espaço no botão marcado é o clique nativo) e o toque escolhe; E,
  * ⌫ e o botão direito voltam (E/⌫ chegam pelo adaptador, o direito por aqui); Tab fecha (adaptador).
+ *
+ * Sair do jogo está sempre à vista aqui (controles R18); no toque há também o "fechar" e o arrasto para baixo a partir
+ * do topo do LCD (R15).
  *
  * `<dialog>` modal: o resto da casca fica inerte e o foco fica preso no LCD (o item marcado tem o foco, como um
  * menu de verdade). Um documento aberto do Arquivo vem por cima (o leitor, outro modal); ao fechar, o LCD volta
@@ -28,8 +32,15 @@ export default function Phone({
   rect,
   onRect,
   onNav,
+  coarse,
+  onClose,
+  onExit,
 }: {
   view: PhoneView;
+  coarse: boolean;
+  /** Fecha o celular inteiro (botão e arrasto do toque). */
+  onClose: () => void;
+  onExit: () => void;
   /** Onde a tela do aparelho está agora (lido ao montar o LCD). */
   rect: () => PhoneRect | null;
   /** Registra quem escreve a posição do LCD direto no elemento, quadro a quadro (sem renderizar). */
@@ -93,6 +104,8 @@ export default function Phone({
 
   // Setas, WASD e Enter chegam como ações do adaptador de entrada (keymap → `nav`/`interact`), não por keydown aqui.
 
+  const swipe = useSwipeClose(onClose);
+
   // O botão direito volta (o diálogo cobre o palco, que é quem o ouviria).
   const onPointerDown = (e: PointerEvent<HTMLDialogElement>) => {
     if (e.button !== 2) return;
@@ -115,7 +128,7 @@ export default function Phone({
       }}
     >
       {lcd && (
-        <div ref={lcdRef} data-phone-lcd data-returning={returning ? "" : undefined} onAnimationEnd={() => setReturning(false)}>
+        <div ref={lcdRef} {...swipe} data-phone-lcd data-returning={returning ? "" : undefined} onAnimationEnd={() => setReturning(false)}>
           <div data-lcd-bar aria-hidden="true">
             <span>▂▄▆ {labels.network}</span>
             <span>{clock()}</span>
@@ -148,6 +161,14 @@ export default function Phone({
             </button>
           </div>
         </div>
+      )}
+      <button type="button" data-phone-exit className="focus-ring" onClick={onExit}>
+        {labels.exit}
+      </button>
+      {coarse && (
+        <button type="button" data-phone-close className="focus-ring" onClick={onClose}>
+          {labels.close}
+        </button>
       )}
     </dialog>
   );

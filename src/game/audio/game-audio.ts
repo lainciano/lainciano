@@ -57,6 +57,9 @@ const MAX_VOICES = 16;
  */
 const GAME_BOOST = 2.4;
 const VOLUME_TAU = 0.03;
+/** Pausa (R17): quanto sobra do volume (−12 dB) e a rampa. A mistura de pausa completa entra por `pause` (V0.7.1). */
+const PAUSE_GAIN = 0.25;
+const PAUSE_RAMP = 0.3;
 /** Folga para o fade do zumbido terminar antes de dormir o contexto. */
 const SUSPEND_AFTER_MS = 450;
 
@@ -141,7 +144,8 @@ export function createGameAudio(
   let suspendTimer: ReturnType<typeof setTimeout> | undefined;
 
   let hushed = false;
-  const target = () => volumeToGain(volume) * GAME_BOOST * (hushed ? 0.45 : 1);
+  let paused = false;
+  const target = () => volumeToGain(volume) * GAME_BOOST * (hushed ? 0.45 : 1) * (paused ? PAUSE_GAIN : 1);
 
   /** Nó de saída do jogo no barramento atual (recriado só se o contexto mudar). */
   const graph = (bus: AudioBus): GainNode => {
@@ -310,6 +314,16 @@ export function createGameAudio(
     setVolume(next) {
       volume = Math.min(1, Math.max(0, Number.isFinite(next) ? next : volume));
       if (built) built.out.gain.setTargetAtTime(target(), built.ctx.currentTime, VOLUME_TAU);
+    },
+    pause(on) {
+      if (disposed || on === paused) return;
+      paused = on;
+      if (!built) return;
+      const { gain } = built.out;
+      const t = built.ctx.currentTime;
+      gain.cancelScheduledValues(t);
+      gain.setValueAtTime(gain.value, t);
+      gain.linearRampToValueAtTime(target(), t + PAUSE_RAMP);
     },
     suspend() {
       if (disposed || suspended) return;

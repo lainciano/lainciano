@@ -10,6 +10,7 @@ import type { SaveV1, Settings } from "../save/schema";
 import type { SaveApi } from "../save/store";
 import { openPhone, phoneReducer, type PhoneAction, type PhoneData, type PhoneState } from "../shell/phone-menu";
 import { openPanel } from "../shell/panelStack";
+import { ITEM_NAMES } from "../shell/strings";
 import type { Panels } from "./panels";
 
 /**
@@ -100,7 +101,7 @@ export function phoneData(save: SaveV1, layer: LayerInstance | null, here: strin
     : [];
   return {
     messages: (layer?.catalog?.messages?.(save) ?? []).map((m) => ({ ...m, read: save.flags[smsFlag(m.id)] === true })),
-    items: save.items.map((id) => ({ id, name: items[id]?.name ?? id, desc: items[id]?.desc ?? "" })),
+    items: save.items.map((id) => ({ id, name: items[id]?.name ?? ITEM_NAMES[id] ?? id, desc: items[id]?.desc ?? "" })),
     docs: docs.filter((d) => save.flags[readFlag(d.id)] === true).map((d) => ({ id: d.id, title: d.title })),
     places,
     hasMap: save.items.includes("mapa"),

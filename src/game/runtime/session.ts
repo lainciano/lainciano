@@ -23,6 +23,7 @@ import { ROTATE_FLAG, shouldInviteRotate } from "./fov";
 import { createPostControl } from "./post";
 import { createHintDriver, HINT_GAP, hintClockRuns, hintGapFrom, type HintDriver } from "./hints";
 import { announcePanels } from "./announcePanels";
+import { createPauseGate } from "./pause";
 import { createPanels, type PanelsUi } from "./panels";
 import { createSeatWatch } from "./seat";
 import { createPhoneFlow, readFlag, type PhoneUi } from "./phone";
@@ -62,6 +63,8 @@ export type SessionUi = Omit<InteractionUi, "announce"> &
     /** O navegador devolveu o contexto perdido: a casca segue o mesmo caminho do "continuar". */
     restored(): void;
     paused(on: boolean): void;
+    /** O mundo parou ou voltou (aba escondida ou "pausado", controles R17): a fila de legendas para junto. */
+    hold(on: boolean): void;
     say(line: Line): void;
     /** Texto para a região viva (leitor de tela, controles R22), já no ritmo certo. */
     announce(text: string): void;
@@ -161,8 +164,8 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
   /** Escada de pistas do puzzle da camada (T12): o relógio só corre andando, sem painel. */
   let hints: HintDriver | null = null;
   let hintsOptional: HintDriver | null = null;
-  /** "Pausado" (o mouse caiu pelo Esc): a escada não anda (a pista sairia invisível sob o aviso). */
-  let paused = false;
+  /** Quadros em que a camada foi atualizada (debug: prova que a pausa para o mundo). */
+  let layerUpdates = 0;
   let lastPrompt: PromptModel | null = null;
   let lost = false;
   let disposed = false;
@@ -276,15 +279,25 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
   // Passos reais CC0 (V0.0.6): a banca só busca/decodifica com barramento de áudio (som ligado, 1º gesto); sem amostra, a receita toca.
   const stepSamples = createStepSampleBank();
   const audio = createGameAudio(save.get().settings.volume, stepSamples.overrides, undefined, stepSamples.warm);
-  const onVisibility = () => (document.hidden ? audio.suspend() : audio.resume());
+  // A pausa única (R17): aba escondida (o celular bloqueado chega assim) ou "pausado" param o mundo e baixam o som.
+  const gate = createPauseGate(
+    () => mode(),
+    (frozen) => {
+      audio.pause(frozen);
+      ui.hold(frozen);
+    },
+  );
+  const onVisibility = () => {
+    gate.setHidden(document.hidden);
+    if (document.hidden) audio.suspend();
+    else audio.resume();
+  };
   document.addEventListener("visibilitychange", onVisibility);
   cleanups.push(() => {
     document.removeEventListener("visibilitychange", onVisibility);
     audio.dispose();
     stepSamples.dispose();
   });
-  if (document.hidden) audio.suspend();
-
   const say = (line: Line) => ui.say(line);
   /** Região viva (R22): um ritmo só para o alvo, o que se pega e os painéis. */
   const announcer = createAnnouncer((text) => ui.announce(text));
@@ -302,6 +315,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
   });
   const mode = panels.mode;
   const reader = panels.reader;
+  if (document.hidden) onVisibility();
   const applySettings = createSettingsApplier(
     {
       fov: (v) => eng.setFov(v),
@@ -528,8 +542,8 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
       coarse,
       mode,
       onPause: (on) => {
-        paused = on;
         ui.paused(on);
+        gate.setUnlocked(on);
       },
       onTap: (cx, cy, run) => {
         const p = ndc(cx, cy);
@@ -595,7 +609,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     const ms = Math.min(dt, 0.25) * 1000;
     const placed = placeClock.tick(ms, player.place);
     if (placed) memory.record({ type: "place", ...placed, id: memId(layerId, placed.id) });
-    const h = hesitation.update(ms, player.aimedId, player.position, hintClockRuns(mode(), paused));
+    const h = hesitation.update(ms, player.aimedId, player.position, hintClockRuns(mode(), gate.frozen()));
     if (h) memory.record({ type: "hesitate", ...h, id: memId(layerId, h.id) });
   };
   const closeMemory = () => {
@@ -652,6 +666,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
                 cameraChildren: eng.camera.children.length,
               }
             : null,
+        world: () => ({ updates: layerUpdates, frozen: gate.frozen() }),
         glowCounts: () => Object.fromEntries((runner?.current()?.objects ?? []).map((o) => [o.id, interaction?.glowCount(o.id) ?? 0])),
         lockDigits: () => runner?.current()?.debug?.lockDigits() ?? null,
         oddities: () => runner?.current()?.debug?.oddities?.() ?? null,
@@ -680,7 +695,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     // Convite a girar (R5): na 1ª vez em pé andando, também se a pessoa virar o aparelho no meio do jogo.
     let invited = !!shot;
     const inviteRotate = () => {
-      if (invited || !coarse || eng.camera.aspect >= 1 || mode() !== "walk" || paused) return;
+      if (invited || !coarse || eng.camera.aspect >= 1 || mode() !== "walk") return;
       invited = true;
       if (!shouldInviteRotate(eng.camera.aspect, coarse, save.get().flags)) return;
       save.patch({ flags: { [ROTATE_FLAG]: true } });
@@ -689,21 +704,29 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     // 1º quadro desenhado: a marca vem no quadro seguinte ao 1º callback (o render do 1º já aconteceu)
     let firstFrame = true;
     cleanups.push(
-      eng.onFrame((dt, t) => {
+      eng.onFrame((rawDt, rawT) => {
         if (firstFrame) {
           firstFrame = false;
           requestAnimationFrame(() => mark("first-frame"));
         }
+        // Mundo parado: nada anda; o quadro desenhado é o mesmo e a volta retoma dele.
+        const world = gate.frame(rawDt, rawT);
+        if (!world) return;
+        const { dt, t } = world;
         post.tick(dt);
-        runner?.current()?.update(dt, t);
+        const layer = runner?.current();
+        if (layer) {
+          layer.update(dt, t);
+          layerUpdates += 1;
+        }
         player?.update(dt);
         if (player) seat.update(player.seated);
         examine?.update(dt);
         focus?.update(dt);
         interaction?.update(dt, t);
         announcer.update(dt);
-        hints?.update(dt, hintClockRuns(mode(), paused));
-        hintsOptional?.update(dt, hintClockRuns(mode(), paused));
+        hints?.update(dt, hintClockRuns(mode(), gate.frozen()));
+        hintsOptional?.update(dt, hintClockRuns(mode(), gate.frozen()));
         noteMemory(dt);
         if (player) inviteRotate();
         // rede de segurança: um passo da fila que fechou o celular (fora de gesto) ainda sincroniza a entrada

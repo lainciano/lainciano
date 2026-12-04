@@ -40,6 +40,7 @@ export type CriptaDebug = {
   readonly handsState: HandsDebugState | null;
   /** T9: mira, aviso, segurar, brilho, painéis e exame. `null` sem jogador. */
   readonly interact: InteractDebugState | null;
+  readonly world: { updates: number; frozen: boolean } | null;
   /** T9: vira o olhar para o objeto (mesmo ponto do ciclo). Devolve se o objeto existe. */
   aimAt(id: string): boolean;
   /** Materiais que o brilho acende em cada objeto da camada (cria os clones e as cascas). */
@@ -107,6 +108,8 @@ export type DebugHooks = {
   handsState?(): HandsDebugState | null;
   handsDebug?(o: HandsDebugInput): void;
   interact?(): InteractDebugState | null;
+  /** Pausa (controles R17): quadros em que a camada foi atualizada e se o mundo está parado. */
+  world?(): { updates: number; frozen: boolean };
   aimAt?(id: string): boolean;
   glowCounts?(): Record<string, number>;
   lockDigits?(): number[] | null;
@@ -269,6 +272,9 @@ export function installDebug(engine: Engine, getLayer: () => string, getSave: ()
       engine.camera.updateMatrixWorld();
       const r = projectPoint(engine.camera, [x, y, z]);
       return { x: r.x, y: r.y, inFront: r.inFront };
+    },
+    get world() {
+      return hooks.world?.() ?? null;
     },
     get interact() {
       return hooks.interact?.() ?? null;

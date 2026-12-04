@@ -20,6 +20,7 @@ import { lineDuration } from "./subtitles";
 import { createLineQueue, tierOf, TIER } from "./lineQueue";
 import "./shell.css";
 import { useGameSession } from "./useGameSession";
+import { useSwipeClose } from "./useSwipeClose";
 import { useConsoleData } from "@/interaction/console/data";
 
 /**
@@ -136,8 +137,12 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
     // Fila curta com prioridade (T12): pista e aviso de sistema nunca cortam a fala da história.
     const queue = createLineQueue((l) => lineDuration(l.text));
     const clock = () => performance.now() / 1000;
+    let heldNow = false;
+    let liveNow = false;
     const schedule = () => {
       window.clearTimeout(lineTimer);
+      // parada, a fila não tem relógio: a volta agenda de novo
+      if (heldNow || !liveNow) return;
       if (queue.current()) lineTimer = window.setTimeout(expire, Math.max(0, queue.until() - clock()) * 1000);
     };
     /** Fala nova na tela (mesmo texto de novo, inclusive, recomeça a entrada); `null` limpa. */
@@ -154,14 +159,12 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
       else show(next);
     }
     /**
-     * Pausado (mouse solto) ou fora de "live": a fala some sob o aviso, então a pista na tela volta para a fila e
-     * nenhuma pista sai até voltar (uma pista dada nunca expira invisível).
+     * Mundo parado (aba escondida ou "pausado") ou fora de "live": o relógio das falas para; a pista na tela volta
+     * para a fila e nenhuma pista sai até voltar (uma pista dada nunca expira invisível).
      */
-    let pausedNow = false;
-    let liveNow = false;
     const syncHold = () => {
-      const hold = pausedNow || !liveNow;
-      queue.pause(hold);
+      const hold = heldNow || !liveNow;
+      queue.pause(hold, clock());
       if (!liveNow) {
         // fora de "live" (carregando, falha, contexto perdido) nada da cena fica na tela; pistas seguem na fila
         queue.dropStory();
@@ -209,9 +212,11 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
         if (!signal.aborted) setPlaces(list);
       },
       paused: (on: boolean) => {
+        if (!signal.aborted) setPaused(on);
+      },
+      hold: (on: boolean) => {
         if (signal.aborted) return;
-        setPaused(on);
-        pausedNow = on;
+        heldNow = on;
         syncHold();
       },
       say: (l: Line) => {
@@ -344,6 +349,8 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
     if (shellRef.current?.contains(document.activeElement) || document.activeElement === document.body) shellRef.current?.focus({ preventScroll: true });
   }, [examine, reader, phone, status]);
 
+  const placesSwipe = useSwipeClose(() => sessionRef.current?.closePlaces());
+
   const onPlacesKey = (e: KeyboardEvent<HTMLUListElement>) => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
@@ -391,7 +398,21 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
         </div>
       )}
       {places && (
-        <nav data-game-places aria-label={labels.places}>
+        <nav
+          data-game-places
+          aria-label={labels.places}
+          {...placesSwipe}
+          // o botão direito fecha aqui também (a lista cobre o palco): é gesto, o mouse pode travar de novo
+          onPointerDown={(e) => {
+            if (e.button === 2) sessionRef.current?.closePlaces();
+          }}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          {coarse && (
+            <button type="button" data-game-places-close className="focus-ring" onClick={() => sessionRef.current?.closePlaces()}>
+              {labels.readerClose}
+            </button>
+          )}
           <ul ref={placesRef} onKeyDown={onPlacesKey}>
             {places.map((p) => (
               <li key={p.id}>
@@ -457,6 +478,9 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
           rect={readPhoneRect}
           onRect={setPhoneRectSink}
           onNav={(a) => sessionRef.current?.phoneNav(a)}
+          coarse={coarse}
+          onClose={() => sessionRef.current?.closePhone()}
+          onExit={onExit}
         />
       )}
       {reader && (

@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import type { PhoneRect } from "../runtime/phone";
 import type { ReaderView } from "./readerFlow";
+import { useSwipeClose } from "./useSwipeClose";
 
 /**
  * Leitor em dois níveis (T10, bíblia 7.5 e 12b.5). O nível 1 é a imagem do documento (um `<canvas>` pintado em código,
@@ -132,6 +133,8 @@ export default function Reader({
     onClose();
   };
 
+  const swipe = useSwipeClose(onClose);
+
   const paragraphs = doc.text.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
   const phone = view.returnTo === "phone";
   const [from] = useState(() => (phone ? turnFrom(origin?.() ?? null) : undefined));
@@ -147,6 +150,7 @@ export default function Reader({
       aria-describedby={textId}
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
+      {...swipe}
       onContextMenu={(e) => e.preventDefault()}
       // O Esc é do navegador: o diálogo nativo fecharia sozinho, o jogo fecha pela pilha (idempotente).
       onCancel={(e) => {

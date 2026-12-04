@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { DEFAULT_SETTINGS } from "../src/game/save/schema";
 import { BASELINE_FOV, lightGame } from "./helpers/light";
+import { bigEnough, swipeDown } from "./helpers/touch";
 
 // T11: celular de 2005 (desde a B15 o slider; o comportamento é o mesmo do flip). Desktop com teclado e mouse (o toque tem os mesmos botões; o marco mobile roda no fim da
 // fase). `window.__cripta.interact.phone` (debug) dá a tela, o item e onde está a tela do aparelho; a pilha vem de
@@ -490,5 +491,84 @@ test.describe("celular por toque (mobile)", () => {
     await expect(places).toBeVisible();
     await places.getByRole("button", { name: /mesa/ }).tap();
     await expect.poll(async () => (await w(page))?.place, { timeout: 40_000 }).toBe("mesa");
+  });
+});
+
+test.describe("celular: fechar e sair (V0.3.5), desktop", () => {
+  test.skip(({ isMobile }) => isMobile, "teclado e mouse: desktop");
+
+  test("Tab/Tab, ⌫, E e botão direito fecham; L/L, ⌫ e botão direito (também sobre a lista) fecham os lugares", async ({ page }, testInfo) => {
+    await lightGame(page, testInfo, { place: "mesa" });
+    await openGame(page);
+    for (const how of ["Tab", "Backspace", "KeyE", "right"] as const) {
+      await openPhone(page);
+      if (how === "right") await page.mouse.click(30, 250, { button: "right" });
+      else await page.keyboard.press(how);
+      await expect(phoneDialog(page), `fecha (${how})`).toHaveCount(0, { timeout: 20_000 });
+      expect((await interact(page))?.panels).toBe(0);
+    }
+    const list = page.locator("[data-game-places]");
+    for (const how of ["KeyL", "Backspace", "right", "right-list"] as const) {
+      await page.keyboard.press("KeyL");
+      await expect(list, `abre (${how})`).toBeVisible({ timeout: 20_000 });
+      if (how === "right") await page.mouse.click(600, 300, { button: "right" });
+      else if (how === "right-list") await list.click({ button: "right", position: { x: 20, y: 10 } });
+      else await page.keyboard.press(how);
+      await expect(list, `fecha (${how})`).toHaveCount(0, { timeout: 20_000 });
+    }
+  });
+
+  test("a lista de itens mostra nomes, e o botão \"sair do jogo\" (minúsculas) está no celular e sai", async ({ page }, testInfo) => {
+    await lightGame(page, testInfo, { place: "mesa", items: ["chave-corda", "cartao"] });
+    await openGame(page);
+    expect(await page.locator("[data-game-exit]").evaluate((el) => getComputedStyle(el).textTransform)).toBe("none");
+    await expect(page.locator("[data-game-exit]")).toHaveText("sair do jogo");
+    await openPhone(page);
+    await choose(page, "itens");
+    await expect(page.locator('[data-row-id="item:chave-corda"]')).toHaveText("chave de corda");
+    await expect(page.locator('[data-row-id="item:cartao"]')).toHaveText("cartão de reconhecimento");
+    const exit = phoneDialog(page).getByRole("button", { name: "sair do jogo" });
+    await expect(exit).toBeVisible();
+    await expect(page.locator("[data-phone-close]")).toHaveCount(0);
+    await exit.click();
+    await expect(page.locator("[data-game-shell]")).toHaveCount(0, { timeout: 20_000 });
+  });
+});
+
+test.describe("celular: fechar e sair (V0.3.5), toque", () => {
+  test.skip(({ isMobile }) => !isMobile, "toque: projeto mobile");
+
+  test("\"fechar\" ≥ 48 px e arrasto para baixo no LCD fecham; \"sair do jogo\" visível no celular, sem cobrir o LCD", async ({ page }, testInfo) => {
+    await lightGame(page, testInfo, { place: "mesa" });
+    await openGame(page);
+    const open = async () => {
+      await page.getByRole("button", { name: "abrir o celular" }).tap();
+      await expect(lcd(page)).toBeVisible({ timeout: 30_000 });
+    };
+    await open();
+    const close = page.locator("[data-phone-close]");
+    const exit = page.locator("[data-phone-exit]");
+    expect(await bigEnough(page, close)).toBe(true);
+    await expect(exit).toBeVisible();
+    // o LCD acabou de se posicionar: nenhum dos dois botões cai em cima dele
+    await page.waitForTimeout(800);
+    const screen = (await lcd(page).boundingBox())!;
+    for (const button of [close, exit]) {
+      const b = (await button.boundingBox())!;
+      const apart = b.x + b.width <= screen.x || b.x >= screen.x + screen.width || b.y + b.height <= screen.y || b.y >= screen.y + screen.height;
+      expect(apart).toBe(true);
+    }
+    await close.tap();
+    await expect(phoneDialog(page)).toHaveCount(0, { timeout: 20_000 });
+
+    await open();
+    await page.waitForTimeout(800);
+    await swipeDown(page, lcd(page));
+    await expect(phoneDialog(page)).toHaveCount(0, { timeout: 20_000 });
+    await expect.poll(async () => (await interact(page))?.mode, { timeout: 20_000 }).toBe("walk");
+
+    await open();
+    await exit.tap();
+    await expect(page.locator("[data-game-shell]")).toHaveCount(0, { timeout: 20_000 });
   });
 });

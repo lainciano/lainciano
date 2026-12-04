@@ -218,7 +218,9 @@
 }
 
 [data-game-fallback] button,
-[data-game-exit] {
+[data-game-exit],
+[data-phone-exit],
+[data-phone-close] {
   min-height: var(--tap-min);
   padding: 0 var(--space-sm);
   border: var(--frame-w) solid var(--osso);
@@ -231,20 +233,34 @@
   transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
 }
 
-[data-game-exit] {
+/* "sair do jogo" em minúsculas (controles R18), fixo no alto à direita; no celular, o mesmo botão dentro do diálogo. */
+[data-game-exit],
+[data-phone-exit] {
   position: absolute;
   z-index: var(--z-game-ui);
-  top: var(--space-sm);
-  right: var(--space-sm);
+  top: max(var(--space-sm), env(safe-area-inset-top));
+  right: max(var(--space-sm), env(safe-area-inset-right));
+  text-transform: none;
+}
+
+[data-phone-close] {
+  position: absolute;
+  z-index: var(--z-game-ui);
+  top: max(var(--space-sm), env(safe-area-inset-top));
+  left: max(var(--space-sm), env(safe-area-inset-left));
+  min-width: var(--tap-close);
+  min-height: var(--tap-close);
 }
 
 :root[data-game="open"] [data-game-fallback] button,
-:root[data-game="open"] [data-game-exit] {
+:root[data-game="open"] [data-game-exit],
+:root[data-game="open"] [data-game-phone] [data-phone-exit] {
   cursor: pointer;
 }
 
 [data-game-fallback] button:hover,
-[data-game-exit]:hover {
+[data-game-exit]:hover,
+[data-game-phone] [data-phone-exit]:hover {
   background: var(--osso);
   color: var(--breu);
 }
@@ -645,6 +661,8 @@
 @media (prefers-reduced-motion: reduce) {
   [data-game-fallback] button,
   [data-game-exit],
+  [data-phone-exit],
+  [data-phone-close],
   [data-game-places] button,
   [data-game-reticle],
   [data-game-ring] .fill,
@@ -1015,4 +1033,47 @@
 /* Com o "levantar" no pé, a fala sobe para não cair em cima dele. */
 [data-game-shell]:has([data-game-stand]) [data-game-subtitles] {
   padding-bottom: calc(var(--tap-close) + 2 * var(--space-sm) + env(safe-area-inset-bottom));
+}
+
+/* Toque (controles R15): todo painel tem "fechar" ≥ 48 px na área segura e fecha arrastando para baixo a partir do topo.
+   Nesses topos o navegador não rola nem puxa a página (o gesto é do jogo). */
+@media (pointer: coarse) {
+  [data-game-examine] {
+    bottom: max(var(--space-lg), env(safe-area-inset-bottom));
+    pointer-events: auto;
+    touch-action: none;
+  }
+
+  [data-game-examine] button,
+  [data-reader-acts] button,
+  [data-game-places] [data-game-places-close] {
+    min-width: var(--tap-close);
+    min-height: var(--tap-close);
+  }
+
+  [data-reader-acts] {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  [data-game-reader] h2,
+  [data-reader-paper],
+  [data-lcd-bar],
+  [data-game-places] {
+    touch-action: none;
+  }
+
+  [data-reader-clean],
+  [data-lcd-body] {
+    overscroll-behavior: contain;
+  }
+
+  [data-game-places] {
+    top: max(var(--space-sm), env(safe-area-inset-top));
+  }
+}
+
+[data-game-places] [data-game-places-close] {
+  margin-bottom: var(--space-tick);
+  border: var(--frame-w) solid var(--linha);
+  text-align: center;
 }

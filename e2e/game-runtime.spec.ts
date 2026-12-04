@@ -322,3 +322,68 @@ test("abrir e fechar 3 vezes não deixa canvas nem contexto WebGL para trás", a
   }
   expect(errors).toEqual([]);
 });
+
+type WorldWindow = Window & { __cripta?: { world: { updates: number; frozen: boolean } | null }; __release?: () => void };
+const world = (page: Page) => page.evaluate(() => (window as unknown as WorldWindow).__cripta?.world ?? null);
+
+test("pausa (R17): aba escondida 5 s não atualiza a camada; voltar retoma", async ({ page }, testInfo) => {
+  await lightGame(page, testInfo);
+  await page.goto("/?jogo=1&debug=1&camada=cinza");
+  await hydrated(page);
+  await expectRunning(page);
+  const setHidden = (hidden: boolean) =>
+    page.evaluate((value) => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => value });
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (value ? "hidden" : "visible") });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  await expect.poll(async () => (await world(page))?.updates ?? 0, { timeout: 30_000 }).toBeGreaterThan(2);
+  await setHidden(true);
+  const before = await world(page);
+  expect(before?.frozen).toBe(true);
+  await page.waitForTimeout(5000);
+  expect((await world(page))?.updates).toBe(before?.updates);
+  await setHidden(false);
+  expect((await world(page))?.frozen).toBe(false);
+  await expect.poll(async () => (await world(page))?.updates ?? 0, { timeout: 30_000 }).toBeGreaterThan(before!.updates + 2);
+});
+
+test("pausa (R17/R18): Esc solta o mouse, mostra \"pausado\" com a saída à vista, o mundo para; o clique retoma", async ({ page, isMobile }, testInfo) => {
+  test.skip(isMobile, "mouse travado: desktop");
+  // travamento simulado (o headless não trava de verdade); `__release` é o navegador soltando no Esc
+  await page.addInitScript(() => {
+    let locked: Element | null = null;
+    const changed = () => queueMicrotask(() => document.dispatchEvent(new Event("pointerlockchange")));
+    Object.defineProperty(document, "pointerLockElement", { get: () => locked, configurable: true });
+    Element.prototype.requestPointerLock = function (this: Element) {
+      [locked] = [this];
+      changed();
+      return Promise.resolve() as never;
+    };
+    const release = () => {
+      if (!locked) return;
+      locked = null;
+      changed();
+    };
+    document.exitPointerLock = release;
+    (window as unknown as WorldWindow).__release = release;
+  });
+  await lightGame(page, testInfo);
+  await page.goto("/?jogo=1&debug=1&camada=cinza");
+  await hydrated(page);
+  await expectRunning(page);
+  await page.mouse.click(400, 250);
+  await expect.poll(() => page.evaluate(() => !!document.pointerLockElement)).toBe(true);
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => (window as unknown as WorldWindow).__release?.());
+  await expect(page.locator("[data-game-paused]")).toHaveText("pausado · clique na cena para continuar", { timeout: 10_000 });
+  await expect(page.locator("[data-game-exit]")).toBeVisible();
+  const stopped = await world(page);
+  expect(stopped?.frozen).toBe(true);
+  const frames = (await debug(page))?.frames ?? 0;
+  await expect.poll(async () => (await debug(page))?.frames ?? 0, { timeout: 30_000 }).toBeGreaterThan(frames + 5);
+  expect((await world(page))?.updates).toBe(stopped?.updates);
+  await page.mouse.click(400, 250);
+  await expect(page.locator("[data-game-paused]")).toHaveCount(0);
+  await expect.poll(async () => (await world(page))?.updates ?? 0, { timeout: 30_000 }).toBeGreaterThan(stopped!.updates + 2);
+});

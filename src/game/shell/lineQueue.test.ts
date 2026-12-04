@@ -129,23 +129,36 @@ describe("fila de falas com prioridade", () => {
   it("pausado: a pista na tela volta para a fila e nenhuma pista sai até retomar", () => {
     const f = q();
     f.offer(hint("p1"), 0);
-    f.pause(true);
+    f.pause(true, 1);
     expect(f.current()).toBeNull();
     expect(f.expire(10)).toBeNull();
     f.offer(hint("p2"), 11);
     expect(f.expire(30)).toBeNull();
-    f.pause(false);
+    f.pause(false, 30);
     expect(f.expire(31)).toEqual(hint("p1"));
     expect(f.expire(35)).toEqual(hint("p2"));
-    // pista esperando atrás de uma fala que acaba durante a pausa: espera a pausa acabar
+  });
+
+  it("pausado: o tempo da fala não corre; voltar retoma de onde parou, e a pista atrás dela espera", () => {
     const g = q();
     g.offer(story("fala"), 0);
     g.offer(hint("p"), 1);
-    g.pause(true);
-    g.pause(true);
-    expect(g.expire(5)).toBeNull();
-    g.pause(false);
-    expect(g.expire(6)).toEqual(hint("p"));
+    g.pause(true, 1.5);
+    g.pause(true, 3);
+    expect(g.expire(60)).toEqual(story("fala"));
+    g.pause(false, 61.5);
+    expect(g.until()).toBeCloseTo(64);
+    expect(g.expire(63)).toEqual(story("fala"));
+    expect(g.expire(64)).toEqual(hint("p"));
+  });
+
+  it("pausado: o aviso de sistema que esperava não envelhece", () => {
+    const g = q();
+    g.offer(story("fala"), 0);
+    g.offer(sys("s"), 3);
+    g.pause(true, 3.5);
+    g.pause(false, 100);
+    expect(g.expire(100.5)).toEqual(sys("s"));
   });
 
   it("legendas desligadas tiram a fala de história e preservam as pistas da fila", () => {

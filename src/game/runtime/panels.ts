@@ -100,7 +100,7 @@ export function createPanels(d: PanelsDeps): Panels {
     if (!examine || stack.has("examine")) return;
     // Primeiro o painel (apaga o brilho do alvo e baixa a mira): a cópia lê o emissivo dos materiais, que não pode
     // estar na fase do pulso. Vale também para o segurar que conclui dentro do quadro.
-    openPanel(stack, { mode: "examine", id: o.title }, sync, () => examine.open(o.root, { distance: o.distance, title: o.title, text: o.text }));
+    if (!openPanel(stack, { mode: "examine", id: o.title }, sync, () => examine.open(o.root, { distance: o.distance, title: o.title, text: o.text }))) return;
     d.ui.examine({ title: o.title, text: o.text });
     // Aberto por um aperto (adaptador já viu) ou por um segurar que completou no quadro (não viu): solta o mouse.
     d.input()?.panelOpened();
@@ -117,7 +117,7 @@ export function createPanels(d: PanelsDeps): Panels {
   function openFocus(panel: FocusPanel) {
     const focus = d.focus?.();
     if (!focus || stack.has("focus")) return;
-    openPanel(stack, { mode: "focus", id: panel.id }, sync, () => focus.open(panel));
+    if (!openPanel(stack, { mode: "focus", id: panel.id }, sync, () => focus.open(panel))) return;
     d.ui.focus(true);
     // Aberto por um aperto (adaptador já viu) ou por um segurar que completou no quadro (não viu): solta o mouse.
     d.input()?.panelOpened();
@@ -142,7 +142,7 @@ export function createPanels(d: PanelsDeps): Panels {
     const list = Object.values(inst.places.places)
       .filter((p) => !p.hidden && !(p.locked && p.locked(state)))
       .map((p) => ({ id: p.id, name: p.name, here: p.id === here }));
-    stack.push({ mode: "menu" });
+    if (!stack.push({ mode: "menu" })) return;
     sync();
     d.ui.places(list);
   };

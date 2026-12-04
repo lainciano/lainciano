@@ -10,6 +10,6 @@ export const ITEMS: Record<string, ItemInfo> = {
   cartao: { name: "cartão de reconhecimento", desc: "Plástico roxo, o canto gasto. Estava no bolso do casaco." },
   radio: { name: "rádio de bolso", desc: "Pequeno, com antena. Chia de leve." },
   mapa: { name: "mapa", desc: "A planta de um prédio comprido, a lápis, no verso de um shape." },
-  "chave-de-corda": { name: "chave de corda", desc: "Latão, com a haste curta. Serve para um relógio." },
+  "chave-corda": { name: "chave de corda", desc: "Latão, com a haste curta. Serve para um relógio." },
   regador: { name: "regador", desc: "Zinco, leve. Ainda tem um pouco de água." },
 };
