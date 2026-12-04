@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import type { InteractiveObject } from "../layers/types";
-import { createGlow, GLOW } from "./glow";
+import { createGlow, GLOW, registerGlow } from "./glow";
 
 function obj(id: string, mats: THREE.Material[]): InteractiveObject {
   const root = new THREE.Group();
@@ -90,14 +90,71 @@ describe("brilho do objeto mirado", () => {
     expect(b.emissive.r).toBeGreaterThan(0);
   });
 
-  it("material compartilhado entre dois objetos não brilha (acenderia o vizinho)", () => {
+  const matsOf = (o: InteractiveObject) => o.roots[0].children.map((c) => (c as THREE.Mesh).material as THREE.MeshPhongMaterial);
+
+  it("material compartilhado é clonado na primeira mira: o alvo brilha, o vizinho não, e ao soltar volta o original", () => {
     const shared = phong();
-    const own = phong();
-    const glow = createGlow([obj("a", [shared, own]), obj("b", [shared])], () => false);
+    const a = obj("a", [shared]);
+    const b = obj("b", [shared]);
+    const glow = createGlow([a, b], () => false);
+    glow.set("a");
+    glow.update(0);
+    const [twin] = matsOf(a);
+    expect(twin).not.toBe(shared);
+    expect(twin.emissive.r).toBeGreaterThan(0);
+    expect(matsOf(b)[0]).toBe(shared);
+    expect(shared.emissive.getHex()).toBe(0);
+    glow.set(null);
+    expect(matsOf(a)[0]).toBe(shared);
+    glow.set("a");
+    expect(matsOf(a)[0], "o clone é um só").toBe(twin);
+    glow.dispose();
+    expect(matsOf(a)[0]).toBe(shared);
+  });
+
+  it("compartilhado com o cenário (fora dos objetos) também é clonado, com o remendo de shader do original", () => {
+    const shared = phong();
+    const hook = () => {};
+    shared.onBeforeCompile = hook;
+    const a = obj("a", [shared]);
+    const scene = new THREE.Group();
+    scene.add(a.roots[0], new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), shared));
+    const glow = createGlow([a], () => false);
     glow.set("a");
     glow.update(0);
     expect(shared.emissive.getHex()).toBe(0);
-    expect(own.emissive.r).toBeGreaterThan(0);
+    expect(matsOf(a)[0]).not.toBe(shared);
+    expect(matsOf(a)[0].onBeforeCompile).toBe(hook);
+    expect(glow.materialCount("a")).toBe(1);
+  });
+
+  it("caixa de acerto invisível: acendem as malhas soltas da peça e a casca da parte que foi para o lote", () => {
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ visible: false }));
+    const piece = new THREE.Group();
+    const loose = phong();
+    piece.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), loose));
+    const shellMat = phong();
+    const shell = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), shellMat);
+    shell.visible = false;
+    let built = 0;
+    registerGlow(hit, { source: piece, shell: () => (built++, hit.add(shell), shell) });
+    const o: InteractiveObject = { id: "a", place: "x", roots: [hit], material: "madeira", verb: () => "a", enabled: () => true, act: () => {} };
+    const glow = createGlow([o], () => false);
+    expect(built, "a casca nasce só na primeira mira").toBe(0);
+    glow.set("a");
+    glow.update(0);
+    expect(shell.visible).toBe(true);
+    const skin = shell.material as THREE.MeshPhongMaterial;
+    expect(skin, "a casca usa um clone do material do lote").not.toBe(shellMat);
+    expect(skin.emissive.r).toBeGreaterThan(0);
+    expect(skin.polygonOffset).toBe(true);
+    expect(shellMat.emissive.r).toBe(0);
+    expect(loose.emissive.r).toBeGreaterThan(0);
+    expect(glow.materialCount("a")).toBe(2);
+    glow.set(null);
+    expect(shell.visible).toBe(false);
+    glow.set("a");
+    expect(built).toBe(1);
   });
 
   it("material sem emissivo (basic) passa sem erro; id desconhecido não acende nada", () => {

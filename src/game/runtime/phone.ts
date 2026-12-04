@@ -58,6 +58,8 @@ export type PhoneDeps = {
   player(): (Pick<Player, "place" | "goTo" | "apply"> & { hands: PhoneHands }) | null;
   input(): Pick<InputBinding, "panelOpened"> | null;
   layer(): LayerInstance | null;
+  /** Chegou ao lugar escolhido na lista do celular. */
+  arrived?(): void;
   applySettings(s: Settings): void;
 };
 
@@ -149,7 +151,7 @@ export function createPhoneFlow(d: PhoneDeps): PhoneFlow {
     }
     if (state.closed) {
       const out = close();
-      if (effect?.kind === "goTo") void d.player()?.goTo(effect.place);
+      if (effect?.kind === "goTo") void Promise.resolve(d.player()?.goTo(effect.place)).then((ok) => ok && d.arrived?.());
       if (effect?.kind === "exit") d.ui.exit();
       return out;
     }

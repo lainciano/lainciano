@@ -138,7 +138,7 @@
   transition: stroke-dashoffset 70ms linear;
 }
 
-/* Mira discreta (bíblia 12b.1): um ponto; sobre um alvo ao alcance vira um anel. */
+/* Mira discreta (bíblia 12b.1): um ponto; sobre um alvo ao alcance vira um anel, com contorno escuro (≥ 3:1). */
 [data-game-reticle] {
   position: absolute;
   z-index: var(--z-game-ui);
@@ -149,13 +149,22 @@
   margin: -0.09375rem 0 0 -0.09375rem;
   border-radius: 50%;
   background: var(--osso);
-  opacity: 0.28;
+  opacity: 0.4;
   pointer-events: none;
   transition:
     width var(--motion-fast) var(--ease-out),
     height var(--motion-fast) var(--ease-out),
     margin var(--motion-fast) var(--ease-out),
     opacity var(--motion-fast) var(--ease-out);
+}
+
+/* "mira maior" (controles §5.3): ponto de 6 px a 0,7, com o mesmo contorno escuro. */
+[data-game-reticle][data-big] {
+  width: 0.375rem;
+  height: 0.375rem;
+  margin: -0.1875rem 0 0 -0.1875rem;
+  box-shadow: 0 0 0 calc(var(--frame-w) / 2) var(--poco);
+  opacity: 0.7;
 }
 
 [data-game-reticle][data-state="off"] {
@@ -168,7 +177,10 @@
   margin: -0.375rem 0 0 -0.375rem;
   border: var(--frame-w) solid var(--sangue);
   background: transparent;
-  box-shadow: 0 0 0.375rem color-mix(in srgb, var(--sangue) 70%, transparent);
+  box-shadow:
+    0 0 0 calc(var(--frame-w) / 2) var(--poco),
+    inset 0 0 0 calc(var(--frame-w) / 2) var(--poco),
+    0 0 0.375rem color-mix(in srgb, var(--sangue) 70%, transparent);
   opacity: 1;
 }
 

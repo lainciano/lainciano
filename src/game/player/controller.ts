@@ -1,3 +1,4 @@
+import type * as THREE from "three";
 import type { GameAudio } from "../audio/types";
 import type { Action } from "../input/actions";
 import type { InteractiveObject, LayerInstance } from "../layers/types";
@@ -5,7 +6,7 @@ import type { Engine } from "../runtime/engine";
 import type { SaveV1, Settings } from "../save/schema";
 import { moveWithCollision, segmentClear, type Box2, type Vec2 } from "../world/collision";
 import { nearestPlace, pathBetween, type Place } from "../world/places";
-import { pickTarget, rayHit, type Target } from "../interaction/targeting";
+import { coneHit, pickTarget, rayHit, touchHit, type AimDeps, type Target } from "../interaction/targeting";
 import { createStepClock, GAIT_SPEED, strideLength, type Gait } from "../audio/footsteps";
 import { surfaceAt } from "../world/surfaces";
 import { clampSeatLook, outsideSeat } from "../runtime/seat";
@@ -102,9 +103,9 @@ export type Player = {
   /** Põe o jogador num lugar na hora (início, foto de referência), já virado para onde o lugar olha. */
   placeAt(place: string): void;
   /** Toque na tela (NDC −1..1): objeto ao alcance age, objeto longe leva ao lugar dele, chão anda até o ponto. */
-  tap(ndcX: number, ndcY: number, run: boolean): void;
+  tap(ndcX: number, ndcY: number, run: boolean, slop?: { x: number; y: number }): void;
   /** O objeto interativo sob um ponto da tela (NDC) e ao alcance, ou `null` (segurar por toque, T12). */
-  pickAt(ndcX: number, ndcY: number): InteractiveObject | null;
+  pickAt(ndcX: number, ndcY: number, slop?: { x: number; y: number }): InteractiveObject | null;
   /** Debug: câmera presa numa pose (sem balanço nem espiar); `null` solta. */
   debugPose(pose: CameraPose | null): void;
   /** Painel de foco (B18): prende a câmera numa pose (sem balanço); `null` devolve a câmera ao jogador. */
@@ -484,9 +485,12 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
   const handsIn: HandsUpdate = { moving: false, run: false, bob: 0, crouch: false, panel: false, aiming: false };
   const saveState = () => opts.save?.();
   let aimClock = 0;
-  const center = new T.Vector2(0, 0);
+  /** O que a mira com folga (R11, R12) precisa: nunca acerta através do que há na cena (o corpo anda com o jogador). */
+  const aimDeps = (): AimDeps => ({ three: T, raycaster, camera, objects: layer.objects, state: saveState(), player: pos, occluders: { scene, ignore: [hands.body] } });
+  /** O que está sob um ponto da tela (NDC): o raio dele ou, no toque, o do dedo com os 22 px em volta. */
+  const seenAt = (at: THREE.Vector2, slop?: { x: number; y: number }) => (slop ? touchHit(aimDeps(), at, slop) : rayHit(raycaster, camera, at, layer.objects, saveState()));
   /** Leitura do centro da tela: o objeto interativo acertado (habilitado, visível, não encoberto) e o alcance. */
-  const readAim = (): Target | null => pickTarget(rayHit(raycaster, camera, center, layer.objects, saveState()), pos);
+  const readAim = (): Target | null => pickTarget(coneHit(aimDeps()), pos);
 
   /** Virada suave do olhar (ciclo de alvos, sentar). */
   let turn: Turning | null = null;
@@ -738,19 +742,18 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
           return;
       }
     },
-    pickAt(nx, ny) {
+    pickAt(nx, ny, slop) {
       if (disposed || panel) return null;
       ndc.set(nx, ny);
-      const seen = rayHit(raycaster, camera, ndc, layer.objects, saveState());
+      const seen = seenAt(ndc, slop);
       if (!seen || !pickTarget(seen, pos)?.inReach) return null;
       return layer.objects.find((o) => o.id === seen.id) ?? null;
     },
-    tap(nx, ny, run) {
+    tap(nx, ny, run, slop) {
       if (disposed) return;
       ndc.set(nx, ny);
-      raycaster.setFromCamera(ndc, camera);
       // objetos primeiro (habilitados, visíveis e não encobertos)
-      const seen = rayHit(raycaster, camera, ndc, layer.objects, saveState());
+      const seen = seenAt(ndc, slop);
       const picked = seen && layer.objects.find((o) => o.id === seen.id);
       if (seen && picked) {
         if (pickTarget(seen, pos)?.inReach) {
@@ -763,6 +766,8 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
           return;
         }
       }
+      // o raio do próprio toque (a folga deixa o do raycaster em outro ponto)
+      raycaster.setFromCamera(ndc, camera);
       if (!raycaster.ray.intersectPlane(floorPlane, hit)) return;
       if (hit.distanceTo(camera.position) > 8) return;
       void walkToPoint(hit.x, hit.z, run);

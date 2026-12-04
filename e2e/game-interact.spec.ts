@@ -25,6 +25,7 @@ type CriptaWindow = Window & {
     place: string | null;
     interact: Interact | null;
     aimAt(id: string): boolean;
+    glowCounts(): Record<string, number>;
     renderer: { frames: number; programs: number; memory: { geometries: number; textures: number } };
     handsState: { mode: string } | null;
   };
@@ -409,5 +410,71 @@ test.describe("examinar", () => {
     expect(end.geometries - settled.geometries, "geometrias").toBeLessThanOrEqual(4);
     expect(end.textures, "texturas").toBe(settled.textures);
     expect(end.programs, "programas").toBe(settled.programs);
+  });
+});
+
+test.describe("mira legível e leitor de tela (V0.3.4)", () => {
+  const region = (page: Page) => page.locator("[data-game-announce]");
+
+  test("a região viva (polite) anuncia o alvo que chega por Q, nunca o do olhar; o exame anuncia ao abrir e fechar", async ({ page }) => {
+    await openAt(page, "mesa");
+    await expect(region(page)).toHaveAttribute("aria-live", "polite");
+    await aimAndWait(page, "bilhete", "ler o bilhete");
+    await page.keyboard.down("ArrowRight");
+    await page.waitForTimeout(3000);
+    await page.keyboard.up("ArrowRight");
+    await expect.poll(async () => (await interact(page))?.aimedId, { timeout: 20_000 }).toBeNull();
+    await expect(region(page)).toBeEmpty();
+    await page.keyboard.press("KeyQ");
+    await expect(region(page)).toHaveText("alvo: mesa · E examinar", { timeout: 30_000 });
+    await page.keyboard.press("KeyQ");
+    await page.keyboard.press("KeyQ");
+    await expect(region(page)).toHaveText("alvo: caderno · E abrir", { timeout: 30_000 });
+    await page.keyboard.press("KeyE");
+    await expect(card(page)).toBeVisible({ timeout: 20_000 });
+    await expect(region(page)).toContainText("aberto: ", { timeout: 20_000 });
+    await page.keyboard.press("KeyE");
+    await expect(region(page)).toContainText("fechado: ", { timeout: 20_000 });
+  });
+
+  test("mira: ponto a 0,4 com 3 px; anel com contorno escuro; \"mira maior\" de 6 px a 0,7", async ({ page }) => {
+    await openAt(page, "mesa");
+    const reticle = page.locator("[data-game-reticle]");
+    const look = () => reticle.evaluate((el) => ({ w: getComputedStyle(el).width, o: getComputedStyle(el).opacity, shadow: getComputedStyle(el).boxShadow }));
+    await page.keyboard.down("ArrowRight");
+    await page.waitForTimeout(3000);
+    await page.keyboard.up("ArrowRight");
+    await expect(reticle).toHaveAttribute("data-state", "idle", { timeout: 20_000 });
+    await expect.poll(async () => (await look()).o).toBe("0.4");
+    expect((await look()).w).toBe("3px");
+    await aimAndWait(page, "bilhete", "ler o bilhete");
+    await expect.poll(async () => (await look()).shadow).toContain("rgb(10, 6, 5) 0px 0px 0px 1px inset");
+
+    await openAt(page, "entrada", { settings: { ...initialSave(0).settings, bigReticle: true } });
+    await expect(reticle).toHaveAttribute("data-big", "", { timeout: 20_000 });
+    await expect.poll(async () => (await look()).o).toBe("0.7");
+    expect((await look()).w).toBe("6px");
+  });
+
+  test("na Antessala todo objeto interativo tem o que acender, e acender não cria programa novo", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.addInitScript((json) => localStorage.setItem("lainciano:jogo:save:v1", json), JSON.stringify({ ...initialSave(0), place: "sofa" }));
+    await page.goto("/?jogo=1&debug=1");
+    await hydrated(page);
+    await expect(page.locator("[data-game-loading]")).toHaveCount(0, { timeout: 60_000 });
+    await expect.poll(() => page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.place), { timeout: 30_000 }).toBe("sofa");
+    await page.waitForTimeout(1500);
+    const programs = () => page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.renderer.programs ?? 0);
+    const before = await programs();
+    // "sofa" é caixa de acerto sobre peça que foi para o lote: acende a casca
+    await aimAndWait(page, "sofa", "sentar no sofá");
+    await expect.poll(async () => (await interact(page))?.glow).toBe("sofa");
+    await page.waitForTimeout(1000);
+    expect(await programs(), "a casca usa um programa que já existe").toBe(before);
+    const counts = await page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.glowCounts() ?? {});
+    expect(Object.keys(counts).length).toBeGreaterThanOrEqual(18);
+    expect(Object.entries(counts).filter(([, n]) => n < 1)).toEqual([]);
+    expect(errors).toEqual([]);
   });
 });

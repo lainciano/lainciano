@@ -5,7 +5,7 @@ import type { SaveV1 } from "../save/schema";
 import { STRINGS } from "../shell/strings";
 import { createGlow } from "./glow";
 import { createHold, holdFor, type Hold } from "./hold";
-import { aimPoint, cycleOrder, nextInCycle, objectVisible, promptFor, type PromptModel } from "./targeting";
+import { aimPoint, announceTarget, cycleOrder, nextInCycle, objectVisible, promptFor, thingOf, type AnnounceKind, type PromptModel } from "./targeting";
 
 /**
  * Interação do jogador com os objetos da camada (T9): junta a mira (que é do jogador, com histerese), o aviso, o
@@ -16,6 +16,8 @@ import { aimPoint, cycleOrder, nextInCycle, objectVisible, promptFor, type Promp
  *   sempre faz: o olhar vira para o próximo objeto do lugar (habilitado, visível, não encoberto).
  * - Sentado (R9): sem outro objeto mirado, o aviso é "levantar" e `E` levanta (o próprio assento conta como "nenhum"); `Q`
  *   segue ciclando. No toque quem levanta é o botão da casca.
+ * - Leitor de tela (R22): o alvo só é anunciado quando chega por Q/E (ciclo) ou pela lista de lugares (`arrived`);
+ *   olhar por conta própria no meio do caminho cancela. Pegar um objeto também é anunciado.
  * - Painel aberto: sem aviso, sem brilho, o segurar cai, `E` não faz nada aqui (o painel trata as próprias teclas).
  * - Toque (`coarse`): não há mira de passagem; tocar num objeto ao alcance age, num de segurar mostra a dica.
  *   Segurar por toque (T12, `touchHold`): o dedo parado no objeto de segurar faz o anel subir perto do dedo; quem
@@ -29,6 +31,8 @@ export type InteractionUi = {
   reticle(s: "off" | "idle" | "hot"): void;
   /** Dica curta: nada ao alcance daqui, ou "segure E para <verbo>". */
   notice(n: { kind: "nothing" } | { kind: "hold"; verb: string }): void;
+  /** Região viva (R22): o ritmo é de quem recebe (`createAnnouncer`). */
+  announce(kind: AnnounceKind, text: string): void;
 };
 
 export type InteractionOptions = {
@@ -62,6 +66,10 @@ export type Interaction = {
   release(): void;
   /** Q: vira para o próximo objeto do lugar. */
   cycle(): void;
+  /** Chegou ao lugar escolhido na lista: o alvo à frente, se houver, é anunciado. */
+  arrived(): void;
+  /** A pessoa olhou, andou ou tocou por conta própria: o alvo que vier não é anunciado. */
+  userLooked(): void;
   /** Vira o olhar para um ponto do objeto que o centro da tela acerta (ciclo, depuração). */
   face(o: InteractiveObject): void;
   /** Toque num objeto ao alcance. */
@@ -75,10 +83,15 @@ export type Interaction = {
   cancelHold(): void;
   setPanel(open: boolean): void;
   state(): InteractionState;
+  /** Quantos materiais o brilho acende no objeto (só depuração). */
+  glowCount(id: string): number;
   dispose(): void;
 };
 
 const RING_STEPS = 40;
+/** Quanto se espera o alvo do ciclo (giro de até 0,9 s e a histerese) e o da chegada (só a histerese) assentarem, em s. */
+const EXPECT_CYCLE = { wait: 0, left: 3 } as const;
+const EXPECT_ARRIVAL = { wait: 0.2, left: 1.5 } as const;
 
 export function createInteraction(opts: InteractionOptions): Interaction {
   const { three, player, objects, ui } = opts;
@@ -95,6 +108,8 @@ export function createInteraction(opts: InteractionOptions): Interaction {
   /** Segurar por toque: onde está o dedo (o alvo é o que está sob ele, não o centro da tela). */
   let holdAt: { x: number; y: number } | null = null;
   let lastCycled: string | null = null;
+  /** Anúncio pendente: o alvo do ciclo (`id`) ou o que estiver à frente na chegada (`id` null). */
+  let expected: { id: string | null; wait: number; left: number } | null = null;
   /** O objeto que sentou o jogador: mirado de novo, sentado, `E` levanta. */
   let seatId: string | null = null;
   let shown = "";
@@ -133,7 +148,14 @@ export function createInteraction(opts: InteractionOptions): Interaction {
 
   const run = (o: InteractiveObject) => {
     const was = player.seated;
+    const verb = o.verb(opts.save());
+    const items = opts.save().items;
     opts.act(o);
+    // pegou: o verbo era "pegar" e o objeto saiu de cena, ou entrou um item novo no bolso
+    const after = opts.save();
+    const gone = verb.startsWith("pegar ") && (!o.enabled(after) || !objectVisible(o));
+    const added = after.items.find((id) => !items.includes(id));
+    if (gone || added) ui.announce("event", `${STRINGS.stored}: ${gone ? thingOf(verb) : added}`);
     if (!was && player.seated) seatId = o.id;
   };
   /** Sentado e sem outro objeto em vista: o que `E` faz é levantar. */
@@ -164,7 +186,22 @@ export function createInteraction(opts: InteractionOptions): Interaction {
       return;
     }
     lastCycled = o.id;
+    expected = { id: o.id, ...EXPECT_CYCLE };
     face(o);
+  };
+
+  /** O alvo esperado assentou: diz o nome e o que a tecla faz. */
+  const announce = (dt: number) => {
+    if (!expected) return;
+    expected.wait -= dt;
+    expected.left -= dt;
+    const o = byId(player.aimedId);
+    if (o && expected.wait <= 0 && (expected.id === null || expected.id === o.id)) {
+      expected = null;
+      const state = opts.save();
+      const spec = holdFor(o, state);
+      ui.announce("target", announceTarget(spec ? spec.verb : o.verb(state), spec ? "hold" : "press", coarse));
+    } else if (expected.left <= 0) expected = null;
   };
 
   const hint = (o: InteractiveObject) => {
@@ -176,6 +213,7 @@ export function createInteraction(opts: InteractionOptions): Interaction {
     update(dt, t) {
       if (disposed) return;
       if (panel) {
+        expected = null;
         endHold();
         glow.set(null);
         emit(null);
@@ -203,7 +241,9 @@ export function createInteraction(opts: InteractionOptions): Interaction {
       const strict = stand ? undefined : aim;
       glow.set(strict ? strict.id : null);
       glow.update(t);
-      setReticle(coarse ? "off" : strict ? "hot" : "idle");
+      // "mira maior" fica sempre à vista, também no toque (controles §5.3)
+      setReticle(coarse && !opts.save().settings.bigReticle ? "off" : strict ? "hot" : "idle");
+      announce(dt);
       if (holdObj && hold && holdSpec) {
         emit(holdAt ? { text: holdSpec.verb, key: "hold", progress: hold.progress, at: holdAt } : { text: holdSpec.verb, key: "hold", progress: hold.progress });
       } else if (stand) {
@@ -232,6 +272,12 @@ export function createInteraction(opts: InteractionOptions): Interaction {
       }
     },
     cycle,
+    arrived() {
+      if (!disposed && !panel) expected = { id: null, ...EXPECT_ARRIVAL };
+    },
+    userLooked() {
+      expected = null;
+    },
     face(o) {
       if (!disposed && !panel) face(o);
     },
@@ -266,6 +312,7 @@ export function createInteraction(opts: InteractionOptions): Interaction {
       panel,
       lastCycled,
     }),
+    glowCount: (id) => glow.materialCount(id),
     dispose() {
       if (disposed) return;
       disposed = true;

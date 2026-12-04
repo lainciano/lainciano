@@ -42,6 +42,8 @@ export type CriptaDebug = {
   readonly interact: InteractDebugState | null;
   /** T9: vira o olhar para o objeto (mesmo ponto do ciclo). Devolve se o objeto existe. */
   aimAt(id: string): boolean;
+  /** Materiais que o brilho acende em cada objeto da camada (cria os clones e as cascas). */
+  glowCounts(): Record<string, number>;
   /** Provas de aparência: o giro em y (rad) de uma peça da cena pelo nome (folha da porta, portinhola); `null` sem a peça. */
   rotationY(name: string): number | null;
   /** Idem em z (o pêndulo do relógio). */
@@ -106,6 +108,7 @@ export type DebugHooks = {
   handsDebug?(o: HandsDebugInput): void;
   interact?(): InteractDebugState | null;
   aimAt?(id: string): boolean;
+  glowCounts?(): Record<string, number>;
   lockDigits?(): number[] | null;
   oddities?(): OdditiesDebug | null;
   oddity?(cmd: OddityDebugCommand): void;
@@ -271,6 +274,7 @@ export function installDebug(engine: Engine, getLayer: () => string, getSave: ()
       return hooks.interact?.() ?? null;
     },
     aimAt: (id) => hooks.aimAt?.(id) ?? false,
+    glowCounts: () => hooks.glowCounts?.() ?? {},
     rotationY: (name) => engine.scene.getObjectByName(name)?.rotation.y ?? null,
     rotationZ: (name) => engine.scene.getObjectByName(name)?.rotation.z ?? null,
     lock: { visibleDigits: () => hooks.lockDigits?.() ?? null },

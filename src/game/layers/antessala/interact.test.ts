@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 import { silentAudio } from "../../audio/types";
+import { createGlow } from "../../interaction/glow";
 import { isCovered } from "../../interaction/targeting";
 import type { MaterialKit } from "../../render/materials";
 import { initialSave } from "../../save/schema";
@@ -70,6 +71,14 @@ async function load(initial: Partial<ReturnType<typeof initialSave>> = {}) {
 }
 
 describe("antessala · objetos (B16)", () => {
+  it("todo objeto interativo da camada tem materialCount ≥ 1 no brilho", async () => {
+    const { instance } = await load();
+    const glow = createGlow(instance.objects, () => false);
+    const dark = instance.objects.filter((o) => glow.materialCount(o.id) < 1).map((o) => o.id);
+    expect(dark).toEqual([]);
+    glow.dispose();
+  });
+
   it("os 18 objetos da bíblia existem, com lugar, verbo e âncora a ≤ 1,45 m", async () => {
     const { instance, save } = await load();
     const anchors = OBJECT_ANCHORS.filter((a) => BIBLE_IDS.includes(a.id));

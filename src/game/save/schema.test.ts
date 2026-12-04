@@ -14,6 +14,7 @@ describe("save schema", () => {
       quality: "auto",
       sensitivity: 1,
       touchSensitivity: 1,
+      bigReticle: false,
       volume: 1,
     });
   });
@@ -22,7 +23,7 @@ describe("save schema", () => {
     const old = { ...initialSave(NOW), settings: { fov: 70, bob: false, scares: true, subtitles: true, quality: 360, sensitivity: 1.5 } };
     const { save, broken } = parseSave(JSON.stringify(old), NOW);
     expect(broken).toBeNull();
-    expect(save.settings).toEqual({ fov: 70, bob: false, scares: true, subtitles: true, quality: 360, sensitivity: 1.5, volume: 1, touchSensitivity: 1 });
+    expect(save.settings).toEqual({ fov: 70, bob: false, scares: true, subtitles: true, quality: 360, sensitivity: 1.5, volume: 1, touchSensitivity: 1, bigReticle: false });
     const bad = { ...initialSave(NOW), settings: { ...DEFAULT_SETTINGS, volume: 2 } };
     expect(parseSave(JSON.stringify(bad), NOW).broken).not.toBeNull();
   });

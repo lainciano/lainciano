@@ -1,6 +1,7 @@
 import type * as THREE from "three";
 import type { InteractiveObject } from "../layers/types";
 import type { SaveV1 } from "../save/schema";
+import { STRINGS } from "../shell/strings";
 import type { Vec2 } from "../world/collision";
 import { inReach } from "../world/reach";
 import { holdFor } from "./hold";
@@ -9,7 +10,8 @@ import { holdFor } from "./hold";
  * Mira e ciclo de alvos (contrato §3, bíblia 12b.3). Aviso de interação SÓ de perto: 1,45 m no chão e 2,4 m em
  * 3D até o ponto mirado (`world/reach.ts`); nunca "ir até" à distância. Sem alvo ao alcance, `E` e `Q` passam
  * pelos objetos habilitados, visíveis e não encobertos do lugar atual (`cycleOrder`). Quase tudo é lógica pura;
- * só `rayHit` e `objectCenter` tocam o three (instância recebida, nenhum import em tempo de execução).
+ * só os raios (`rayHit`, `touchHit`, `coneHit`, `aimPoint`) tocam o three (instância recebida, nenhum import em tempo
+ * de execução).
  */
 
 /** Primeiro objeto interativo acertado pelo raio do centro da tela e onde (ponto do acerto, distância 3D). */
@@ -153,4 +155,142 @@ export function aimPoint(
     if (best && bestId === target.id) return out.copy(best.point);
   }
   return out.copy(c);
+}
+
+/** Toque (R11): o objeto é procurado no dedo e em 8 pontos de um anel deste raio (px CSS). */
+export const TOUCH_SLOP_PX = 22;
+/** Mouse (R12): folga do cone em volta do centro e o maior lado de um objeto que a recebe (m). */
+export const CONE_DEG = 0.6;
+export const SMALL_OBJECT_M = 0.08;
+/** O que pode estar "na frente" do ponto acertado sem contar como obstáculo (a própria superfície, a caixa de acerto). */
+const OCCLUDER_MARGIN = 0.03;
+
+export type AimDeps = {
+  three: typeof THREE;
+  raycaster: THREE.Raycaster;
+  camera: THREE.Camera;
+  objects: readonly InteractiveObject[];
+  state: SaveV1 | undefined;
+  player: Vec2;
+  /** Onde procurar o que tapa um acerto de folga (a cena); `ignore`: o que anda com o jogador (mãos, corpo). */
+  occluders?: { scene: THREE.Object3D; ignore?: readonly THREE.Object3D[] };
+};
+
+/** Há parede (ou outra coisa opaca à vista que não é o alvo) entre o olho e o ponto acertado? */
+function occluded(d: AimDeps, target: InteractiveObject, ndc: THREE.Vector2, distance: number): boolean {
+  if (!d.occluders) return false;
+  const skip = new Set<THREE.Object3D>([d.camera, ...target.roots, ...(d.occluders.ignore ?? [])]);
+  const solid: THREE.Object3D[] = [];
+  const walk = (n: THREE.Object3D) => {
+    if (!n.visible || skip.has(n)) return;
+    const mesh = n as THREE.Mesh;
+    if (mesh.isMesh) {
+      const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      if (list.some((m) => m.visible && !m.transparent && m.colorWrite)) solid.push(mesh);
+    }
+    for (const child of n.children) walk(child);
+  };
+  walk(d.occluders.scene);
+  d.raycaster.setFromCamera(ndc, d.camera);
+  const far = d.raycaster.far;
+  d.raycaster.far = Math.max(0, distance - OCCLUDER_MARGIN);
+  const blocked = d.raycaster.intersectObjects(solid, false).length > 0;
+  d.raycaster.far = far;
+  return blocked;
+}
+
+const boxOf = (three: typeof THREE, o: InteractiveObject) => {
+  const box = new three.Box3();
+  for (const root of o.roots) box.expandByObject(root);
+  return box;
+};
+
+const sizes = new WeakMap<InteractiveObject, number>();
+/** Maior lado da caixa do objeto (m), medido uma vez. */
+function sizeOf(three: typeof THREE, o: InteractiveObject): number {
+  let size = sizes.get(o);
+  if (size === undefined) {
+    const v = boxOf(three, o).getSize(new three.Vector3());
+    sizes.set(o, (size = Math.max(v.x, v.y, v.z)));
+  }
+  return size;
+}
+
+/**
+ * Acerto do centro `at`; se ele não está ao alcance, os pontos em volta (`offsets`, em NDC). Entre os objetos ao
+ * alcance e não tapados, vence o de centro mais perto de `at` (medido em `unit`). Sem nenhum, o acerto do centro.
+ */
+function around(d: AimDeps, at: THREE.Vector2, offsets: readonly (readonly [number, number])[], unit: { x: number; y: number }, fits: (o: InteractiveObject) => boolean): Hit | null {
+  const center = rayHit(d.raycaster, d.camera, at, d.objects, d.state);
+  if (center && inReach(d.player, center)) return center;
+  const found: { hit: Hit; object: InteractiveObject; ndc: THREE.Vector2; score: number }[] = [];
+  const c = new d.three.Vector3();
+  for (const [dx, dy] of offsets) {
+    const ndc = new d.three.Vector2(at.x + dx, at.y + dy);
+    const hit = rayHit(d.raycaster, d.camera, ndc, d.objects, d.state);
+    const object = hit && d.objects.find((o) => o.id === hit.id);
+    if (!hit || !object || !inReach(d.player, hit) || !fits(object)) continue;
+    boxOf(d.three, object).getCenter(c).project(d.camera);
+    found.push({ hit, object, ndc, score: Math.hypot((c.x - at.x) / unit.x, (c.y - at.y) / unit.y) });
+  }
+  found.sort((a, b) => a.score - b.score);
+  return found.find((f) => !occluded(d, f.object, f.ndc, f.hit.distance))?.hit ?? center;
+}
+
+/** Toque (R11): `finger` em NDC; `slop` é o raio de 22 px CSS convertido para NDC em cada eixo. */
+export function touchHit(d: AimDeps, finger: THREE.Vector2, slop: { x: number; y: number }): Hit | null {
+  const ring = Array.from({ length: 8 }, (_, i) => [Math.cos((i * Math.PI) / 4) * slop.x, Math.sin((i * Math.PI) / 4) * slop.y] as const);
+  return around(d, finger, ring, slop, () => true);
+}
+
+/** Mouse (R12): o raio do centro e, para objetos pequenos, mais quatro a 0,6° dele. */
+export function coneHit(d: AimDeps): Hit | null {
+  const p = (d.camera as THREE.PerspectiveCamera).projectionMatrix.elements;
+  const t = Math.tan((CONE_DEG * Math.PI) / 180);
+  const x = t * p[0];
+  const y = t * p[5];
+  return around(d, new d.three.Vector2(0, 0), [[x, 0], [-x, 0], [0, y], [0, -y]], { x, y }, (o) => sizeOf(d.three, o) < SMALL_OBJECT_M);
+}
+
+/** Verbo "ler a carta" → ação "ler" e coisa "carta"; verbo sem artigo ("dar corda") vai inteiro. */
+const VERB = /^(\S+) (?:o|a|os|as|um|uma|no|na|nos|nas|pelo|pela) (.+)$/;
+export const thingOf = (verb: string): string => VERB.exec(verb)?.[2] ?? verb;
+
+/** O que a região viva diz do alvo (R22): "alvo: carta · E ler". */
+export function announceTarget(verb: string, key: "press" | "hold", coarse: boolean): string {
+  const [, action, thing] = VERB.exec(verb) ?? [];
+  const hold = key === "hold";
+  const how = coarse ? (hold ? STRINGS.keepFinger : STRINGS.tap) : hold ? STRINGS.holdE : "E";
+  const tail = !action ? how : coarse || hold ? `${how} ${STRINGS.to} ${action}` : `${how} ${action}`;
+  return `${STRINGS.target}: ${thing ?? verb} · ${tail}`;
+}
+
+/** Intervalo mínimo entre dois anúncios (R22), em segundos. */
+export const ANNOUNCE_GAP_S = 0.7;
+
+export type AnnounceKind = "target" | "event";
+
+/**
+ * Ritmo da região viva: no máximo um anúncio a cada 700 ms. O que chega no intervalo espera e sai junto, num só:
+ * do alvo vale o mais novo; os acontecimentos (pegar, abrir, fechar) não se perdem.
+ */
+export function createAnnouncer(emit: (text: string) => void, gap = ANNOUNCE_GAP_S) {
+  let since = gap;
+  let events: string[] = [];
+  let target: string | null = null;
+  return {
+    push(kind: AnnounceKind, text: string) {
+      if (kind === "target") target = text;
+      else events.push(text);
+    },
+    update(dt: number) {
+      since += dt;
+      if (since < gap - 1e-9 || (target === null && events.length === 0)) return;
+      const text = [...events, ...(target === null ? [] : [target])].join(". ");
+      events = [];
+      target = null;
+      since = 0;
+      emit(text);
+    },
+  };
 }

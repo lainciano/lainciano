@@ -1,8 +1,10 @@
 import type * as THREE from "three";
-import type { BakeOptions } from "../../render/bake";
-import { bakeAtRest, compactMaterialGroups, createStaticBatch } from "../../render/batch";
+import { bakeVertexLight, type BakeOptions } from "../../render/bake";
+import { registerGlow } from "../../interaction/glow";
+import { bakeAtRest, compactMaterialGroups, createStaticBatch, materialRanges } from "../../render/batch";
 import { buildCeiling, buildFloor, buildLamp, buildSkirting, buildWalls, roomLattice, type Maker, type RoomSpec, type RugParts } from "../../render/kit";
 import { protoColor } from "../../render/materials";
+import { mergeGeometries, type MergePart } from "../../render/slab";
 import {
   BASEMENT_DOOR,
   COUNTER,
@@ -230,6 +232,87 @@ function buildHitBoxes(m: Maker, root: THREE.Group, targets: Record<string, THRE
     out[id] = mesh;
   }
   return out;
+}
+
+/**
+ * Brilho das caixas de acerto: guarda as malhas de cada peça antes do lote; a função devolvida (depois do lote) registra
+ * a peça (as malhas que ficaram soltas nela brilham direto) e a "casca" do que o lote levou: a mesma superfície, com os
+ * materiais do lote e a mesma luz assada (nenhum programa novo), montada na 1ª mira e desenhada apenas enquanto brilha.
+ * Sem raio: a mira continua sendo da caixa.
+ */
+function prepareGlow(
+  m: Maker,
+  root: THREE.Object3D,
+  bake: BakeOptions,
+  hits: Record<string, THREE.Object3D>,
+  pieces: Record<string, THREE.Object3D>,
+  slices: Record<string, { mesh: THREE.Mesh; range: { start: number; count: number } }>,
+): () => void {
+  const { T, own } = m;
+  type Taken = { mesh: THREE.Mesh; matrix: THREE.Matrix4; range?: { start: number; count: number } };
+  root.updateWorldMatrix(true, false);
+  const toRoot = root.matrixWorld.clone().invert();
+  const before = Object.entries(pieces).flatMap(([id, source]) => {
+    const hit = hits[id];
+    if (!hit) return [];
+    hit.updateWorldMatrix(true, false);
+    const rootToHit = hit.matrixWorld.clone().invert().multiply(root.matrixWorld);
+    const meshes: Taken[] = [];
+    const take = (mesh: THREE.Mesh, range?: Taken["range"]) => {
+      mesh.updateWorldMatrix(true, false);
+      meshes.push({ mesh, matrix: toRoot.clone().multiply(mesh.matrixWorld), range });
+    };
+    source.updateWorldMatrix(true, true);
+    source.traverse((n) => {
+      const mesh = n as THREE.Mesh;
+      if (mesh.isMesh && mesh !== hit) take(mesh);
+    });
+    const slice = slices[id];
+    if (slice) take(slice.mesh, slice.range);
+    return [{ id, hit, source, rootToHit, meshes }];
+  });
+  return () => {
+    for (const { id, hit, source, rootToHit, meshes } of before) {
+      const gone = meshes.filter(({ mesh }) => !mesh.parent);
+      let shell: THREE.Group | undefined;
+      const build = () => {
+        if (shell) return shell;
+        // um pedaço por material de origem (e por sombra recebida), como no lote
+        const buckets = new Map<string, { material: THREE.Material; recv: boolean; parts: MergePart[] }>();
+        for (const { mesh, matrix, range } of gone) {
+          const geo = mesh.geometry as THREE.BufferGeometry;
+          const total = geo.index ? geo.index.count : geo.getAttribute("position").count;
+          const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          for (const r of range ? [{ material: 0, ...range }] : materialRanges(Array.isArray(mesh.material) ? geo.groups : [], total)) {
+            const material = list[r.material];
+            if (!material) continue;
+            const key = `${material.uuid}|${mesh.receiveShadow ? 1 : 0}`;
+            const bucket = buckets.get(key) ?? { material, recv: mesh.receiveShadow, parts: [] };
+            bucket.parts.push({ geo, matrix, range: { start: r.start, count: r.count } });
+            buckets.set(key, bucket);
+          }
+        }
+        shell = new T.Group();
+        shell.name = `brilho:${id}`;
+        shell.visible = false;
+        for (const bucket of buckets.values()) {
+          const geometry = own(mergeGeometries(T, bucket.parts));
+          const material = m.kit.baked(bucket.material);
+          if (material.userData.bakedLight === true) bakeVertexLight(T, geometry, bake);
+          geometry.applyMatrix4(rootToHit);
+          const mesh = new T.Mesh(geometry, material);
+          mesh.receiveShadow = bucket.recv;
+          mesh.renderOrder = 1;
+          mesh.raycast = () => {};
+          shell.add(mesh);
+        }
+        hit.add(shell);
+        shell.updateMatrixWorld(true);
+        return shell;
+      };
+      registerGlow(hit, { source, shell: gone.length > 0 ? build : undefined });
+    }
+  };
 }
 
 /**
@@ -500,7 +583,14 @@ export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () 
   clock.root.add(relicHit);
   const before = new Set<THREE.Object3D>();
   if (o.blockout) root.traverse((n) => before.add(n));
+  // o brilho da mira (V0.3.4): cada caixa de acerto sabe a peça que representa; chamado ANTES de o lote esvaziar as peças
+  const glowOnAim = prepareGlow(m, root, bake, { ...hits, reliquia: relicHit }, { relogio: clock.root, quadro: corkboard.root, leitor: reader.root, placa: plaque.root, allstar: sneakers.root, muda: seedling.root, vitrine: vitrine.root, sofa: sofa.root, janela: win.root, shape: shape.root, casaco: coatRack.coat, chapeu: coatRack.hat, radio: radio.root, regador: can.root, reliquia: relic.root }, {
+    // o casaco e o chapéu não têm malha própria: são faixas do corpo do cabideiro
+    casaco: { mesh: coatRack.body, range: coatRack.ranges.coat },
+    chapeu: { mesh: coatRack.body, range: coatRack.ranges.hat },
+  });
   batch.build(root);
+  glowOnAim();
   const lot = new Set<THREE.Object3D>();
   if (o.blockout) root.traverse((n) => !before.has(n) && lot.add(n));
   // o que ficou solto e um dia se mexe recebe a mesma luz fixa, assada onde está (sem luz real nova)

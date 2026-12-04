@@ -10,4 +10,16 @@ export const STRINGS = {
   more: "aumentar",
   /** Celular em pé: o convite, uma vez, sem bloquear (controles R5, decisão 4). */
   rotatePhone: "gire o celular para ver mais",
+  /** Região viva do leitor de tela (controles R22): o alvo que chega por Q/E ou "lugares", e o que se pega, abre e fecha. */
+  target: "alvo",
+  holdE: "segure E",
+  tap: "toque",
+  keepFinger: "mantenha o dedo",
+  to: "para",
+  stored: "guardado",
+  opened: "aberto",
+  closed: "fechado",
+  panelPlaces: "lugares",
+  panelPhone: "celular",
+  panelFocus: "painel",
 } as const;

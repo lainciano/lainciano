@@ -9,7 +9,7 @@ import { createHesitationTracker, createPlaceClock, memId } from "../memory/trac
 import { createExamine, type Examine } from "../interaction/examine";
 import { createFocus, type Focus } from "../interaction/focusPanel";
 import { createInteraction, type Interaction, type InteractionUi } from "../interaction/interaction";
-import type { PromptModel } from "../interaction/targeting";
+import { createAnnouncer, TOUCH_SLOP_PX, type PromptModel } from "../interaction/targeting";
 import { createLayerRunner, type LayerRunner } from "../layers/loader";
 import { layerEntry, layerForPath } from "../layers/route";
 import type { ActApi, GameCtx, InteractiveObject, Layer, LayerPuzzle, Line, SiteInfo } from "../layers/types";
@@ -22,6 +22,7 @@ import { createEngine, type Engine } from "./engine";
 import { ROTATE_FLAG, shouldInviteRotate } from "./fov";
 import { createPostControl } from "./post";
 import { createHintDriver, HINT_GAP, hintClockRuns, hintGapFrom, type HintDriver } from "./hints";
+import { announcePanels } from "./announcePanels";
 import { createPanels, type PanelsUi } from "./panels";
 import { createSeatWatch } from "./seat";
 import { createPhoneFlow, readFlag, type PhoneUi } from "./phone";
@@ -54,7 +55,7 @@ const mark = (name: string) => {
 export type SessionStatus = "loading" | "live" | "failed" | "stuck" | "lost";
 export type { ExamineInfo, PlaceItem } from "./panels";
 
-export type SessionUi = InteractionUi &
+export type SessionUi = Omit<InteractionUi, "announce"> &
   PanelsUi &
   PhoneUi & {
     status(s: SessionStatus): void;
@@ -62,6 +63,8 @@ export type SessionUi = InteractionUi &
     restored(): void;
     paused(on: boolean): void;
     say(line: Line): void;
+    /** Texto para a região viva (leitor de tela, controles R22), já no ritmo certo. */
+    announce(text: string): void;
     /** Sentou (`true`) ou levantou. */
     seated(on: boolean): void;
     /** Celular em pé: o convite a girar o aparelho (uma vez por save, sem bloquear). */
@@ -283,9 +286,12 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
   if (document.hidden) audio.suspend();
 
   const say = (line: Line) => ui.say(line);
+  /** Região viva (R22): um ritmo só para o alvo, o que se pega e os painéis. */
+  const announcer = createAnnouncer((text) => ui.announce(text));
+  const panelUi = announcePanels(ui, (text) => announcer.push("event", text));
   /** Painéis abertos (lista de lugares, exame, leitor; o celular da T11 entra na mesma pilha). O modo é o do topo. */
   const panels = createPanels({
-    ui,
+    ui: panelUi,
     save,
     player: () => player,
     interaction: () => interaction,
@@ -308,7 +314,8 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
   /** Celular (T11): mesma pilha; o Arquivo reabre o que já foi lido (`flags["lido:<id>"]`). */
   const phone = createPhoneFlow({
     panels,
-    ui,
+    ui: { ...ui, phone: panelUi.phone },
+    arrived: () => interaction?.arrived(),
     save,
     three: eng.three,
     camera: eng.camera,
@@ -372,6 +379,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
       return;
     }
     if (a.type === "cycle") return interaction?.cycle();
+    if (a.type === "look" || a.type === "turn" || a.type === "move") interaction?.userLooked();
     player.apply(a);
     if (a.type === "interact") {
       if (a.down) interaction?.press();
@@ -458,6 +466,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
         },
         reticle: (r) => ui.reticle(r),
         notice: (n) => ui.notice(n),
+        announce: (kind, text) => announcer.push(kind, text),
       },
     });
     // Cada pista dada entra na memória do site, por id de puzzle (a escada em si não sabe dela).
@@ -507,6 +516,12 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
       const r = host.getBoundingClientRect();
       return { x: ((cx - r.left) / r.width) * 2 - 1, y: -((cy - r.top) / r.height) * 2 + 1, px: cx - r.left, py: cy - r.top };
     };
+    /** O raio do dedo (R11): 22 px CSS convertidos para NDC; com mouse não há. */
+    const slop = () => {
+      if (!coarse) return undefined;
+      const r = host.getBoundingClientRect();
+      return { x: (TOUCH_SLOP_PX * 2) / r.width, y: (TOUCH_SLOP_PX * 2) / r.height };
+    };
     /** O objeto de segurar sob o dedo (segurar por toque, T12). */
     let fingerOn: string | null = null;
     input = bindInput(host, onAction, {
@@ -518,7 +533,8 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
       },
       onTap: (cx, cy, run) => {
         const p = ndc(cx, cy);
-        player?.tap(p.x, p.y, run);
+        interaction?.userLooked();
+        player?.tap(p.x, p.y, run, slop());
       },
       onPanelPress: (cx, cy) => {
         const p = ndc(cx, cy);
@@ -530,7 +546,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
       },
       onHoldStart: (cx, cy) => {
         const p = ndc(cx, cy);
-        const o = player?.pickAt(p.x, p.y);
+        const o = player?.pickAt(p.x, p.y, slop());
         if (!o || !interaction?.touchHold(o, { x: p.px, y: p.py })) return false;
         fingerOn = o.id;
         player?.hands.reach();
@@ -538,7 +554,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
       },
       onHoldMove: (cx, cy) => {
         const p = ndc(cx, cy);
-        return player?.pickAt(p.x, p.y)?.id === fingerOn;
+        return player?.pickAt(p.x, p.y, slop())?.id === fingerOn;
       },
       onHoldEnd: (cancelled) => {
         fingerOn = null;
@@ -636,6 +652,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
                 cameraChildren: eng.camera.children.length,
               }
             : null,
+        glowCounts: () => Object.fromEntries((runner?.current()?.objects ?? []).map((o) => [o.id, interaction?.glowCount(o.id) ?? 0])),
         lockDigits: () => runner?.current()?.debug?.lockDigits() ?? null,
         oddities: () => runner?.current()?.debug?.oddities?.() ?? null,
         oddity: (cmd) => runner?.current()?.debug?.oddity?.(cmd),
@@ -684,6 +701,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
         examine?.update(dt);
         focus?.update(dt);
         interaction?.update(dt, t);
+        announcer.update(dt);
         hints?.update(dt, hintClockRuns(mode(), paused));
         hintsOptional?.update(dt, hintClockRuns(mode(), paused));
         noteMemory(dt);
@@ -758,7 +776,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
       panels.closePlaces();
       // Ainda dentro do clique/Enter no botão: o adaptador pode travar o mouse de novo (bíblia 12b.5).
       input?.panelClosed();
-      void player?.goTo(id);
+      void player?.goTo(id).then((ok) => ok && interaction?.arrived());
     },
     closePlaces() {
       panels.closePlaces();

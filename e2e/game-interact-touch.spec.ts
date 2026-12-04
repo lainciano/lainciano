@@ -50,3 +50,20 @@ test("tocar na porta (de segurar, depois da 3ª pista) mostra a dica por toque, 
   await expect(line).toContainText("mantenha o dedo para forçar a porta", { timeout: 20_000 });
   await expect(line).not.toContainText("segure E");
 });
+
+test("no toque: \"mira maior\" fica à vista, e chegar pela lista de lugares anuncia o alvo", async ({ page }) => {
+  await openAt(page, "entrada", { settings: { ...initialSave(0).settings, bigReticle: true } });
+  await expect(page.locator("[data-game-reticle]")).toBeVisible();
+  await expect(page.locator("[data-game-reticle]")).toHaveAttribute("data-big", "");
+  await page.getByRole("button", { name: "lugares" }).tap();
+  const region = page.locator("[data-game-announce]");
+  await expect(region).toContainText("aberto: lugares", { timeout: 20_000 });
+  await page.locator("[data-game-places] button", { hasText: /porta/i }).tap();
+  await expect.poll(() => page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.place), { timeout: 60_000 }).toBe("porta");
+  await expect(region).toContainText(/alvo: .+ · toque/, { timeout: 30_000 });
+});
+
+test("sem \"mira maior\", o toque não mostra mira", async ({ page }) => {
+  await openAt(page, "mesa");
+  await expect(page.locator("[data-game-reticle]")).toBeHidden();
+});

@@ -6,7 +6,28 @@ import type { CSSProperties } from "react";
  * descem por props (nada de copy.ts aqui) e nenhum módulo lazy importa o react-dom. No segurar por toque (T12) o
  * aviso sobe para cima do dedo (`at`), onde o anel é visto apesar da mão.
  */
-export default function Prompt({ text, keyLabel, progress, at = null }: { text: string | null; keyLabel: string; progress: number | null; at?: { x: number; y: number } | null }) {
+type Props = {
+  text: string | null;
+  keyLabel: string;
+  progress: number | null;
+  at?: { x: number; y: number } | null;
+  /** O que a região viva diz agora (controles R22); `seq` faz o mesmo texto repetido ser dito de novo. */
+  announcement?: { text: string; seq: number } | null;
+};
+
+export default function Prompt({ announcement = null, ...props }: Props) {
+  return (
+    <>
+      <Line {...props} />
+      {/* região viva sempre montada (o leitor de tela só ouve mudanças numa região que já existia) */}
+      <div data-game-announce className="sr-only" aria-live="polite" aria-atomic="true">
+        {announcement && <span key={announcement.seq}>{announcement.text}</span>}
+      </div>
+    </>
+  );
+}
+
+function Line({ text, keyLabel, progress, at = null }: Omit<Props, "announcement">) {
   // O contêiner existe sempre (a casca o espera como camada); sem texto fica vazio e o CSS o esconde (:empty).
   if (!text) return <div data-game-prompt />;
   const ring = progress !== null;

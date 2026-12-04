@@ -89,7 +89,14 @@ export function coatTorsoGeometry(T: typeof THREE): THREE.BufferGeometry {
   return loftGeometry(T, rings, { capStart: true, uv: (i, k, R, K) => [k / K, 1 - i / (R - 1)] });
 }
 
-export type CoatRackParts = { root: THREE.Group; body: THREE.Mesh; coat: THREE.Object3D; hat: THREE.Object3D };
+export type CoatRackParts = {
+  root: THREE.Group;
+  body: THREE.Mesh;
+  coat: THREE.Object3D;
+  hat: THREE.Object3D;
+  /** A faixa do índice do corpo que é do casaco e a que é do chapéu (o brilho da mira acende só ela). */
+  ranges: Record<"coat" | "hat", { start: number; count: number }>;
+};
 
 /** Raio de cada anel do poste (y, r): base, cinta, haste fina, pescoço e a bola. */
 const POLE: readonly [number, number][] = [
@@ -147,6 +154,7 @@ export function buildCoatRack(m: Maker): CoatRackParts {
   }
 
   // ---- o casaco (um sub-grupo posado no quadro do cabideiro: ele pende do gancho +z)
+  const coatFrom = A.triangles() * 3;
   A.add(coatTorsoGeometry(T), cell("wool"));
   // mangas: cada uma é um tubo de 5 anéis que pende do ombro e dobra para a frente no cotovelo; o punho fica aberto (tampa)
   for (const s of [-1, 1]) {
@@ -185,14 +193,18 @@ export function buildCoatRack(m: Maker): CoatRackParts {
   A.add(new T.CylinderGeometry(0.0035, 0.0035, 0.08, 4, 1, true), cell("wood"), { x: 0, y: 1.665, z: hookZ - 0.02 });
   A.add(new T.CylinderGeometry(0.0035, 0.0035, 0.03, 4, 1, true), cell("wood"), { x: 0, y: RACK.armY + 0.014, z: hookZ - 0.005, rx: Math.PI / 2 });
 
+  const coatRange = { start: coatFrom, count: A.triangles() * 3 - coatFrom };
+
   // ---- o chapéu pork pie, pendurado de lado no gancho −x
   const hat = hatGeometries(T);
   // (no gancho −x, o do lado do balcão: de quem entra, o chapéu aparece à esquerda do poste, entre o cabideiro e o balcão)
   const hatAt = { x: -(RACK.armReach + 0.075), y: RACK.armY - 0.1, z: 0.0, rz: 1.15, ry: -0.15 };
+  const hatFrom = A.triangles() * 3;
   A.add(hat.crown, cell("felt"), hatAt);
   A.add(hat.brim, cell("felt"), hatAt);
   A.add(hat.band, cell("ribbon"), hatAt);
   A.add(hat.bow, cell("ribbon"), hatAt);
+  const hatRange = { start: hatFrom, count: A.triangles() * 3 - hatFrom };
 
   const mat = kit.phong({ map: m.tex("cabideiro-atlas", drawCoatRackAtlas, 256), shininess: 14, specular: 0x14110d });
   const body = m.mesh(m.own(A.build()), mat, root, 0, 0, 0, { name: "cabideiro-corpo" });
@@ -205,7 +217,7 @@ export function buildCoatRack(m: Maker): CoatRackParts {
   hatTarget.name = "chapeu";
   hatTarget.position.set(hatAt.x, hatAt.y, hatAt.z);
   root.add(hatTarget);
-  return { root, body, coat, hat: hatTarget };
+  return { root, body, coat, hat: hatTarget, ranges: { coat: coatRange, hat: hatRange } };
 }
 
 /** Rotação que leva um cilindro (eixo y) a um segmento no plano vertical do rumo horizontal `a` (0 = +z, π/2 = +x), inclinado `ang` do eixo y. */

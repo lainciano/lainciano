@@ -104,6 +104,8 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
   const reduced = useReducedMotion();
   const [prompt, setPrompt] = useState<PromptModel | null>(null);
   const [reticle, setReticle] = useState<"off" | "idle" | "hot">("off");
+  const [bigReticle, setBigReticle] = useState(false);
+  const [announcement, setAnnouncement] = useState<{ text: string; seq: number } | null>(null);
   const [examine, setExamine] = useState<ExamineInfo | null>(null);
   const [focusOpen, setFocusOpen] = useState(false);
   const [seated, setSeated] = useState(false);
@@ -193,6 +195,7 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
           setPrompt(null);
           setPlaces(null);
           setReticle("off");
+          setAnnouncement(null);
           setPaused(false);
           setSeated(false);
           setRotate(false);
@@ -225,6 +228,9 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
       reticle: (r: "off" | "idle" | "hot") => {
         if (!signal.aborted) setReticle(r);
       },
+      announce: (text: string) => {
+        if (!signal.aborted) setAnnouncement((a) => ({ text, seq: (a?.seq ?? 0) + 1 }));
+      },
       examine: (info: ExamineInfo | null) => {
         if (!signal.aborted) setExamine(info);
       },
@@ -250,6 +256,7 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
       settings: (s: Settings) => {
         if (signal.aborted) return;
         subtitlesRef.current = s.subtitles;
+        setBigReticle(s.bigReticle);
         const cur = queue.current();
         // só a fala de história sai; as pistas (na tela ou na fila) ficam
         if (!s.subtitles && cur && tierOf(cur) === TIER.story) {
@@ -424,7 +431,7 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
           </button>
         </div>
       )}
-      {status === "live" && !examine && !reader && !phone && <div data-game-reticle data-state={reticle} aria-hidden="true" />}
+      {status === "live" && !examine && !reader && !phone && <div data-game-reticle data-state={reticle} data-big={bigReticle ? "" : undefined} aria-hidden="true" />}
       {rotate && status === "live" && !examine && !reader && !phone && !places && (
         <p data-game-rotate role="status">
           {STRINGS.rotatePhone}
@@ -435,6 +442,7 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
         keyLabel={prompt?.key === "hold" ? (coarse ? labels.holdKeyTouch : labels.holdKey) : "E"}
         progress={prompt?.progress ?? null}
         at={prompt?.at ?? null}
+        announcement={announcement}
       />
       <Subtitles line={line} seq={lineSeq} reduced={reduced} notice={paused ? labels.paused : null} />
       <div data-game-overlay>

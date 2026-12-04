@@ -23,7 +23,9 @@ async function setup(opts: { coarse?: boolean; save?: Partial<SaveV1> } = {}) {
     prompt: (p) => prompts.push(p),
     reticle: (s) => reticles.push(s),
     notice: (n) => notices.push(n),
+    announce: (kind, text) => announced.push(`${kind}|${text}`),
   };
+  const announced: string[] = [];
   const acted: string[] = [];
   const act = vi.fn((o: InteractiveObject) => void acted.push(o.id));
   const it = createInteraction({
@@ -54,7 +56,7 @@ async function setup(opts: { coarse?: boolean; save?: Partial<SaveV1> } = {}) {
     });
     return max;
   };
-  return { ...w, player, it, step, prompts, reticles, notices, acted, act, lastPrompt, emissive };
+  return { ...w, player, it, step, prompts, reticles, notices, announced, acted, act, lastPrompt, emissive };
 }
 
 /** Do lugar da mesa, olhando para o ponto médio do objeto. */
@@ -561,5 +563,57 @@ describe("interação · sentado: levantar (V0.3.1, R9)", () => {
     t.step(0.6);
     expect(t.player.seated).toBe(true);
     expect(t.lastPrompt()).toBeNull();
+  });
+});
+
+describe("interação · anúncio do alvo (R22)", () => {
+  it("região viva: anuncia após Q; não anuncia ao mover o mouse", async () => {
+    const w = await setup();
+    w.player.placeAt("mesa");
+    lookAtObject(w, "bilhete");
+    w.step(1);
+    expect(w.player.aimedId).toBe("bilhete");
+    expect(w.announced, "mira que chega pelo olhar não é anunciada").toEqual([]);
+    w.it.cycle();
+    w.step(1.5);
+    expect(w.announced).toHaveLength(1);
+    expect(w.announced[0]).toMatch(/^target\|alvo: .+ · E /);
+    w.step(1);
+    expect(w.announced, "uma vez só").toHaveLength(1);
+  });
+
+  it("olhar por conta própria no meio do giro cancela o anúncio", async () => {
+    const w = await setup();
+    w.player.placeAt("mesa");
+    w.it.cycle();
+    w.it.userLooked();
+    w.step(1.5);
+    expect(w.announced).toEqual([]);
+  });
+
+  it("chegada pela lista de lugares anuncia o alvo à frente", async () => {
+    const w = await setup();
+    w.player.placeAt("mesa");
+    lookAtObject(w, "bilhete");
+    w.step(0.6);
+    w.it.arrived();
+    w.step(0.6);
+    expect(w.announced).toEqual(["target|alvo: bilhete · E ler"]);
+  });
+
+  it("pegar um objeto anuncia o que foi guardado", async () => {
+    const w = await setup();
+    let there = true;
+    const radio: InteractiveObject = { id: "radio", place: "mesa", roots: [], material: "metal", verb: () => "pegar o rádio", enabled: () => there, act: () => {} };
+    w.act.mockImplementationOnce(() => void (there = false));
+    w.it.activate(radio);
+    expect(w.announced).toEqual(["event|guardado: rádio"]);
+  });
+
+  it("mira maior: o ponto fica visível também no toque", async () => {
+    const w = await setup({ coarse: true, save: { settings: { ...DEFAULT_SETTINGS, bigReticle: true } } });
+    w.player.placeAt("mesa");
+    w.step(0.2);
+    expect(w.reticles[w.reticles.length - 1]).toBe("idle");
   });
 });
