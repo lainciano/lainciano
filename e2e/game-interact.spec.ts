@@ -267,6 +267,44 @@ test.describe("segurar alternável e predefinição de teclas (V0.3.6a)", () => 
     await expect(page.locator("[data-game-line]")).toContainText("A fechadura estala e cede", { timeout: 60_000 });
   });
 
+  test("\"tocar duas vezes\": perder o foco, esconder a aba e pausar largam o segurar; nada força sozinho", async ({ page }) => {
+    await fakePointerLock(page);
+    await openAt(page, "porta", { ...FORCE, ...settings({ holdMode: "toggle" }) });
+    await aimAndWait(page, "porta", "forçar a porta");
+    const holding = async () => {
+      await page.keyboard.press("KeyE");
+      await expect.poll(async () => (await interact(page))?.holdProgress ?? 0, { timeout: 30_000 }).toBeGreaterThan(0.1);
+    };
+    const dropped = () => expect.poll(async () => (await interact(page))?.holdId, { timeout: 30_000 }).toBeNull();
+    const hidden = (on: boolean) =>
+      page.evaluate((v) => {
+        Object.defineProperty(document, "hidden", { get: () => v, configurable: true });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, on);
+
+    await holding();
+    await page.evaluate(() => void window.dispatchEvent(new Event("blur")));
+    await dropped();
+
+    await holding();
+    await hidden(true);
+    await dropped();
+    await hidden(false);
+
+    // o clique na cena trava o mouse; o Esc do navegador o solta: "pausado"
+    await page.locator("[data-game-stage]").click();
+    await expect.poll(async () => (await lock(page)).locked).toBe(true);
+    await holding();
+    await page.evaluate(() => document.exitPointerLock());
+    await expect(page.locator("[data-game-paused]")).toBeVisible({ timeout: 20_000 });
+    await dropped();
+    await page.locator("[data-game-stage]").click();
+    await expect(page.locator("[data-game-paused]")).toHaveCount(0, { timeout: 20_000 });
+    await page.waitForTimeout(2500);
+    expect(await spoken(page)).not.toContain("estala");
+    expect((await interact(page))?.holdId).toBeNull();
+  });
+
   test("\"setas, uma mão\": o aviso diz enter, ] abre e fecha o celular, [ os lugares", async ({ page }) => {
     await openAt(page, "mesa", settings({ keyPreset: "arrows" }));
     await aimAndWait(page, "bilhete", "ler o bilhete");

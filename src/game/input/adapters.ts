@@ -44,6 +44,8 @@ export type BindOptions = TouchHooks & {
   mode?: () => InputMode;
   /** Travamento do mouse perdido sem pedir (`true`) ou retomado (`false`). */
   onPause?: (paused: boolean) => void;
+  /** A janela perdeu o foco (o que estava segurado já foi solto). */
+  onBlur?: () => void;
 };
 
 export { HOLD_SLOP, PINCH_STEP } from "./touchGestures";
@@ -228,6 +230,7 @@ export function bindInput(target: HTMLElement, onAction: (a: Action) => void, op
   on(win, "blur", () => {
     rightShift = false;
     releaseAll();
+    opts.onBlur?.();
   });
 
   /* ------------------------------------------------ mouse e toque */

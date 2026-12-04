@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 import type { InteractiveObject } from "../layers/types";
 import { createPlayer } from "../player/controller";
+import { createPauseGate, worldFreeze } from "../runtime/pause";
 import { DEFAULT_SETTINGS, type SaveV1 } from "../save/schema";
 import { createInteraction, type InteractionUi } from "./interaction";
 import type { PromptModel } from "./targeting";
@@ -636,6 +637,46 @@ describe("interação · segurar \"tocar duas vezes\" (V0.3.6a, R24)", () => {
     w.step(0.6);
     return w;
   }
+
+  /** A pausa da sessão de verdade ligada nesta interação. */
+  const pauseOf = (w: Awaited<ReturnType<typeof setup>>) => createPauseGate(() => "walk", worldFreeze({ audio: { pause() {} }, hold() {}, interaction: () => w.it }));
+
+  it.each([
+    ["pausar", "setUnlocked"],
+    ["esconder a aba", "setHidden"],
+  ] as const)("tocar duas vezes: %s cancela; a volta não força sozinha", async (_, how) => {
+    const w = await atDoor();
+    const gate = pauseOf(w);
+    w.it.press();
+    w.it.release();
+    w.step(1);
+    gate[how](true);
+    expect(w.it.state().holdId).toBeNull();
+    gate[how](false);
+    w.step(3);
+    expect(w.acted).toEqual([]);
+  });
+
+  it("tocar duas vezes: um E dado com o mundo parado também não completa na volta", async () => {
+    const w = await atDoor();
+    const gate = pauseOf(w);
+    gate.setUnlocked(true);
+    w.it.press();
+    w.it.release();
+    gate.setUnlocked(false);
+    w.step(3);
+    expect(w.acted).toEqual([]);
+  });
+
+  it("tocar duas vezes: abrir um painel cancela", async () => {
+    const w = await atDoor();
+    w.it.press();
+    w.step(0.5);
+    w.it.setPanel(true);
+    w.it.setPanel(false);
+    w.step(3);
+    expect(w.acted).toEqual([]);
+  });
 
   it("E aperta e solta: o anel enche sozinho e age uma vez; o aviso não diz \"segure\"", async () => {
     const w = await atDoor();

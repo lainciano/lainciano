@@ -52,3 +52,15 @@ export function createPauseGate(mode: () => InputMode, onChange: (frozen: boolea
  * um painel aberto pelo teclado ele sai, e nenhuma fala corre ou expira invisível.
  */
 export const pauseNotice = (unlocked: boolean, frozen: boolean): boolean => unlocked && frozen;
+
+/**
+ * O que acompanha o mundo parar e voltar: o som baixa, a casca segura as falas e o segurar em andamento cai, para
+ * "tocar duas vezes" não completar sozinho na volta (na volta cai também o que foi começado com o mundo parado).
+ */
+export const worldFreeze =
+  (d: { audio: { pause(on: boolean): void }; hold(on: boolean): void; interaction: () => { cancelHold(): void } | null }) =>
+  (frozen: boolean) => {
+    d.audio.pause(frozen);
+    d.hold(frozen);
+    d.interaction()?.cancelHold();
+  };

@@ -424,6 +424,13 @@ describe("bindInput · fiação do toque (T12)", () => {
     expect(log).toEqual(["start", "cancel"]);
   });
 
+  it("perder o foco da janela avisa quem segura por fora (\"tocar duas vezes\"), mesmo sem tecla nem dedo presos", () => {
+    const onBlur = vi.fn();
+    const f = setup(false, { onBlur });
+    f.win.dispatchEvent(new Event("blur"));
+    expect(onBlur).toHaveBeenCalledTimes(1);
+  });
+
   it("perder o foco no meio da pinça limpa os dedos (a próxima pinça recomeça do zero)", () => {
     const f = setup(true);
     f.setMode("examine");
