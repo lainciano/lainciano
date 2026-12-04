@@ -1021,6 +1021,29 @@ describe("controlador · olhar sem giro não pedido (V0.3.2, R3/R4/R6/R8)", () =
     w.p.dispose();
   });
 
+  it("lista: lugar a 150°, vira parado e depois anda", async () => {
+    const w = await open();
+    const mesa = w.layer.places.places.mesa;
+    const start = w.p.position;
+    const heading = Math.atan2(-(mesa.x - start.x), -(mesa.z - start.z));
+    // olhar para um lado que deixa a mesa a 150°
+    w.p.apply({ type: "turn", yaw: wrapAngle(heading - rad(150) - w.yaw()), pitch: 0 });
+    w.p.update(STEP);
+    const y0 = w.yaw();
+    const done = w.p.goTo("mesa");
+    run(w.p, 0.6);
+    expect(w.p.position, "parado enquanto vira").toEqual(start);
+    expect(deg(Math.abs(wrapAngle(w.yaw() - y0)))).toBeGreaterThan(100);
+    run(w.p, 0.15);
+    expect(wrapAngle(w.yaw() - heading), "virou para o destino").toBeCloseTo(0, 6);
+    expect(Math.hypot(w.p.position.x - start.x, w.p.position.z - start.z)).toBeGreaterThan(0.05);
+    run(w.p, 6);
+    await expect(done).resolves.toBe(true);
+    expect(w.p.place).toBe("mesa");
+    expect(wrapAngle(w.yaw() - Math.atan2(-mesa.face.x, -mesa.face.z))).toBeCloseTo(0, 6);
+    w.p.dispose();
+  });
+
   it("ir a um lugar: anda sem girar e vira para a frente dele só na chegada, na velocidade da R4", async () => {
     const w = await open();
     const y0 = w.yaw();

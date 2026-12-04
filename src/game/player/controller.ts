@@ -21,8 +21,8 @@ import type { PhoneKind } from "./phone";
  * - `goTo(lugar)` anda pelo grafo (`pathBetween`) com as mesmas velocidades; mexer-se (WASD) cancela e resolve
  *   `false`. Com movimento reduzido, escurece, teleporta e clareia.
  * - A câmera não gira sem pedido (R3): andar até um ponto ou lugar não mexe no olhar. Só se gira ao chegar a um lugar
- *   escolhido (para a frente dele), no ciclo (`lookAt`) e ao sentar; e, no toque num destino a mais de 100° do olhar,
- *   antes de andar, parado. Olhar durante a rota vale e não cancela; quem olhou para outro lado não é virado depois.
+ *   escolhido (para a frente dele), no ciclo (`lookAt`) e ao sentar; e, com o destino (tocado ou escolhido na lista e no
+ *   mapa) a mais de 100° do olhar, antes de andar, parado. Olhar durante a rota vale e não cancela; quem olhou para outro lado não é virado depois.
  * - Todo giro automático dura `autoTurnSeconds`, em smoothstep (R4); com movimento reduzido é corte com escurecer.
  * - Andar livre parte em 0,15 s e para em 0,10 s (ease-out); rotas seguem em velocidade constante.
  * - O balanço lê a mesma fase da passada que o som (R2): uma descida por passo, no instante dele.
@@ -336,19 +336,19 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
     applyCamera();
   };
 
-  const startRoute = (pts: Vec2[], face: Route["face"], target: string | null, run: boolean, tapped: boolean): Promise<boolean> => {
+  const startRoute = (pts: Vec2[], face: Route["face"], target: string | null, run: boolean, aimFirst: boolean): Promise<boolean> => {
     cancelRoute();
     endCut();
     turn = null;
     ramp = STILL_RAMP;
     seated = false;
-    // toque num destino às costas: vira para ele antes, parado (R3)
+    // destino às costas (tocado, ou lugar escolhido): vira para ele antes, parado (R3)
     const to = pts[pts.length - 1];
     const behind = Math.hypot(to.x - pos.x, to.z - pos.z) > 0.05 ? angDiff(yawOf(to.x - pos.x, to.z - pos.z), yaw) : 0;
-    const aimFirst = tapped && !reduced && Math.abs(behind) > (PLAYER.tapTurnDeg * Math.PI) / 180;
-    const turning = aimFirst ? startTurn(behind, 0) : null;
+    const turnFirst = aimFirst && !reduced && Math.abs(behind) > (PLAYER.tapTurnDeg * Math.PI) / 180;
+    const turning = turnFirst ? startTurn(behind, 0) : null;
     return new Promise<boolean>((resolve) => {
-      route = { pts, i: 0, face, run, phase: reduced ? "fadeOut" : aimFirst ? "aim" : "walk", turning, looked: 0, t: 0, target, resolve };
+      route = { pts, i: 0, face, run, phase: reduced ? "fadeOut" : turnFirst ? "aim" : "walk", turning, looked: 0, t: 0, target, resolve };
     });
   };
 
@@ -461,13 +461,13 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
   };
 
   /** Rota até um lugar; ao chegar, vira para a frente dele. */
-  const goPlace = (id: string, tapped: boolean): Promise<boolean> => {
+  const goPlace = (id: string, aimFirst: boolean): Promise<boolean> => {
     const p = graph.places[id];
     if (!p || !isOpen(id) || disposed) return Promise.resolve(false);
     const pts = routeTo({ x: p.x, z: p.z }, id);
     if (!pts) return Promise.resolve(false);
     setPlace(null);
-    return startRoute(pts, faceOf(p), id, false, tapped);
+    return startRoute(pts, faceOf(p), id, false, aimFirst);
   };
 
   const raycaster = new T.Raycaster();
@@ -600,7 +600,7 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
       touchSens = PLAYER.sensitivity * next.touchSensitivity;
       refreshMotion();
     },
-    goTo: (id) => goPlace(id, false),
+    goTo: (id) => goPlace(id, true),
     walkTo: (x, z, run = false) => (disposed ? Promise.resolve(false) : walkToPoint(x, z, run)),
     placeAt(id) {
       const p = graph.places[id];
