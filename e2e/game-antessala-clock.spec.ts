@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { lightGame } from "./helpers/light";
+import { fingerDown, fingerDrag } from "./helpers/touch";
 
 /** `CRIPTA_BLOCKOUT=1` roda o fluxo inteiro em cinza (`&blockout=1`, V0.2.2): mesmos caminhos, caixas no lugar dos modelos. */
 const BO = process.env.CRIPTA_BLOCKOUT === "1" ? "&blockout=1" : "";
@@ -101,14 +102,13 @@ async function tapObject(page: Page, id: string, isMobile: boolean) {
 async function holdUntil(page: Page, id: string, isMobile: boolean, done: () => Promise<boolean>) {
   await aim(page, id);
   const c = await stageCenter(page);
-  if (isMobile) {
-    await page.mouse.move(c.x, c.y);
-    await page.mouse.down();
-  } else await page.keyboard.down("e");
+  let lift: (() => Promise<void>) | null = null;
+  if (isMobile) lift = await fingerDown(page, c.x, c.y);
+  else await page.keyboard.down("e");
   try {
     await expect.poll(done, { timeout: 60_000 }).toBe(true);
   } finally {
-    if (isMobile) await page.mouse.up();
+    if (lift) await lift();
     else await page.keyboard.up("e");
   }
 }
@@ -123,11 +123,22 @@ async function openLock(page: Page, isMobile: boolean) {
   await expect.poll(async () => (await focusState(page))?.moving, { timeout: 30_000 }).toBe(false);
 }
 
-/** O centro de cada roda na tela: a câmera do painel está a 24 cm; o passo das rodas é 1,75 cm. */
+/** Pixels por metro no plano do cadeado (câmera a 24 cm): o meio FOV vertical é 39° em pé (controles R5), ~31° deitado. */
+const lockScale = (c: { w: number; h: number }) => c.h / 2 / (0.24 * Math.tan(((c.w < c.h ? 39 : 31) * Math.PI) / 180));
+
+/** O centro de cada roda na tela: o passo das rodas é 1,75 cm. */
 async function wheelPoint(page: Page, i: number) {
   const c = await stageCenter(page);
-  const pxPerM = c.h / 2 / (0.24 * Math.tan((31 * Math.PI) / 180));
+  const pxPerM = lockScale(c);
   return { x: c.x + (i - 1.5) * 0.0175 * pxPerM, y: c.y + 0.02 * pxPerM };
+}
+
+/** Toca/clica na argola (dedo no mobile). */
+async function pullShackle(page: Page, isMobile: boolean) {
+  const c = await stageCenter(page);
+  const y = c.y - 0.058 * lockScale(c);
+  if (isMobile) await page.touchscreen.tap(c.x, y);
+  else await page.mouse.click(c.x, y);
 }
 
 async function dragUp(page: Page, i: number, steps: number) {
@@ -208,9 +219,7 @@ test("cadeado pelo arrasto: arrastar cada roda para cima 3 passos mostra 3 (de 0
   for (let i = 1; i < 4; i++) await dragUp(page, i, 1);
   await expect.poll(() => digits(page), { timeout: 30_000 }).toEqual([0, 4, 4, 4]);
   // tocar na argola puxa: a gaveta abre
-  const c = await stageCenter(page);
-  const pxPerM = c.h / 2 / (0.24 * Math.tan((31 * Math.PI) / 180));
-  await page.mouse.click(c.x, c.y - 0.058 * pxPerM);
+  await pullShackle(page, isMobile);
   await expect.poll(async () => (await saved(page)).puzzles.antessalaClock?.drawerOpen, { timeout: 30_000 }).toBe(true);
 });
 
@@ -223,11 +232,8 @@ test("ponta a ponta: gaveta, chave, bilhete, corda, tique, portinhola, relíquia
   await lightGame(page, testInfo, seedClock(wheels([0, 4, 4, 4])), { once: true });
   await boot(page, "atras-balcao");
   await openLock(page, isMobile);
-  if (isMobile) {
-    const c = await stageCenter(page);
-    const pxPerM = c.h / 2 / (0.24 * Math.tan((31 * Math.PI) / 180));
-    await page.mouse.click(c.x, c.y - 0.058 * pxPerM);
-  } else await page.keyboard.press("e");
+  if (isMobile) await pullShackle(page, true);
+  else await page.keyboard.press("e");
   await expect.poll(async () => (await saved(page)).puzzles.antessalaClock?.drawerOpen, { timeout: 30_000 }).toBe(true);
   await expect.poll(async () => (await interact(page))?.mode, { timeout: 30_000 }).toBe("walk");
   await page.waitForTimeout(1500);
@@ -235,7 +241,7 @@ test("ponta a ponta: gaveta, chave, bilhete, corda, tique, portinhola, relíquia
 
   await tapObject(page, "bilhete-corda", isMobile);
   await expect.poll(async () => (await interact(page))?.reader.id, { timeout: 30_000 }).toBe("bilhete-corda");
-  if (isMobile) await page.locator("[data-reader-close]").first().click();
+  if (isMobile) await page.locator("[data-reader-close]").first().tap();
   else await page.keyboard.press("e");
   await expect.poll(async () => (await interact(page))?.panels ?? 1, { timeout: 30_000 }).toBe(0);
   await tapObject(page, "chave-corda", isMobile);
@@ -310,7 +316,7 @@ test("toque: o cadeado tem saída visível (botão fechar ≥ 48 px) e por arras
   await page.touchscreen.tap(c.x, c.y * 0.25);
   await page.waitForTimeout(400);
   expect((await interact(page))?.mode).toBe("focus");
-  await close.click();
+  await close.tap();
   await expect.poll(async () => (await interact(page))?.mode, { timeout: 30_000 }).toBe("walk");
   expect((await focusState(page))?.open).toBe(false);
   await expect(close).toHaveCount(0);
@@ -319,10 +325,7 @@ test("toque: o cadeado tem saída visível (botão fechar ≥ 48 px) e por arras
   await openLock(page, true);
   const x = c.x;
   const y0 = c.h * 0.2;
-  await page.mouse.move(x, y0);
-  await page.mouse.down();
-  for (let k = 1; k <= 8; k++) await page.mouse.move(x, y0 + (120 * k) / 8);
-  await page.mouse.up();
+  await fingerDrag(page, x, y0, 120);
   await expect.poll(async () => (await interact(page))?.mode, { timeout: 30_000 }).toBe("walk");
   expect((await focusState(page))?.open).toBe(false);
 });

@@ -257,10 +257,10 @@ const VERB = /^(\S+) (?:o|a|os|as|um|uma|no|na|nos|nas|pelo|pela) (.+)$/;
 export const thingOf = (verb: string): string => VERB.exec(verb)?.[2] ?? verb;
 
 /** O que a região viva diz do alvo (R22): "alvo: carta · E ler". */
-export function announceTarget(verb: string, key: "press" | "hold", coarse: boolean): string {
+export function announceTarget(verb: string, key: "press" | "hold", coarse: boolean, keyName = "E"): string {
   const [, action, thing] = VERB.exec(verb) ?? [];
   const hold = key === "hold";
-  const how = coarse ? (hold ? STRINGS.keepFinger : STRINGS.tap) : hold ? STRINGS.holdE : "E";
+  const how = coarse ? (hold ? STRINGS.keepFinger : STRINGS.tap) : hold ? `${STRINGS.hold} ${keyName}` : keyName;
   const tail = !action ? how : coarse || hold ? `${how} ${STRINGS.to} ${action}` : `${how} ${action}`;
   return `${STRINGS.target}: ${thing ?? verb} · ${tail}`;
 }

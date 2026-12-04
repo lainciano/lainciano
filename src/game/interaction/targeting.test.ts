@@ -259,3 +259,10 @@ describe("região viva: o texto e o ritmo (R22)", () => {
     expect(heard).toEqual(["guardado: rádio. aberto: rádio"]);
   });
 });
+
+describe("anúncio com a tecla do layout (V0.3.6a, R27)", () => {
+  it("o nome da tecla vem de fora", () => {
+    expect(announceTarget("ler a carta", "press", false, "enter")).toBe("alvo: carta · enter ler");
+    expect(announceTarget("dar corda", "hold", false, "enter")).toBe("alvo: dar corda · segure enter");
+  });
+});

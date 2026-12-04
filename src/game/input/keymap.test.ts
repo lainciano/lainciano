@@ -176,3 +176,13 @@ describe("olhar pelo teclado (V0.3.2, R7)", () => {
     expect(turnFor("ArrowLeft", true)).toEqual({ yaw: 1, pitch: 0 });
   });
 });
+
+describe("predefinição \"setas, uma mão\" (V0.3.6a)", () => {
+  it("] abre e fecha o celular, [ abre e fecha os lugares", () => {
+    expect(keyToAction("BracketRight", true, "walk", "arrows")).toEqual({ type: "phone" });
+    expect(keyToAction("BracketRight", true, "phone", "arrows")).toEqual({ type: "phone" });
+    expect(keyToAction("BracketLeft", true, "walk", "arrows")).toEqual({ type: "places" });
+    expect(keyToAction("BracketLeft", true, "menu", "arrows")).toEqual({ type: "places" });
+    expect(keyToAction("BracketRight", true, "walk")).toBeNull();
+  });
+});

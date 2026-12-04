@@ -1,3 +1,4 @@
+import type { Moves } from "../layers/types";
 import type { Action, InputMode } from "./actions";
 
 /**
@@ -9,8 +10,13 @@ import type { Action, InputMode } from "./actions";
  * - no celular (V0.0.5): setas/WASD movem a seleção (`nav`) e Enter confirma (`interact`); E e ⌫ voltam, Tab fecha;
  * - no exame, as setas giram o objeto e +/− ampliam;
  * - no menu (lista de lugares), Tab, setas, Enter e espaço ficam com o foco e os botões nativos; L fecha como abriu;
- * - agachar é segurar C (Ctrl é do navegador: ver `isBrowserChord`).
+ * - agachar é segurar C (Ctrl é do navegador: ver `isBrowserChord`); agachar, espiar e lanterna só existem onde a
+ *   camada liga (`moveEnabled`, controles R25);
+ * - a predefinição "setas, uma mão" (`arrows`) soma ] (celular) e [ (lugares) ao resto: ↑↓ já andam, ←→ viram, Enter
+ *   age, Shift apressa e ⌫ volta. Nela o Shift DIREITO é só de apressar: não troca ↑↓ por olhar (`shiftLooks`).
  */
+
+export type KeyPreset = "wasd" | "arrows";
 
 const MOVE: Record<string, { x: number; z: number }> = {
   KeyW: { x: 0, z: -1 },
@@ -42,6 +48,27 @@ const SHIFT_TURN_KEYS: Readonly<Record<string, Turn>> = { ArrowUp: { yaw: 0, pit
 export function turnFor(code: string, shift: boolean): Turn | null {
   if (Object.hasOwn(TURN_KEYS, code)) return TURN_KEYS[code];
   return shift && Object.hasOwn(SHIFT_TURN_KEYS, code) ? SHIFT_TURN_KEYS[code] : null;
+}
+
+/**
+ * O Shift segurado troca ↑↓ de andar para olhar? No padrão, qualquer um. Em "setas, uma mão" o direito apressa (e vale
+ * sobre o esquerdo); olhar para cima/baixo sem Home/End fica com o esquerdo.
+ */
+export function shiftLooks(shift: boolean, preset: KeyPreset, rightShift: boolean): boolean {
+  return shift && !(preset === "arrows" && rightShift);
+}
+
+/** A ação é de uma mecânica que a sala liga (ou de nenhuma)? Desligada, a tecla não faz nada (controles R25). */
+export function moveEnabled(a: Action, moves: Moves | undefined): boolean {
+  if (a.type === "crouch" || a.type === "peek" || a.type === "flash") return moves?.[a.type] === true;
+  return true;
+}
+
+/** "setas, uma mão": os colchetes, à mão direita. */
+function bracketKey(code: string, mode: InputMode): Action | null {
+  if (code === "BracketRight") return mode === "walk" || mode === "phone" ? { type: "phone" } : null;
+  if (code === "BracketLeft") return mode === "walk" || mode === "menu" ? { type: "places" } : null;
+  return null;
 }
 
 const BACK_KEYS = new Set(["KeyE", "Backspace", "Escape"]);
@@ -114,7 +141,11 @@ const FOCUS_KEYS: Record<string, Action> = {
 /** Celular (V0.0.5): as mesmas teclas do painel de foco; o dy tem o sinal de "para cima" (+1) como lá. */
 const PHONE_KEYS = FOCUS_KEYS;
 
-export function keyToAction(code: string, down: boolean, mode: InputMode): Action | null {
+export function keyToAction(code: string, down: boolean, mode: InputMode, preset: KeyPreset = "wasd"): Action | null {
+  if (preset === "arrows" && down) {
+    const bracket = bracketKey(code, mode);
+    if (bracket) return bracket;
+  }
   if (mode === "walk") return walkKey(code, down);
   if (mode === "focus") {
     if (code === "Backspace" || code === "Escape") return down ? { type: "back" } : null;

@@ -20,6 +20,10 @@ const settingsSchema = z.object({
   touchSensitivity: z._default(z.number().check(z.minimum(0.5), z.maximum(2)), 1),
   /** V0.3.4: "mira maior" (6 px a 0,7, sempre à vista). Saves de antes dela não a têm: entra desligada. */
   bigReticle: z._default(z.boolean(), false),
+  /** V0.3.6a: "segurar: manter / tocar duas vezes" (controles R24). Saves de antes dele não o têm: entra "manter". */
+  holdMode: z._default(z.enum(["hold", "toggle"]), "hold"),
+  /** V0.3.6a: predefinição de teclas, "padrão WASD" ou "setas, uma mão" (controles §5.4). */
+  keyPreset: z._default(z.enum(["wasd", "arrows"]), "wasd"),
 });
 
 export type Settings = z.infer<typeof settingsSchema>;
@@ -35,6 +39,8 @@ export const DEFAULT_SETTINGS: Settings = {
   volume: 1,
   touchSensitivity: 1,
   bigReticle: false,
+  holdMode: "hold",
+  keyPreset: "wasd",
 };
 
 // Sem `.strict()`: campos extras são ignorados para tolerar versões futuras da mesma major.

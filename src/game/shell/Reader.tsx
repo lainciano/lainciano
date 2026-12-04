@@ -25,7 +25,7 @@ export default function Reader({
   readLabel,
   paperLabel,
   closeLabel,
-  showKeys,
+  keys,
   onToggle,
   onClose,
   origin,
@@ -42,7 +42,8 @@ export default function Reader({
   readLabel: string;
   paperLabel: string;
   closeLabel: string;
-  showKeys: boolean;
+  /** Nomes das teclas de alternar e fechar (layout e predefinição); nulo no toque. */
+  keys: { read: string; close: string } | null;
   onToggle: () => void;
   onClose: () => void;
 }) {
@@ -175,11 +176,11 @@ export default function Reader({
       </div>
       <div data-reader-acts>
         <button ref={toggleRef} type="button" className="focus-ring" data-reader-toggle onClick={onToggle}>
-          {showKeys && <kbd>R</kbd>}
+          {keys && <kbd>{keys.read}</kbd>}
           <span>{clean ? paperLabel : readLabel}</span>
         </button>
         <button type="button" className="focus-ring" data-reader-close onClick={onClose}>
-          {showKeys && <kbd>E</kbd>}
+          {keys && <kbd>{keys.close}</kbd>}
           <span>{closeLabel}</span>
         </button>
       </div>

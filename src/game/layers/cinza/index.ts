@@ -178,6 +178,8 @@ export const cinzaLayer: Layer = {
     };
     const instance: LayerInstance = {
       places: CINZA_GRAPH,
+      // a sala de prova do motor liga as três mecânicas (controles R25)
+      moves: { crouch: true, peek: true, flash: true },
       catalog: { docs: [BILHETE], items: ITEMS },
       colliders,
       puzzle,

@@ -1,7 +1,8 @@
 /**
  * Segurar (E ou clique): o gesto só conta se durar. Soltar antes de `HOLD_MIN` é "curto demais" (o jogo diz como
  * fazer); soltar depois, sem completar, deixa o anel recuar ao dobro da velocidade (o protótipo 7). Completar
- * dispara UMA vez, no `update`. Lógica pura: o tempo só anda por `update(dt)`.
+ * dispara UMA vez, no `update`. Em "tocar duas vezes" (`toggle`, controles R24) o 1º aperto enche sozinho, soltar
+ * não conta e o 2º aperto cancela (o anel recua igual). Lógica pura: o tempo só anda por `update(dt)`.
  */
 import type { HoldSpec, InteractiveObject } from "../layers/types";
 import type { SaveV1 } from "../save/schema";
@@ -18,6 +19,9 @@ const DECAY = 2;
 export type HoldResult = { progress: number; done: boolean };
 export type HoldRelease = { done: boolean; tooShort: boolean };
 
+/** "manter" (`hold`) ou "tocar duas vezes" (`toggle`): o ajuste do save. */
+export type HoldMode = SaveV1["settings"]["holdMode"];
+
 export type Hold = {
   press(): void;
   /** `done`: o aperto já tinha completado (o ato saiu pelo `update`). `tooShort`: soltou antes de 0,22 s. */
@@ -29,18 +33,23 @@ export type Hold = {
   readonly progress: number;
 };
 
-export function createHold(seconds: number): Hold {
+export function createHold(seconds: number, mode: HoldMode = "hold"): Hold {
   const total = Math.max(seconds, 1e-6);
   let held = 0;
   let pressed = false;
   let finished = false;
   return {
     press() {
+      if (mode === "toggle" && pressed && !finished) {
+        pressed = false;
+        return;
+      }
       pressed = true;
       finished = false;
       held = 0;
     },
     release() {
+      if (mode === "toggle") return { done: false, tooShort: false };
       const wasPressed = pressed;
       pressed = false;
       if (!wasPressed) return { done: false, tooShort: false };

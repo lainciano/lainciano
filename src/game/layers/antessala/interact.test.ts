@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 import { silentAudio } from "../../audio/types";
 import { createGlow } from "../../interaction/glow";
+import { holdFor } from "../../interaction/hold";
 import { isCovered } from "../../interaction/targeting";
 import { ITEM_NAMES } from "../../shell/strings";
 import type { MaterialKit } from "../../render/materials";
@@ -309,5 +310,32 @@ describe("antessala · lógica pura", () => {
     expect(guestbookText([])).toContain("em branco");
     const rows = guestRowsFrom([{ nickname: "Ana", createdAt: Date.UTC(2026, 10, 3) }]);
     expect(rows).toEqual([{ name: "Ana", time: "03/11" }]);
+  });
+});
+
+describe("antessala · segurar e mecânicas (V0.3.6a, R23 e R25)", () => {
+  it("nenhum segurar da Antessala passa de 1,4 s", async () => {
+    const states = [
+      { hints: 3 },
+      { hints: 0, drawerOpen: true, keyTaken: true },
+      { hints: 3, drawerOpen: true, keyTaken: true, wound: true },
+    ];
+    const seen = new Map<string, number>();
+    for (const antessalaClock of states) {
+      const { instance, save } = await load({ puzzles: { antessalaClock } });
+      for (const o of instance.objects) {
+        const spec = holdFor(o, save.get());
+        if (!spec) continue;
+        expect(spec.seconds, o.id).toBeLessThanOrEqual(1.4);
+        seen.set(o.id, spec.seconds);
+      }
+    }
+    // força 1,4 s; dar corda é segurar comum, 1,0 s
+    expect(Object.fromEntries(seen)).toEqual({ gaveta: 1.4, relogio: 1 });
+  });
+
+  it("não liga agachar, espiar nem lanterna", async () => {
+    const { instance } = await load();
+    expect(instance.moves).toBeUndefined();
   });
 });

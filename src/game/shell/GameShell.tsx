@@ -10,6 +10,7 @@ import type { Settings } from "../save/schema";
 import { hudRequested, labRequested } from "../runtime/debug";
 import { pauseNotice } from "../runtime/pause";
 import { createRecoveryLimiter } from "../runtime/recovery";
+import { keyLabels, withKey } from "../input/keyLabels";
 import ExamineCard from "./ExamineCard";
 import Phone from "./Phone";
 import Reader from "./Reader";
@@ -113,8 +114,12 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
   const [focusOpen, setFocusOpen] = useState(false);
   const [seated, setSeated] = useState(false);
   const [rotate, setRotate] = useState(false);
-  // Ponteiro grosso (toque): rótulos sem tecla. Decidido uma vez, ao abrir (o jogo só abre no cliente).
-  const [coarse] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true);
+  // Ponteiro grosso (toque): rótulos sem tecla. A mídia dá o começo; depois a sessão manda o último ponteiro usado (R26).
+  const [coarse, setCoarse] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true);
+  // Nomes das teclas pelo layout real e pela predefinição (R27): a sessão manda; até lá, QWERTY.
+  const [keys, setKeys] = useState(() => keyLabels("wasd", null));
+  const coarseRef = useRef(coarse);
+  const keysRef = useRef(keys);
   useGameSession();
   // Os dados do site que o console já recebe (contexto do servidor): a carta e o quadro da Antessala leem daqui, sem payload novo.
   const siteData = useConsoleData();
@@ -262,6 +267,16 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
         phoneRectRef.current = r;
         if (!signal.aborted) phoneRectSink.current?.(r);
       },
+      pointer: (on: boolean) => {
+        if (signal.aborted) return;
+        coarseRef.current = on;
+        setCoarse(on);
+      },
+      keys: (names: typeof keysRef.current) => {
+        if (signal.aborted) return;
+        keysRef.current = names;
+        setKeys(names);
+      },
       settings: (s: Settings) => {
         if (signal.aborted) return;
         subtitlesRef.current = s.subtitles;
@@ -277,8 +292,8 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
         if (!signal.aborted) onExit();
       },
       notice: (n: { kind: "nothing" } | { kind: "hold"; verb: string }) => {
-        const hold = coarse ? labels.holdHintTouch : labels.holdHint;
-        const text = n.kind === "nothing" ? labels.nothingHere : hold.replace("{verb}", n.verb);
+        const hold = coarseRef.current ? labels.holdHintTouch : withKey(labels.holdHint, "E", keysRef.current.interact);
+        const text = n.kind === "nothing" ? withKey(labels.nothingHere, "L", keysRef.current.places) : hold.replace("{verb}", n.verb);
         // resposta a um gesto do jogador: corta a pista na tela (ela volta para a fila), nunca a história
         ui.say({ text, kind: "system", gesture: true });
       },
@@ -464,19 +479,19 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
       )}
       <Prompt
         text={prompt?.text ?? null}
-        keyLabel={prompt?.key === "hold" ? (coarse ? labels.holdKeyTouch : labels.holdKey) : "E"}
+        keyLabel={prompt?.key === "hold" ? (coarse ? labels.holdKeyTouch : withKey(labels.holdKey, "E", keys.interact)) : coarse ? STRINGS.tap : keys.interact}
         progress={prompt?.progress ?? null}
         at={prompt?.at ?? null}
         announcement={announcement}
       />
       <Subtitles line={line} seq={lineSeq} reduced={reduced} notice={pauseNotice(paused, held) ? labels.paused : null} />
       <div data-game-overlay>
-        {examine && <ExamineCard title={examine.title} text={examine.text} closeLabel={labels.examineClose} showKeys={!coarse} onClose={() => sessionRef.current?.closeExamine()} />}
+        {examine && <ExamineCard title={examine.title} text={examine.text} closeLabel={labels.examineClose} keys={coarse ? null : keys.back} onClose={() => sessionRef.current?.closeExamine()} />}
       </div>
       {phone && (
         <Phone
           view={phone}
-          labels={labels.phone}
+          labels={{ ...labels.phone, keys: keys.move ? withKey(labels.phone.keys, "wasd", keys.move) : STRINGS.arrowKeys }}
           covered={reader !== null}
           reduced={reduced}
           rect={readPhoneRect}
@@ -496,7 +511,7 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
           readLabel={labels.readerRead}
           paperLabel={labels.readerPaper}
           closeLabel={labels.readerClose}
-          showKeys={!coarse}
+          keys={coarse ? null : { read: keys.read, close: keys.back[0] }}
           onToggle={() => sessionRef.current?.toggleReader()}
           onClose={() => sessionRef.current?.closeReader()}
         />

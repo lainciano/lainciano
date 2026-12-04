@@ -67,7 +67,7 @@ async function use(page: Page, id: string, isMobile: boolean) {
 
 async function closePanel(page: Page, isMobile: boolean) {
   await expect.poll(async () => (await interact(page))?.panels ?? 0, { timeout: 30_000 }).toBeGreaterThan(0);
-  if (isMobile) await page.locator("[data-reader-close]").first().click();
+  if (isMobile) await page.locator("[data-reader-close]").first().tap();
   else await page.keyboard.press("e");
   await expect.poll(async () => (await interact(page))?.panels ?? 1, { timeout: 30_000 }).toBe(0);
 }

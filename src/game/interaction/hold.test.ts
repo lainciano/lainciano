@@ -100,3 +100,32 @@ describe("holdFor: o segurar depende do estado (T12)", () => {
     expect(holdFor(o, { ...save, flags: { pista3: true } })).toEqual({ seconds: 2, verb: "forçar" });
   });
 });
+
+describe("segurar \"tocar duas vezes\" (V0.3.6a, R24)", () => {
+  it("tocar duas vezes: 1º aperto enche sozinho em 1,0 s; 2º cancela", () => {
+    const h = createHold(1, "toggle");
+    h.press();
+    // soltar não interrompe nem acusa "curto"
+    expect(h.release()).toEqual({ done: false, tooShort: false });
+    expect(h.update(0.5)).toEqual({ progress: 0.5, done: false });
+    expect(h.update(0.5)).toEqual({ progress: 1, done: true });
+
+    h.press();
+    h.release();
+    h.update(0.5);
+    h.press();
+    expect(h.pressed).toBe(false);
+    // o anel recua ao dobro e nada completa
+    expect(h.update(0.1).progress).toBeCloseTo(0.3, 6);
+    expect(h.update(2)).toEqual({ progress: 0, done: false });
+  });
+
+  it("no modo manter, o segundo aperto recomeça (nada muda)", () => {
+    const h = createHold(1, "hold");
+    h.press();
+    h.update(0.5);
+    h.press();
+    expect(h.pressed).toBe(true);
+    expect(h.progress).toBe(0);
+  });
+});

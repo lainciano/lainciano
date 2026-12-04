@@ -47,8 +47,6 @@ export const PINCH_STEP = 20;
 /** O que o adaptador empresta aos gestos. */
 export type TouchDeps = TouchHooks & {
   target: HTMLElement;
-  /** Ponteiro grosso: todo ponteiro vale como toque. */
-  coarse: boolean;
   mode: () => InputMode;
   onAction: (a: Action) => void;
   /** Relógio dos gestos em ms (os testes dão o seu). */
@@ -123,7 +121,8 @@ export function createTouchGestures(d: TouchDeps): TouchGestures {
     d.onAction({ type: "look", dx: (e.clientX - g.lx) * -TOUCH_LOOK * axis.yaw, dy: (e.clientY - g.ly) * -TOUCH_LOOK * TOUCH_PITCH * axis.pitch, from: "touch" });
   }
 
-  const isTouch = (e: GesturePointer) => e.pointerType !== "mouse" || d.coarse;
+  /** Quem é toque é o ponteiro do gesto, não o aparelho (controles R26). */
+  const isTouch = (e: GesturePointer) => e.pointerType !== "mouse";
 
   return {
     intercept(e) {

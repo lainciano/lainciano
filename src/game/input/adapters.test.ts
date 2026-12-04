@@ -61,6 +61,7 @@ function setup(coarse = false, extra: Partial<BindOptions> = {}): Fake {
   Object.assign(fake, { target, doc, win, actions, paused, taps: 0, requestLock, grantLock, setMode: (m: InputMode) => (mode = m) });
   fake.binding = bindInput(target, (a) => actions.push(a), {
     coarse,
+    moves: () => ({ crouch: true, peek: true, flash: true }),
     mode: () => mode,
     onPause: (p) => paused.push(p),
     onTap: () => {
@@ -511,5 +512,141 @@ describe("bindInput · aparelho com mouse e toque: o dedo sai do \"pausado\" (I2
     expect(g.paused.at(-1)).toBe(true);
     g.grantLock();
     expect(g.paused.at(-1)).toBe(false);
+  });
+});
+
+describe("bindInput · mecânicas por sala (V0.3.6a, R25)", () => {
+  const press = (f: Fake) =>
+    ["KeyC", "KeyZ", "KeyX", "KeyF"].map((code) => {
+      const down = key(f, "keydown", code);
+      key(f, "keyup", code);
+      return down.defaultPrevented;
+    });
+
+  it("C, Z, X e F na Antessala não geram ação", () => {
+    // a Antessala não declara `moves` (ver o teste da camada); sem a opção vale o mesmo: tudo desligado
+    for (const extra of [{ moves: () => undefined }, { moves: () => ({}) }]) {
+      const f = setup(false, extra);
+      expect(press(f)).toEqual([false, false, false, false]);
+      expect(f.actions).toEqual([]);
+    }
+  });
+
+  it("cada camada liga só o que usa", () => {
+    const f = setup(false, { moves: () => ({ flash: true }) });
+    press(f);
+    expect(f.actions).toEqual([{ type: "flash" }]);
+    const g = setup(false, { moves: () => ({ crouch: true, peek: true }) });
+    press(g);
+    expect(g.actions.map((a) => a.type)).toEqual(["crouch", "crouch", "peek", "peek", "peek", "peek"]);
+  });
+});
+
+describe("bindInput · modo pelo último ponteiro (V0.3.6a, R26)", () => {
+  it("mouse em aparelho de toque trava; dedo em notebook toca", () => {
+    const seen: boolean[] = [];
+    const ipad = setup(true, { onPointerLabels: (c) => seen.push(c) });
+    pointer(ipad, "pointerdown");
+    expect(ipad.requestLock).toHaveBeenCalledTimes(1);
+
+    let holds = 0;
+    const note = setup(false, { onHoldStart: () => ((holds += 1), false) });
+    pointer(note, "pointerdown", { pointerType: "touch", clientX: 5, clientY: 5 });
+    pointer(note, "pointerup", { pointerType: "touch", clientX: 5, clientY: 5 });
+    expect([holds, note.taps]).toEqual([1, 1]);
+    expect(note.requestLock).not.toHaveBeenCalled();
+  });
+
+  it("os rótulos trocam 300 ms depois; o pointerdown fora do palco também conta", () => {
+    vi.useFakeTimers();
+    try {
+      const seen: boolean[] = [];
+      const f = setup(false, { onPointerLabels: (c) => seen.push(c) });
+      f.win.dispatchEvent(Object.assign(new Event("pointerdown"), { pointerType: "touch" }));
+      vi.advanceTimersByTime(299);
+      expect(seen).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(seen).toEqual([true]);
+      f.binding();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("o dedo com o mouse travado solta o mouse sem virar \"pausado\"", () => {
+    const f = setup();
+    pointer(f, "pointerdown");
+    expect(f.doc.pointerLockElement).toBe(f.target);
+    pointer(f, "pointerdown", { pointerType: "touch" });
+    expect(f.doc.pointerLockElement).toBeNull();
+    expect(f.paused).not.toContain(true);
+  });
+});
+
+describe("bindInput · predefinição \"setas, uma mão\" (V0.3.6a)", () => {
+  const arrows = () => setup(false, { preset: () => "arrows" });
+
+  it("predefinição 'setas, uma mão': ↑ anda, Enter age, ] abre o celular", () => {
+    const f = arrows();
+    key(f, "keydown", "ArrowUp");
+    key(f, "keyup", "ArrowUp");
+    key(f, "keydown", "Enter");
+    key(f, "keyup", "Enter");
+    key(f, "keydown", "BracketRight");
+    key(f, "keydown", "BracketLeft");
+    expect(f.actions).toEqual([
+      { type: "move", x: 0, z: -1 },
+      { type: "move", x: 0, z: 0 },
+      { type: "interact", down: true },
+      { type: "interact", down: false },
+      { type: "phone" },
+      { type: "places" },
+    ]);
+  });
+
+  it("no padrão, [ e ] não fazem nada", () => {
+    const f = setup();
+    key(f, "keydown", "BracketRight");
+    key(f, "keydown", "BracketLeft");
+    expect(f.actions).toEqual([]);
+  });
+
+  it("Shift direito + ↑ anda apressado, sem virar olhar (e a ordem das teclas não importa)", () => {
+    const f = arrows();
+    key(f, "keydown", "ShiftRight", { shiftKey: true });
+    key(f, "keydown", "ArrowUp", { shiftKey: true });
+    expect(f.actions).toEqual([{ type: "run", on: true }, { type: "move", x: 0, z: -1 }]);
+    key(f, "keyup", "ArrowUp", { shiftKey: true });
+    key(f, "keyup", "ShiftRight");
+    f.actions.length = 0;
+    key(f, "keydown", "ArrowUp");
+    key(f, "keydown", "ShiftRight", { shiftKey: true });
+    expect(f.actions).toEqual([{ type: "move", x: 0, z: -1 }, { type: "run", on: true }]);
+  });
+
+  it("Shift direito segurado através de um painel continua apressando; perder o foco esquece", () => {
+    const f = arrows();
+    setupMenuOnPlaces(f);
+    key(f, "keydown", "ShiftRight", { shiftKey: true });
+    key(f, "keydown", "BracketLeft", { shiftKey: true });
+    key(f, "keydown", "BracketLeft", { shiftKey: true });
+    f.actions.length = 0;
+    key(f, "keydown", "ArrowUp", { shiftKey: true });
+    // (cópia: o `setupMenuOnPlaces` pendura um `push` próprio na lista)
+    expect([...f.actions]).toEqual([{ type: "move", x: 0, z: -1 }]);
+    key(f, "keyup", "ArrowUp", { shiftKey: true });
+    f.win.dispatchEvent(new Event("blur"));
+    f.actions.length = 0;
+    // sem saber do direito, Shift + ↑ volta a olhar
+    key(f, "keydown", "ArrowUp", { shiftKey: true });
+    expect(f.actions.filter((a) => a.type === "move")).toEqual([]);
+  });
+
+  it("o Shift esquerdo segue olhando na predefinição; no padrão, o direito também olha", () => {
+    for (const [f, code] of [[arrows(), "ShiftLeft"], [setup(), "ShiftRight"]] as const) {
+      key(f, "keydown", code, { shiftKey: true });
+      key(f, "keydown", "ArrowUp", { shiftKey: true });
+      expect(f.actions.filter((a) => a.type === "move"), code).toEqual([]);
+    }
   });
 });

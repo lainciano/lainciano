@@ -357,7 +357,7 @@ export const antessalaLayer: Layer = {
         verb: () => V.gaveta,
         enabled: (s) => !readClock(s).drawerOpen,
         // depois da 3ª pista a saída aparece: segurar para forçar o cadeado (antes disso, só diz que está trancada)
-        hold: (s) => (readClock(s).hints >= 3 && !readClock(s).drawerOpen ? { seconds: 1.6, verb: CV.forcar } : undefined),
+        hold: (s) => (readClock(s).hints >= 3 && !readClock(s).drawerOpen ? { seconds: 1.4, verb: CV.forcar } : undefined),
         act: (api) => (readClock(api.save.get()).hints >= 3 ? dispatchClock(api, { type: "force" }) : speak(api, OBJETOS.gaveta)),
       }),
       obj({
@@ -387,8 +387,8 @@ export const antessalaLayer: Layer = {
         roots: hit("relogio"),
         material: "madeira",
         verb: (s) => (readClock(s).keyTaken && !readClock(s).wound ? CV.corda : V.relogio),
-        // com a chave na mão, dar corda é segurar (1,4 s; no toque, o dedo parado sobre o relógio)
-        hold: (s) => (readClock(s).keyTaken && !readClock(s).wound ? { seconds: 1.4, verb: CV.corda } : undefined),
+        // com a chave na mão, dar corda é segurar (1,0 s, controles R23; no toque, o dedo parado sobre o relógio)
+        hold: (s) => (readClock(s).keyTaken && !readClock(s).wound ? { seconds: 1, verb: CV.corda } : undefined),
         act: (api) => {
           const c = readClock(api.save.get());
           if (c.keyTaken && !c.wound) return dispatchClock(api, { type: "wind" });

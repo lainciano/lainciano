@@ -19,7 +19,7 @@ function rig(behave: (options: Options, grant: () => void, error: () => void) =>
   const lock = createPointerLock({
     target,
     doc: doc as unknown as Document,
-    coarse: false,
+    coarse: () => false,
     walking: () => walking,
     onPause: (p) => paused.push(p),
     onGrab: () => {},

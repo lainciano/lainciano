@@ -39,7 +39,7 @@ test("tocar no caderno abre o exame sem glifos de tecla; o botão guarda", async
   const card = page.locator("[data-game-examine]");
   await expect(card).toBeVisible({ timeout: 20_000 });
   await expect(card.locator("kbd")).toHaveCount(0);
-  await card.getByRole("button", { name: "guardar" }).click();
+  await card.getByRole("button", { name: "guardar" }).tap();
   await expect(card).toHaveCount(0);
 });
 
@@ -66,4 +66,24 @@ test("no toque: \"mira maior\" fica à vista, e chegar pela lista de lugares anu
 test("sem \"mira maior\", o toque não mostra mira", async ({ page }) => {
   await openAt(page, "mesa");
   await expect(page.locator("[data-game-reticle]")).toBeHidden();
+});
+
+test("o último ponteiro manda (V0.3.6a): o mouse tira os botões do toque e põe a tecla; o dedo os devolve", async ({ page }) => {
+  await openAt(page, "mesa");
+  const tools = page.locator("[data-game-touch-tools]");
+  await expect(tools).toBeVisible();
+  const box = await page.locator("[data-game-stage]").boundingBox();
+  if (!box) throw new Error("sem palco");
+  await page.mouse.click(box.x + box.width / 2, box.y + 80, { button: "right" });
+  await expect(tools).toHaveCount(0, { timeout: 20_000 });
+  await page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.aimAt("bilhete"));
+  await expect(page.locator("[data-game-prompt] kbd")).toHaveText("E", { timeout: 40_000 });
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + 80);
+  await expect(tools).toBeVisible({ timeout: 20_000 });
+});
+
+test("\"tocar duas vezes\" no toque: um toque na porta enche o anel sozinho até forçar", async ({ page }) => {
+  await openAt(page, "porta", { puzzles: { cinza: { hints: 3 } }, settings: { ...initialSave(0).settings, holdMode: "toggle" } });
+  await aimAndTap(page, "porta");
+  await expect(page.locator("[data-game-line]")).toContainText("A fechadura estala e cede", { timeout: 60_000 });
 });

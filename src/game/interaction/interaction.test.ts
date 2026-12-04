@@ -625,3 +625,83 @@ describe("interação · anúncio do alvo (R22)", () => {
     expect(w.reticles[w.reticles.length - 1]).toBe("idle");
   });
 });
+
+describe("interação · segurar \"tocar duas vezes\" (V0.3.6a, R24)", () => {
+  const TOGGLE: Partial<SaveV1> = { ...FORCE, settings: { ...DEFAULT_SETTINGS, holdMode: "toggle" } };
+
+  async function atDoor(opts: { coarse?: boolean } = {}) {
+    const w = await setup({ ...opts, save: TOGGLE });
+    w.player.placeAt("porta");
+    lookAtObject(w, "porta");
+    w.step(0.6);
+    return w;
+  }
+
+  it("E aperta e solta: o anel enche sozinho e age uma vez; o aviso não diz \"segure\"", async () => {
+    const w = await atDoor();
+    expect(w.lastPrompt()).toEqual({ text: "forçar a porta", key: "press", progress: 0 });
+    w.it.press();
+    w.it.release();
+    w.step(0.7);
+    expect(w.it.state().holdProgress).toBeGreaterThan(0.4);
+    w.step(1);
+    expect(w.acted).toEqual(["porta"]);
+    expect(w.notices).toEqual([]);
+  });
+
+  it("o segundo E cancela: o anel recua e nada acontece", async () => {
+    const w = await atDoor();
+    w.it.press();
+    w.it.release();
+    w.step(0.5);
+    w.it.press();
+    w.it.release();
+    w.step(2);
+    expect(w.acted).toEqual([]);
+    expect(w.it.state().holdId).toBeNull();
+  });
+
+  it("no toque: um toque começa (o dedo pode sair), o segundo toque no objeto cancela; olhar ou andar também", async () => {
+    const w = await atDoor({ coarse: true });
+    const door = w.layer.objects.find((o) => o.id === "porta") as InteractiveObject;
+    expect(w.it.touchHold(door, { x: 10, y: 10 })).toBe(true);
+    w.it.release();
+    w.step(0.5);
+    expect(w.lastPrompt()?.at).toEqual({ x: 10, y: 10 });
+    expect(w.it.touchHold(door, { x: 10, y: 10 })).toBe(true);
+    w.it.release();
+    w.step(2);
+    expect(w.acted).toEqual([]);
+
+    w.it.activate(door);
+    w.step(0.5);
+    expect(w.it.state().holdId).toBe("porta");
+    w.it.userLooked();
+    w.step(2);
+    expect(w.acted).toEqual([]);
+
+    w.it.activate(door);
+    w.step(2);
+    expect(w.acted).toEqual(["porta"]);
+    expect(w.notices).toEqual([]);
+  });
+});
+
+describe("interação · \"tocar duas vezes\" pelo clique sem travar o mouse (V0.3.6a)", () => {
+  it("o 2º clique no mesmo objeto (olhar anotado e ação no mesmo gesto) cancela, não recomeça", async () => {
+    const w = await setup({ save: { ...FORCE, settings: { ...DEFAULT_SETTINGS, holdMode: "toggle" } } });
+    w.player.placeAt("porta");
+    const door = w.layer.objects.find((o) => o.id === "porta") as InteractiveObject;
+    w.it.activate(door);
+    w.step(0.5);
+    w.it.userLooked();
+    w.it.activate(door);
+    w.step(2);
+    expect(w.acted).toEqual([]);
+    // o seguinte volta a começar
+    w.it.userLooked();
+    w.it.activate(door);
+    w.step(2);
+    expect(w.acted).toEqual(["porta"]);
+  });
+});

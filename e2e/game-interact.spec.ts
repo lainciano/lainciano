@@ -251,6 +251,37 @@ test.describe("segurar", () => {
   });
 });
 
+test.describe("segurar alternável e predefinição de teclas (V0.3.6a)", () => {
+  const settings = (over: Partial<ReturnType<typeof initialSave>["settings"]>) => ({ settings: { ...initialSave(0).settings, ...over } });
+
+  test("\"tocar duas vezes\": o 2º E cancela; um E sozinho enche o anel e força", async ({ page }) => {
+    await openAt(page, "porta", { ...FORCE, ...settings({ holdMode: "toggle" }) });
+    await aimAndWait(page, "porta", "forçar a porta");
+    await expect(prompt(page).locator("kbd")).toHaveText("E");
+    await page.keyboard.press("KeyE");
+    await expect.poll(async () => (await interact(page))?.holdProgress ?? 0, { timeout: 30_000 }).toBeGreaterThan(0.2);
+    await page.keyboard.press("KeyE");
+    await expect.poll(async () => (await interact(page))?.holdId, { timeout: 30_000 }).toBeNull();
+    expect(await spoken(page)).not.toContain("estala");
+    await page.keyboard.press("KeyE");
+    await expect(page.locator("[data-game-line]")).toContainText("A fechadura estala e cede", { timeout: 60_000 });
+  });
+
+  test("\"setas, uma mão\": o aviso diz enter, ] abre e fecha o celular, [ os lugares", async ({ page }) => {
+    await openAt(page, "mesa", settings({ keyPreset: "arrows" }));
+    await aimAndWait(page, "bilhete", "ler o bilhete");
+    await expect(prompt(page).locator("kbd")).toHaveText("enter");
+    await page.keyboard.press("BracketRight");
+    await expect.poll(async () => (await interact(page))?.mode, { timeout: 30_000 }).toBe("phone");
+    await page.keyboard.press("BracketRight");
+    await expect.poll(async () => (await interact(page))?.mode, { timeout: 30_000 }).toBe("walk");
+    await page.keyboard.press("BracketLeft");
+    await expect(page.locator("[data-game-places]")).toBeVisible({ timeout: 20_000 });
+    await page.keyboard.press("Backspace");
+    await expect(page.locator("[data-game-places]")).toHaveCount(0);
+  });
+});
+
 test.describe("examinar", () => {
   test("E no caderno abre o exame (painel); arrastar gira, a roda amplia, setas giram; E fecha e devolve o foco", async ({ page }) => {
     const errors: string[] = [];

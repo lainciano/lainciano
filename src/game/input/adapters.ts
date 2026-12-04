@@ -1,7 +1,9 @@
 import { isPanel, type Action, type InputMode } from "./actions";
 import { bindEscapeLock, createKeyTurn, isControl, isTextField } from "./keyboard";
-import { isBrowserChord, keyToAction, turnFor } from "./keymap";
+import { isBrowserChord, keyToAction, moveEnabled, shiftLooks, turnFor, type KeyPreset } from "./keymap";
 import { createPointerLock } from "./pointerLock";
+import { createPointerMode, type PointerMode } from "./pointerMode";
+import type { Moves } from "../layers/types";
 import { createTouchGestures, type TouchHooks } from "./touchGestures";
 
 /**
@@ -22,10 +24,22 @@ import { createTouchGestures, type TouchHooks } from "./touchGestures";
  * - Exame: arrastar com o botão esquerdo (ou o dedo) vira `rotate` em pixels, a roda vira `zoom` (sem rolar a
  *   página) e as setas/+/− repetem enquanto seguradas (ver keymap).
  * - Toque (tocar, correr, segurar, pinça, dedo fantasma): `touchGestures.ts`.
+ * - Quem é toque ou mouse é o `pointerType` de cada gesto (controles R26, `pointerMode.ts`): `coarse` só diz como o
+ *   aparelho começa; os rótulos trocam por `onPointerLabels`, 300 ms depois. Um dedo com o mouse travado o solta.
+ * - `moves` (R25): agachar, espiar e lanterna só onde a camada liga; `preset` (§5.4): "setas, uma mão".
  */
 
 export type BindOptions = TouchHooks & {
+  /** Ponteiro grosso ao abrir; depois vale o último ponteiro usado. */
   coarse: boolean;
+  /** O modo de ponteiro compartilhado com a sessão; sem ele o adaptador cria o seu. */
+  pointer?: PointerMode;
+  /** Sem `pointer`: os rótulos trocaram (300 ms depois do gesto). */
+  onPointerLabels?: (coarse: boolean) => void;
+  /** O que a camada em uso liga (R25). Sem ele, nada de agachar, espiar ou lanterna. */
+  moves?: () => Moves | undefined;
+  /** Predefinição de teclas do save. Sem ela, a padrão. */
+  preset?: () => KeyPreset;
   /** Modo atual (quem manda é o shell). Sem ele, tudo é `walk`. */
   mode?: () => InputMode;
   /** Travamento do mouse perdido sem pedir (`true`) ou retomado (`false`). */
@@ -46,6 +60,8 @@ export type InputBinding = {
 
 export function bindInput(target: HTMLElement, onAction: (a: Action) => void, opts: BindOptions): InputBinding {
   const mode = opts.mode ?? (() => "walk" as InputMode);
+  const preset = opts.preset ?? (() => "wasd" as KeyPreset);
+  const pointer = opts.pointer ?? createPointerMode(opts.coarse, opts.onPointerLabels);
   const doc = target.ownerDocument;
   const win = doc.defaultView ?? window;
   const listeners: (() => void)[] = [];
@@ -58,6 +74,8 @@ export function bindInput(target: HTMLElement, onAction: (a: Action) => void, op
   const heldMove = new Map<string, { x: number; z: number }>();
   let held = { run: false, crouch: false, peek: 0 as -1 | 0 | 1, interact: false };
   let lastMode: InputMode = mode();
+  /** Shift direito fisicamente apertado (o evento só diz "shift"): atravessa painéis; perder o foco esquece. */
+  let rightShift = false;
   const turning = createKeyTurn(win, mode, onAction);
 
   const emitMove = () => {
@@ -86,7 +104,7 @@ export function bindInput(target: HTMLElement, onAction: (a: Action) => void, op
   };
 
   /* ------------------------------------------------ gestos do ponteiro solto (declarado antes: releaseAll limpa) */
-  const gestures = createTouchGestures({ target, coarse: opts.coarse, mode, onAction, onTap: opts.onTap, onPanelPress: opts.onPanelPress, onPanelTap: opts.onPanelTap, onHoldStart: opts.onHoldStart, onHoldMove: opts.onHoldMove, onHoldEnd: opts.onHoldEnd });
+  const gestures = createTouchGestures({ target, mode, onAction, onTap: opts.onTap, onPanelPress: opts.onPanelPress, onPanelTap: opts.onPanelTap, onHoldStart: opts.onHoldStart, onHoldMove: opts.onHoldMove, onHoldEnd: opts.onHoldEnd });
 
   /* ------------------------------------------------ ponteiro travado */
   let relock = false;
@@ -95,7 +113,7 @@ export function bindInput(target: HTMLElement, onAction: (a: Action) => void, op
     paused = on;
     opts.onPause?.(on);
   };
-  const lock = createPointerLock({ target, doc, coarse: opts.coarse, walking: () => mode() === "walk", onPause: setPaused, onGrab: () => gestures.drop(), onLost: () => releaseAll(), on });
+  const lock = createPointerLock({ target, doc, coarse: pointer.coarse, walking: () => mode() === "walk", onPause: setPaused, onGrab: () => gestures.drop(), onLost: () => releaseAll(), on });
 
   /** Depois de cada ação: abrir painel solta o mouse (e lembra), fechar trava de novo no mesmo gesto. */
   const afterAction = (closingGesture: boolean) => {
@@ -134,19 +152,21 @@ export function bindInput(target: HTMLElement, onAction: (a: Action) => void, op
   on(win, "keydown", (ev) => {
     const e = ev as KeyboardEvent;
     if (isBrowserChord(e)) return;
+    if (e.code === "ShiftRight") rightShift = true;
     if (isTextField(e.target)) return;
     sync();
     if (isControl(e.target) && (e.code === "Enter" || e.code === "NumpadEnter" || e.code === "Space")) return;
     const m = mode();
     // a seta vertical é o que era ao ser apertada: Shift no meio do caminho não troca andar por olhar (nem o contrário)
-    const turn = m === "walk" ? turnFor(e.code, turning.has(e.code) || (e.shiftKey && !e.repeat && !heldMove.has(e.code))) : null;
+    const looks = shiftLooks(e.shiftKey, preset(), rightShift);
+    const turn = m === "walk" ? turnFor(e.code, turning.has(e.code) || (looks && !e.repeat && !heldMove.has(e.code))) : null;
     if (turn) {
       e.preventDefault();
       turning.press(e.code, turn);
       return;
     }
-    const a = keyToAction(e.code, true, m);
-    if (!a) return;
+    const a = keyToAction(e.code, true, m, preset());
+    if (!a || !moveEnabled(a, opts.moves?.())) return;
     // Tab abre/fecha o celular (T11): o foco do navegador não anda junto.
     e.preventDefault();
     // girar e ampliar o exame repetem enquanto a tecla está segurada; o resto só conta a primeira batida
@@ -178,6 +198,7 @@ export function bindInput(target: HTMLElement, onAction: (a: Action) => void, op
 
   on(win, "keyup", (ev) => {
     const e = ev as KeyboardEvent;
+    if (e.code === "ShiftRight") rightShift = false;
     if (turning.release(e.code)) return;
     if (heldMove.delete(e.code)) {
       emitMove();
@@ -204,14 +225,22 @@ export function bindInput(target: HTMLElement, onAction: (a: Action) => void, op
     onAction(a);
   });
 
-  on(win, "blur", releaseAll);
+  on(win, "blur", () => {
+    rightShift = false;
+    releaseAll();
+  });
 
   /* ------------------------------------------------ mouse e toque */
+  // botões da casca ficam fora do palco: o ponteiro deles também diz com o que se joga
+  on(win, "pointerdown", (ev) => pointer.note((ev as PointerEvent).pointerType), { capture: true });
   on(target, "pointerdown", (ev) => {
     const e = ev as PointerEvent;
+    pointer.note(e.pointerType);
     sync();
     const m = mode();
-    const touch = e.pointerType !== "mouse" || opts.coarse;
+    const touch = pointer.coarse();
+    // o dedo entrou com o mouse travado (notebook de toque): solta, sem virar "pausado"
+    if (touch && lock.locked()) lock.release();
     if (e.button === 2) {
       if (isPanel(m)) dispatch({ type: "back" }, true);
       return;
@@ -239,7 +268,7 @@ export function bindInput(target: HTMLElement, onAction: (a: Action) => void, op
 
   on(doc, "pointermove", (ev) => {
     const e = ev as PointerEvent;
-    if (lock.locked()) {
+    if (lock.locked() && (ev as PointerEvent).pointerType !== "touch") {
       if (mode() === "walk" && (e.movementX || e.movementY)) onAction({ type: "look", dx: e.movementX, dy: e.movementY });
       return;
     }
@@ -279,6 +308,7 @@ export function bindInput(target: HTMLElement, onAction: (a: Action) => void, op
   const dispose = () => {
     releaseAll();
     turning.dispose();
+    if (!opts.pointer) pointer.dispose();
     for (const off of listeners.splice(0)) off();
     lock.release();
     unlockEscape();

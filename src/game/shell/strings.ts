@@ -12,7 +12,9 @@ export const STRINGS = {
   rotatePhone: "gire o celular para ver mais",
   /** Região viva do leitor de tela (controles R22): o alvo que chega por Q/E ou "lugares", e o que se pega, abre e fecha. */
   target: "alvo",
-  holdE: "segure E",
+  hold: "segure",
+  /** Rodapé do celular na predefinição "setas, uma mão". */
+  arrowKeys: "setas",
   tap: "toque",
   keepFinger: "mantenha o dedo",
   to: "para",

@@ -214,3 +214,10 @@ describe("sala cinza · objetos interativos", () => {
     expect(snapshot()).toEqual(before);
   });
 });
+
+describe("sala cinza · mecânicas (V0.3.6a, R25)", () => {
+  it("liga agachar, espiar e lanterna (é a sala de prova do motor)", async () => {
+    const w = await cinzaWorld();
+    expect(w.layer.moves).toEqual({ crouch: true, peek: true, flash: true });
+  });
+});

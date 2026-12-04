@@ -18,6 +18,9 @@ import { aimPoint, announceTarget, cycleOrder, nextInCycle, objectVisible, promp
  *   segue ciclando. No toque quem levanta é o botão da casca.
  * - Leitor de tela (R22): o alvo só é anunciado quando chega por Q/E (ciclo) ou pela lista de lugares (`arrived`);
  *   olhar por conta própria no meio do caminho cancela. Pegar um objeto também é anunciado.
+ * - "Tocar duas vezes" (controles R24): o 1º E (ou toque) começa e o anel enche sozinho; o 2º cancela. O aviso mostra
+ *   só a tecla (nada de "segure"). O segurar começado por toque não depende do centro da tela; olhar, andar ou tocar
+ *   em outro lugar o cancela.
  * - Painel aberto: sem aviso, sem brilho, o segurar cai, `E` não faz nada aqui (o painel trata as próprias teclas).
  * - Toque (`coarse`): não há mira de passagem; tocar num objeto ao alcance age, num de segurar mostra a dica.
  *   Segurar por toque (T12, `touchHold`): o dedo parado no objeto de segurar faz o anel subir perto do dedo; quem
@@ -44,7 +47,10 @@ export type InteractionOptions = {
   /** Aciona o objeto (a casca monta o `ActApi`). */
   act(o: InteractiveObject): void;
   ui: InteractionUi;
-  coarse?: boolean;
+  /** O último ponteiro foi o dedo (muda com o jogo aberto, controles R26). */
+  coarse?: boolean | (() => boolean);
+  /** Nome da tecla de agir, pelo layout e pela predefinição (controles R27). */
+  keyName?: () => string;
 };
 
 export type InteractionState = {
@@ -95,7 +101,8 @@ const EXPECT_ARRIVAL = { wait: 0.2, left: 1.5 } as const;
 
 export function createInteraction(opts: InteractionOptions): Interaction {
   const { three, player, objects, ui } = opts;
-  const coarse = opts.coarse === true;
+  const isCoarse = () => (typeof opts.coarse === "function" ? opts.coarse() : opts.coarse === true);
+  const toggles = () => opts.save().settings.holdMode === "toggle";
   const glow = createGlow(objects, () => player.reduced);
   const byId = (id: string | null) => (id === null ? undefined : objects.find((o) => o.id === id));
 
@@ -105,6 +112,11 @@ export function createInteraction(opts: InteractionOptions): Interaction {
   let holdObj: InteractiveObject | null = null;
   /** O segurar em curso fica como começou (o estado mudar no meio não troca a duração nem o verbo). */
   let holdSpec: HoldSpec | null = null;
+  /** O segurar em curso é "tocar duas vezes"; `loose`: começou no toque, não depende do centro da tela. */
+  let toggle = false;
+  let loose = false;
+  /** Largado por um `userLooked` neste gesto: o `activate` do mesmo clique não o recomeça. */
+  let dropped: InteractiveObject | null = null;
   /** Segurar por toque: onde está o dedo (o alvo é o que está sob ele, não o centro da tela). */
   let holdAt: { x: number; y: number } | null = null;
   let lastCycled: string | null = null;
@@ -137,6 +149,13 @@ export function createInteraction(opts: InteractionOptions): Interaction {
     holdObj = null;
     holdSpec = null;
     holdAt = null;
+    loose = false;
+  };
+  /** O 2º aperto de "tocar duas vezes": o anel recua e nada acontece. */
+  const stopToggle = () => {
+    if (!hold?.pressed || !toggle) return false;
+    hold.press();
+    return true;
   };
 
   /** O alvo de agora: o da histerese, ou (para não perder o primeiro aperto) a leitura crua se já está ao alcance. */
@@ -164,7 +183,9 @@ export function createInteraction(opts: InteractionOptions): Interaction {
   const startHold = (o: InteractiveObject) => {
     const spec = holdFor(o, opts.save());
     if (!spec) return;
-    hold = createHold(spec.seconds);
+    toggle = toggles();
+    loose = false;
+    hold = createHold(spec.seconds, toggle ? "toggle" : "hold");
     holdObj = o;
     holdSpec = spec;
     hold.press();
@@ -200,9 +221,12 @@ export function createInteraction(opts: InteractionOptions): Interaction {
       expected = null;
       const state = opts.save();
       const spec = holdFor(o, state);
-      ui.announce("target", announceTarget(spec ? spec.verb : o.verb(state), spec ? "hold" : "press", coarse));
+      ui.announce("target", announceTarget(spec ? spec.verb : o.verb(state), spec && !toggles() ? "hold" : "press", isCoarse(), opts.keyName?.()));
     } else if (expected.left <= 0) expected = null;
   };
+
+  /** O aviso de um segurar: em "tocar duas vezes" é a tecla sozinha, com o anel. */
+  const asKey = (p: PromptModel | null): PromptModel | null => (p?.key === "hold" && toggles() ? { ...p, key: "press" } : p);
 
   const hint = (o: InteractiveObject) => {
     const spec = holdFor(o, opts.save());
@@ -212,6 +236,7 @@ export function createInteraction(opts: InteractionOptions): Interaction {
   return {
     update(dt, t) {
       if (disposed) return;
+      dropped = null;
       if (panel) {
         expected = null;
         endHold();
@@ -222,7 +247,7 @@ export function createInteraction(opts: InteractionOptions): Interaction {
       }
       if (holdObj && hold) {
         // O segurar vale enquanto o mesmo objeto segue mirado; sair dele (ou o gesto acabar) fecha.
-        if (hold.pressed && !holdAt && aimed()?.id !== holdObj.id) {
+        if (hold.pressed && !holdAt && !loose && aimed()?.id !== holdObj.id) {
           endHold();
         } else {
           const r = hold.update(dt);
@@ -236,6 +261,7 @@ export function createInteraction(opts: InteractionOptions): Interaction {
         }
       }
       // O aviso e o brilho seguem o alvo da histerese (o mesmo que levanta a mão), não a leitura crua.
+      const coarse = isCoarse();
       const aim = coarse ? undefined : byId(player.aimedId);
       const stand = !coarse && canStand(aim);
       const strict = stand ? undefined : aim;
@@ -245,15 +271,15 @@ export function createInteraction(opts: InteractionOptions): Interaction {
       setReticle(coarse && !opts.save().settings.bigReticle ? "off" : strict ? "hot" : "idle");
       announce(dt);
       if (holdObj && hold && holdSpec) {
-        emit(holdAt ? { text: holdSpec.verb, key: "hold", progress: hold.progress, at: holdAt } : { text: holdSpec.verb, key: "hold", progress: hold.progress });
+        emit(asKey(holdAt ? { text: holdSpec.verb, key: "hold", progress: hold.progress, at: holdAt } : { text: holdSpec.verb, key: "hold", progress: hold.progress }));
       } else if (stand) {
         emit({ text: STRINGS.standUp, key: "press", progress: null });
       } else {
-        emit(strict ? promptFor({ id: strict.id, inReach: true }, strict, opts.save(), 0, false) : null);
+        emit(asKey(strict ? promptFor({ id: strict.id, inReach: true }, strict, opts.save(), 0, false) : null));
       }
     },
     press() {
-      if (disposed || panel) return;
+      if (disposed || panel || stopToggle()) return;
       const o = aimed();
       if (canStand(o)) return player.setSeated(false);
       if (!o) return cycle();
@@ -277,17 +303,25 @@ export function createInteraction(opts: InteractionOptions): Interaction {
     },
     userLooked() {
       expected = null;
+      // "tocar duas vezes" começado no toque: olhar, andar ou tocar em outro lugar larga
+      dropped = toggle && (holdAt || loose) && stopToggle() ? holdObj : null;
     },
     face(o) {
       if (!disposed && !panel) face(o);
     },
     activate(o) {
       if (disposed || panel) return;
-      if (holdFor(o, opts.save())) hint(o);
-      else run(o);
+      if (!holdFor(o, opts.save())) return run(o);
+      if (!toggles()) return hint(o);
+      const again = dropped === o || (holdObj === o && stopToggle());
+      dropped = null;
+      if (again) return;
+      startHold(o);
+      loose = true;
     },
     touchHold(o, at) {
       if (disposed || panel || !o.enabled(opts.save()) || !holdFor(o, opts.save())) return false;
+      if (holdObj === o && stopToggle()) return true;
       endHold();
       startHold(o);
       holdAt = { x: at.x, y: at.y };

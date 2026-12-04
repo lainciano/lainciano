@@ -2,6 +2,8 @@ import { soundEngine } from "@/interaction/sound/engine";
 import { createGameAudio } from "../audio/game-audio";
 import { createStepSampleBank } from "../audio/samples";
 import { bindInput, type InputBinding } from "../input/adapters";
+import { keyLabels, loadLayoutMap, type KeyNames, type LayoutMap } from "../input/keyLabels";
+import { createPointerMode } from "../input/pointerMode";
 import { isRelease, type Action } from "../input/actions";
 import { antessalaLayer } from "../layers/antessala";
 import { browserEnv, createMemoryStore } from "../memory/store";
@@ -68,6 +70,10 @@ export type SessionUi = Omit<InteractionUi, "announce"> &
     say(line: Line): void;
     /** Texto para a região viva (leitor de tela, controles R22), já no ritmo certo. */
     announce(text: string): void;
+    /** O modo de entrada dos rótulos: `true` = dedo (controles R26). */
+    pointer(coarse: boolean): void;
+    /** Nomes das teclas pelo layout real e pela predefinição (controles R27). */
+    keys(names: KeyNames): void;
     /** Sentou (`true`) ou levantou. */
     seated(on: boolean): void;
     /** Celular em pé: o convite a girar o aparelho (uma vez por save, sem bloquear). */
@@ -151,7 +157,14 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     env: () => browserEnv({ sound: soundEngine.isEnabled(), scares: save.get().settings.scares }),
   });
   if (!layerShot(window.location.search)) memory.visit();
+  /** O aparelho (qualidade do engine, memória) é o da mídia; a entrada segue o último ponteiro usado (R26). */
   const coarse = window.matchMedia("(pointer: coarse)").matches;
+  const pointer = createPointerMode(coarse, (c) => ui.pointer(c));
+  ui.pointer(coarse);
+  let layout: LayoutMap | null = null;
+  const keyNames = () => keyLabels(save.get().settings.keyPreset, layout);
+  const publishKeys = () => ui.keys(keyNames());
+  publishKeys();
   const shot = layerShot(search);
 
   let engine: Engine | null = null;
@@ -188,6 +201,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     disposed = true;
     const steps = [
       () => input?.(),
+      () => pointer.dispose(),
       () => interaction?.dispose(),
       () => examine?.dispose(),
       () => focus?.dispose(),
@@ -316,12 +330,20 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
   const mode = panels.mode;
   const reader = panels.reader;
   if (document.hidden) onVisibility();
+  void loadLayoutMap(navigator).then((map) => {
+    if (!map || disposed || signal.aborted) return;
+    layout = map;
+    publishKeys();
+  });
   const applySettings = createSettingsApplier(
     {
       fov: (v) => eng.setFov(v),
       quality: (q) => eng.setQualitySetting(q),
       volume: (v) => audio.setVolume(v),
-      player: (s: Settings) => player?.updateSettings(s),
+      player: (s: Settings) => {
+        player?.updateSettings(s);
+        publishKeys();
+      },
     },
     save.get().settings,
   );
@@ -450,7 +472,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
       sfx: (n) => audio.sfx(n),
       setPose: (p) => player?.setFocusPose(p),
       reduced: () => player?.reduced ?? false,
-      coarse: () => coarse,
+      coarse: pointer.coarse,
       onClose: () => panels.closeFocus(),
     });
     interaction = createInteraction({
@@ -472,7 +494,8 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
           if (p?.forced?.(save.get()) && !memory.get().forced.includes(id)) memory.record({ type: "force", id });
         }
       },
-      coarse,
+      coarse: pointer.labelsCoarse,
+      keyName: () => keyNames().interact,
       ui: {
         prompt: (p) => {
           lastPrompt = p;
@@ -532,7 +555,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     };
     /** O raio do dedo (R11): 22 px CSS convertidos para NDC; com mouse não há. */
     const slop = () => {
-      if (!coarse) return undefined;
+      if (!pointer.coarse()) return undefined;
       const r = host.getBoundingClientRect();
       return { x: (TOUCH_SLOP_PX * 2) / r.width, y: (TOUCH_SLOP_PX * 2) / r.height };
     };
@@ -540,7 +563,10 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     let fingerOn: string | null = null;
     input = bindInput(host, onAction, {
       coarse,
+      pointer,
       mode,
+      moves: () => runner?.current()?.moves,
+      preset: () => save.get().settings.keyPreset,
       onPause: (on) => {
         ui.paused(on);
         gate.setUnlocked(on);
@@ -695,9 +721,10 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     // Convite a girar (R5): na 1ª vez em pé andando, também se a pessoa virar o aparelho no meio do jogo.
     let invited = !!shot;
     const inviteRotate = () => {
-      if (invited || !coarse || eng.camera.aspect >= 1 || mode() !== "walk") return;
+      const touch = pointer.coarse();
+      if (invited || !touch || eng.camera.aspect >= 1 || mode() !== "walk") return;
       invited = true;
-      if (!shouldInviteRotate(eng.camera.aspect, coarse, save.get().flags)) return;
+      if (!shouldInviteRotate(eng.camera.aspect, touch, save.get().flags)) return;
       save.patch({ flags: { [ROTATE_FLAG]: true } });
       ui.rotateInvite();
     };

@@ -19,7 +19,7 @@ type Rig = {
   send(type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel", x: number, y: number, id?: number, o?: Partial<GesturePointer>): void;
 };
 
-function rig(o: { coarse?: boolean; start?: boolean; hooks?: boolean } = {}): Rig {
+function rig(o: { start?: boolean; hooks?: boolean } = {}): Rig {
   let mode: InputMode = "walk";
   const actions: Action[] = [];
   const log: string[] = [];
@@ -37,7 +37,6 @@ function rig(o: { coarse?: boolean; start?: boolean; hooks?: boolean } = {}): Ri
       };
   r.g = createTouchGestures({
     target: { setPointerCapture() {} } as unknown as HTMLElement,
-    coarse: o.coarse ?? true,
     mode: () => mode,
     onAction: (a) => actions.push(a),
     onTap: (x, y, run) => taps.push({ x, y, run }),
@@ -134,7 +133,7 @@ describe("touchGestures · segurar por toque (T12)", () => {
     r.send("pointerdown", 100, 200);
     r.send("pointerup", 100, 200);
     expect(r.log).toEqual([]);
-    const fine = rig({ coarse: false });
+    const fine = rig();
     fine.send("pointerdown", 10, 10, 1, { pointerType: "mouse" });
     expect(fine.log).toEqual([]);
   });
@@ -256,7 +255,7 @@ describe("touchGestures · olhar com trava de eixo (V0.3.2, R8)", () => {
   });
 
   it("arrastar com o mouse (ponteiro fino) não trava nem reduz", () => {
-    const r = rig({ coarse: false, hooks: false });
+    const r = rig({ hooks: false });
     r.send("pointerdown", 100, 100, 1, { pointerType: "mouse" });
     r.send("pointermove", 130, 105, 1, { pointerType: "mouse" });
     expect(looks(r)).toEqual([{ type: "look", dx: 30, dy: 5 }]);

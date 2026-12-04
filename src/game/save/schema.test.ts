@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, SAVE_VERSION, initialSave, migrate, parseSave } from "./schema";
+import { DEFAULT_SETTINGS, SAVE_VERSION, initialSave, isValidSave, migrate, parseSave } from "./schema";
 
 const NOW = 1_700_000_000_000;
 
@@ -16,6 +16,8 @@ describe("save schema", () => {
       touchSensitivity: 1,
       bigReticle: false,
       volume: 1,
+      holdMode: "hold",
+      keyPreset: "wasd",
     });
   });
 
@@ -23,7 +25,7 @@ describe("save schema", () => {
     const old = { ...initialSave(NOW), settings: { fov: 70, bob: false, scares: true, subtitles: true, quality: 360, sensitivity: 1.5 } };
     const { save, broken } = parseSave(JSON.stringify(old), NOW);
     expect(broken).toBeNull();
-    expect(save.settings).toEqual({ fov: 70, bob: false, scares: true, subtitles: true, quality: 360, sensitivity: 1.5, volume: 1, touchSensitivity: 1, bigReticle: false });
+    expect(save.settings).toEqual({ fov: 70, bob: false, scares: true, subtitles: true, quality: 360, sensitivity: 1.5, volume: 1, touchSensitivity: 1, bigReticle: false, holdMode: "hold", keyPreset: "wasd" });
     const bad = { ...initialSave(NOW), settings: { ...DEFAULT_SETTINGS, volume: 2 } };
     expect(parseSave(JSON.stringify(bad), NOW).broken).not.toBeNull();
   });
@@ -123,5 +125,18 @@ describe("save schema", () => {
     expect(migrate(null)).toBeNull();
     const futuro = { version: 99 };
     expect(migrate(futuro)).toBe(futuro);
+  });
+});
+
+describe("ajustes de segurar e teclas (V0.3.6a)", () => {
+  it("save antigo entra com \"manter\" e o padrão WASD; valores novos passam", () => {
+    const old = JSON.parse(JSON.stringify(initialSave(0)));
+    delete old.settings.holdMode;
+    delete old.settings.keyPreset;
+    const { save, broken } = parseSave(JSON.stringify(old), 1);
+    expect(broken).toBeNull();
+    expect(save.settings).toMatchObject({ holdMode: "hold", keyPreset: "wasd" });
+    expect(isValidSave({ ...save, settings: { ...save.settings, holdMode: "toggle", keyPreset: "arrows" } })).toBe(true);
+    expect(isValidSave({ ...save, settings: { ...save.settings, holdMode: "x" } })).toBe(false);
   });
 });

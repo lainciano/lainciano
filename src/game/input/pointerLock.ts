@@ -13,7 +13,8 @@ const LOCK_FAILURES_TO_DRAG = 3;
 export type PointerLockDeps = {
   target: HTMLElement;
   doc: Document;
-  coarse: boolean;
+  /** O último ponteiro foi o dedo (controles R26): aí não se pede travamento. */
+  coarse: () => boolean;
   /** Só pergunta se está andando (o "pausado" só faz sentido ali). */
   walking: () => boolean;
   onPause?: (paused: boolean) => void;
@@ -46,7 +47,7 @@ export function createPointerLock(d: PointerLockDeps): PointerLock {
   let dragLook = false;
   /** O pedido em voo é um "travar de novo" (fechar painel): se falhar, o mouse fica solto e o aviso aparece. */
   let relockRequest = false;
-  const canLock = () => !d.coarse && typeof target.requestPointerLock === "function";
+  const canLock = () => !d.coarse() && typeof target.requestPointerLock === "function";
   const failed = () => {
     if (!pending) return;
     pending = false;
