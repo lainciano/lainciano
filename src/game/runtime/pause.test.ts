@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { InputMode } from "../input/actions";
+import type { Action, InputMode } from "../input/actions";
 import type { LayerPuzzle, Line } from "../layers/types";
 import { initialSave } from "../save/schema";
 import { createLineQueue } from "../shell/lineQueue";
@@ -124,5 +124,49 @@ describe("aviso de pausa × fila de falas (I1)", () => {
     expect(pauseNotice(false, true)).toBe(false);
     expect(pauseNotice(true, false)).toBe(false);
     expect(pauseNotice(true, true)).toBe(true);
+  });
+});
+
+describe("entrada com o mundo parado (R17)", () => {
+  const acting: Action[] = [
+    { type: "look", dx: 40, dy: 0 },
+    { type: "turn", yaw: 0.1, pitch: 0 },
+    { type: "move", x: 0, z: -1 },
+    { type: "interact", down: true },
+    { type: "cycle" },
+    { type: "run", on: true },
+    { type: "crouch", on: true },
+    { type: "peek", dir: 1 },
+    { type: "flash" },
+  ];
+  const through: Action[] = [
+    { type: "phone" },
+    { type: "places" },
+    { type: "move", x: 0, z: 0 },
+    { type: "interact", down: false },
+    { type: "run", on: false },
+    { type: "crouch", on: false },
+    { type: "peek", dir: 0 },
+  ];
+
+  it("\"pausado\" andando: nada de jogo passa; abrir painel e soltar passam", () => {
+    const { gate } = setup();
+    gate.setUnlocked(true);
+    for (const a of acting) expect(gate.admits(a), a.type).toBe(false);
+    for (const a of through) expect(gate.admits(a), a.type).toBe(true);
+    gate.setUnlocked(false);
+    for (const a of acting) expect(gate.admits(a), a.type).toBe(true);
+  });
+
+  it("painel aberto pelo teclado não é pausa; ao fechar volta a barrar sem esperar o quadro; aba escondida barra", () => {
+    const { state, gate } = setup();
+    gate.setUnlocked(true);
+    state.mode = "phone";
+    for (const a of acting) expect(gate.admits(a), a.type).toBe(true);
+    state.mode = "walk";
+    expect(gate.admits({ type: "cycle" })).toBe(false);
+    gate.setUnlocked(false);
+    gate.setHidden(true);
+    expect(gate.admits({ type: "interact", down: true })).toBe(false);
   });
 });

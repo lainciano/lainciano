@@ -409,6 +409,8 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
       if (isRelease(a)) player.apply(a);
       return;
     }
+    // "Pausado" (controles R17): nada de jogo age no mundo parado; abrir painel e soltar passam.
+    if (!gate.admits(a)) return;
     if (a.type === "places") return panels.openPlaces();
     if (a.type === "phone") {
       phone.open();
@@ -798,7 +800,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
       if (phone.nav(a).emptied) input?.panelClosed();
     },
     standUp() {
-      if (mode() !== "walk" || !player) return;
+      if (mode() !== "walk" || !player || gate.frozen()) return;
       player.setSeated(false);
       seat.update(false);
     },

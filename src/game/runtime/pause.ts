@@ -1,4 +1,4 @@
-import type { InputMode } from "../input/actions";
+import { isRelease, type Action, type InputMode } from "../input/actions";
 
 /**
  * A pausa única da sessão (controles R17). O mundo da camada para (atualização das camadas, rotas, relógio de pistas,
@@ -12,6 +12,11 @@ export type PauseGate = {
   /** "Pausado": o mouse caiu sem pedir (ou voltou, `false`). */
   setUnlocked(on: boolean): void;
   frozen(): boolean;
+  /**
+   * A ação pode agir agora? Com o mundo parado só passam soltar e abrir um painel (celular, lugares): o resto cai ali
+   * mesmo, nada fica guardado para a volta. Vale no instante, sem esperar o quadro (o painel acabou de fechar).
+   */
+  admits(a: Action): boolean;
   /** Um quadro do loop: o passo e o tempo do mundo, ou `null` se ele está parado. */
   frame(dt: number, t: number): { dt: number; t: number } | null;
 };
@@ -39,6 +44,7 @@ export function createPauseGate(mode: () => InputMode, onChange: (frozen: boolea
       sync();
     },
     frozen: () => frozen,
+    admits: (a) => !sync() || isRelease(a) || a.type === "phone" || a.type === "places",
     frame(dt, t) {
       if (!sync()) return { dt, t: t - skipped };
       skipped += dt;

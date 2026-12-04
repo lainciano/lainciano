@@ -348,9 +348,8 @@ test("pausa (R17): aba escondida 5 s não atualiza a camada; voltar retoma", asy
   await expect.poll(async () => (await world(page))?.updates ?? 0, { timeout: 30_000 }).toBeGreaterThan(before!.updates + 2);
 });
 
-test("pausa (R17/R18): Esc solta o mouse, mostra \"pausado\" com a saída à vista, o mundo para; o clique retoma", async ({ page, isMobile }, testInfo) => {
-  test.skip(isMobile, "mouse travado: desktop");
-  // travamento simulado (o headless não trava de verdade); `__release` é o navegador soltando no Esc
+/** Travamento simulado (o headless não trava de verdade); `__release` é o navegador soltando no Esc. */
+async function fakePointerLock(page: Page) {
   await page.addInitScript(() => {
     let locked: Element | null = null;
     const changed = () => queueMicrotask(() => document.dispatchEvent(new Event("pointerlockchange")));
@@ -368,6 +367,11 @@ test("pausa (R17/R18): Esc solta o mouse, mostra \"pausado\" com a saída à vis
     document.exitPointerLock = release;
     (window as unknown as WorldWindow).__release = release;
   });
+}
+
+test("pausa (R17/R18): Esc solta o mouse, mostra \"pausado\" com a saída à vista, o mundo para; o clique retoma", async ({ page, isMobile }, testInfo) => {
+  test.skip(isMobile, "mouse travado: desktop");
+  await fakePointerLock(page);
   await lightGame(page, testInfo);
   await page.goto("/?jogo=1&debug=1&camada=cinza");
   await hydrated(page);
@@ -395,4 +399,43 @@ test("pausa (R17/R18): Esc solta o mouse, mostra \"pausado\" com a saída à vis
   await page.mouse.click(400, 250);
   await expect(page.locator("[data-game-paused]")).toHaveCount(0);
   await expect.poll(async () => (await world(page))?.updates ?? 0, { timeout: 30_000 }).toBeGreaterThan(again + 2);
+});
+
+test("pausa (R17): o que se aperta em \"pausado\" não gira, não anda, não age e não volta depois", async ({ page, isMobile }, testInfo) => {
+  test.skip(isMobile, "mouse travado: desktop");
+  type Probe = { __cripta: { camera: { position: number[]; rotation: number[] }; aimAt(id: string): boolean; interact: { aimedId: string | null; mode: string; panels: number; lastCycled: string | null } }; __release?: () => void };
+  const probe = () =>
+    page.evaluate(() => {
+      const c = (window as unknown as Probe).__cripta;
+      const { mode, panels, lastCycled } = c.interact;
+      return { x: c.camera.position[0], z: c.camera.position[2], pitch: c.camera.rotation[0], yaw: c.camera.rotation[1], mode, panels, lastCycled };
+    });
+  await fakePointerLock(page);
+  await lightGame(page, testInfo, { place: "mesa" });
+  await page.goto("/?jogo=1&debug=1&camada=cinza");
+  await hydrated(page);
+  await expectRunning(page);
+  await page.mouse.click(400, 250);
+  await expect.poll(() => page.evaluate(() => !!document.pointerLockElement)).toBe(true);
+  await page.evaluate(() => (window as unknown as Probe).__cripta.aimAt("bilhete"));
+  await expect.poll(() => page.evaluate(() => (window as unknown as Probe).__cripta.interact.aimedId), { timeout: 40_000 }).toBe("bilhete");
+  await page.waitForTimeout(1500);
+  const before = await probe();
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => (window as unknown as Probe).__release?.());
+  await expect(page.locator("[data-game-paused]")).toBeVisible({ timeout: 10_000 });
+  for (const key of ["ArrowLeft", "KeyW"]) {
+    await page.keyboard.down(key);
+    await page.waitForTimeout(1200);
+    await page.keyboard.up(key);
+  }
+  await page.keyboard.press("KeyQ");
+  await page.keyboard.press("KeyE");
+  await page.mouse.click(400, 250);
+  await expect(page.locator("[data-game-paused]")).toHaveCount(0, { timeout: 10_000 });
+  const resumed = (await world(page))!.updates;
+  await expect.poll(async () => (await world(page))?.updates ?? 0, { timeout: 30_000 }).toBeGreaterThan(resumed + 8);
+  const after = await probe();
+  expect(after).toMatchObject({ mode: "walk", panels: 0, lastCycled: before.lastCycled });
+  for (const key of ["x", "z", "yaw", "pitch"] as const) expect(after[key], key).toBeCloseTo(before[key], 2);
 });
