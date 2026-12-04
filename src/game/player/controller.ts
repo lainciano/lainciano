@@ -8,7 +8,7 @@ import { nearestPlace, pathBetween, type Place } from "../world/places";
 import { pickTarget, rayHit, type Target } from "../interaction/targeting";
 import { createStepClock, GAIT_SPEED, strideLength, type Gait } from "../audio/footsteps";
 import { surfaceAt } from "../world/surfaces";
-import { clampSeatLook } from "../runtime/seat";
+import { clampSeatLook, outsideSeat } from "../runtime/seat";
 import { createAim, stepAim } from "./aim";
 import { createHands, type Hands, type HandsUpdate } from "./hands";
 import type { PhoneKind } from "./phone";
@@ -420,6 +420,8 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
 
   /** Virada suave do olhar (ciclo de alvos). */
   let turn: { y0: number; dy: number; p0: number; dp: number; t: number; dur: number } | null = null;
+  /** Giro em curso que ainda traz o olhar sentado para dentro do limite: nada o interrompe, senão o olhar ficaria preso fora (R9). */
+  const settlingIntoSeat = () => seated && turn !== null && outsideSeat({ yaw, pitch }, seatFront);
 
   /** Ângulo do balanço a partir da fase da passada (câmera e mãos). */
   const bobAngle = () => Math.PI * (stride.phase + 0.5);
@@ -482,8 +484,8 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
       let dp = targetPitch - pitch;
       if (seated) {
         // sentado, o giro vai pela frente do assento (nunca por trás do encosto) e para no limite
-        const to = clampSeatLook({ yaw, pitch }, { yaw: angDiff(targetYaw, seatFront) - angDiff(yaw, seatFront), pitch: dp }, seatFront);
-        dy = to.yaw - yaw;
+        const to = clampSeatLook({ yaw: seatFront, pitch: 0 }, { yaw: angDiff(targetYaw, seatFront), pitch: targetPitch }, seatFront);
+        dy = to.yaw - seatFront - angDiff(yaw, seatFront);
         dp = to.pitch - pitch;
       }
       if (seconds <= 0 || reduced) {
@@ -628,7 +630,7 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
           if ((a.x !== 0 || a.z !== 0) && route) cancelRoute();
           return;
         case "look":
-          if (route) return;
+          if (route || settlingIntoSeat()) return;
           turn = null;
           if (seated) ({ yaw, pitch } = clampSeatLook({ yaw, pitch }, { yaw: -a.dx * sens, pitch: -a.dy * sens }, seatFront));
           else {
@@ -702,7 +704,7 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
         aimedId = null;
         aimTarget = null;
         aim = createAim();
-        turn = null;
+        if (!settlingIntoSeat()) turn = null;
       }
     },
     dispose() {

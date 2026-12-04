@@ -6,6 +6,7 @@ import type { MaterialKit } from "../render/materials";
 import type { Engine } from "../runtime/engine";
 import { DEFAULT_SETTINGS, initialSave } from "../save/schema";
 import { autoTurnSeconds, createPlayer, PLAYER } from "./controller";
+import { ANTESSALA_GRAPH, SOFA_FRONT, SOFA_SEATED_LOOK } from "../layers/antessala/places";
 import { silentAudio } from "../audio/types";
 
 // Controlador sobre um engine falso (objetos three de verdade, sem WebGL) e a sala cinza carregada com um kit
@@ -759,6 +760,75 @@ describe("controlador · sentado (V0.3.1, R9)", () => {
     expect(Math.abs(deg(camera.rotation.y - FRONT_YAW))).toBeLessThanOrEqual(100 + 1e-4);
     expect(deg(camera.rotation.x)).toBeLessThanOrEqual(60 + 1e-4);
     p.dispose();
+  });
+
+  it("o giro do ciclo vai pela frente do assento, quadro a quadro, nunca por trás do encosto", async () => {
+    const { p, camera, look } = await sat();
+    const rel = () => deg(camera.rotation.y - FRONT_YAW);
+    look(-(95 * Math.PI) / 180, 0); // 95° à esquerda
+    expect(rel()).toBeCloseTo(95, 4);
+    // alvo a −95°: o caminho curto (170°) passaria por trás
+    const yaw = FRONT_YAW - (95 * Math.PI) / 180;
+    p.lookAt(p.position.x - Math.sin(yaw) * 2, PLAYER.seatedEye, p.position.z - Math.cos(yaw) * 2, 0.6);
+    const seen: number[] = [];
+    for (let k = 0; k < 16; k++) {
+      p.update(0.05);
+      seen.push(rel());
+    }
+    for (const v of seen) expect(Math.abs(v)).toBeLessThanOrEqual(100 + 1e-4);
+    expect(seen.filter((v) => Math.abs(v) < 60).length, "amostras no meio do giro, pela frente").toBeGreaterThan(1);
+    seen.forEach((v, i) => i > 0 && expect(v).toBeLessThanOrEqual(seen[i - 1] + 1e-6));
+    expect(seen[seen.length - 1]).toBeCloseTo(-95, 3);
+    p.dispose();
+  });
+
+  /** Chega ao sofá de verdade (de frente para ele, de costas para a frente do assento) e senta. */
+  async function onSofa() {
+    const w = await world();
+    const p = createPlayer(w.engine, { ...w.layer, places: ANTESSALA_GRAPH, colliders: [] }, DEFAULT_SETTINGS, { still: true });
+    p.placeAt("sofa");
+    const front = Math.atan2(-SOFA_FRONT.x, -SOFA_FRONT.z);
+    const rel = () => deg(Math.atan2(Math.sin(w.camera.rotation.y - front), Math.cos(w.camera.rotation.y - front)));
+    expect(Math.abs(rel()), "o lugar olha para o encosto").toBeGreaterThan(140);
+    p.setSeated(true, SOFA_SEATED_LOOK, SOFA_FRONT);
+    run(p, 0.1);
+    expect(Math.abs(rel())).toBeGreaterThan(100);
+    const nudge = () => p.apply({ type: "look", dx: 1, dy: 0 });
+    return { ...w, p, rel, nudge };
+  }
+
+  it("um olhar mínimo no meio do giro ao sentar não deixa o olhar preso fora do limite", async () => {
+    const { p, rel, nudge } = await onSofa();
+    nudge();
+    run(p, 1);
+    expect(Math.abs(rel())).toBeLessThanOrEqual(100 + 1e-4);
+    p.dispose();
+  });
+
+  it("nem o mouse mexendo todo quadro, nem um painel aberto no meio do giro; dentro do limite o mouse volta a mandar", async () => {
+    const moving = await onSofa();
+    for (let k = 0; k < 20; k++) {
+      moving.nudge();
+      moving.p.update(0.05);
+    }
+    expect(Math.abs(moving.rel())).toBeLessThanOrEqual(100 + 1e-4);
+    const before = moving.rel();
+    moving.p.apply({ type: "look", dx: -0.2 / SENS, dy: 0 });
+    moving.p.update(0.001);
+    expect(Math.abs(moving.rel() - before)).toBeGreaterThan(5);
+    moving.p.dispose();
+
+    const panel = await onSofa();
+    panel.p.setPanel(true);
+    run(panel.p, 1);
+    expect(Math.abs(panel.rel())).toBeLessThanOrEqual(100 + 1e-4);
+    panel.p.dispose();
+
+    const cycle = await onSofa();
+    cycle.p.lookAt(-2.2, PLAYER.seatedEye, 1.0); // o ciclo pede algo atrás do encosto no meio do giro
+    run(cycle.p, 1);
+    expect(Math.abs(cycle.rel())).toBeLessThanOrEqual(100 + 1e-4);
+    cycle.p.dispose();
   });
 
   it("levantar (movimento) devolve os limites de pé; uma viagem também levanta", async () => {

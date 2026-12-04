@@ -32,12 +32,20 @@ export const SEAT_LIMITS = { yaw: rad(100), pitchMin: rad(-45), pitchMax: rad(60
 
 export type Look = { yaw: number; pitch: number };
 
+const relYaw = (yaw: number, front: number) => Math.atan2(Math.sin(yaw - front), Math.cos(yaw - front));
+
+/** O olhar está fora dos limites de quem senta de frente para `front` (acontece enquanto o giro de sentar não chega). */
+export function outsideSeat(look: Look, front: number): boolean {
+  const slack = 1e-9;
+  return Math.abs(relYaw(look.yaw, front)) > SEAT_LIMITS.yaw + slack || look.pitch < SEAT_LIMITS.pitchMin - slack || look.pitch > SEAT_LIMITS.pitchMax + slack;
+}
+
 /**
  * Aplica o giro `delta` ao olhar `from` de quem está sentado de frente para `front` (yaw). Quem está fora do limite
  * (olhar pego no meio do giro ao sentar) não salta para dentro: só pode voltar.
  */
 export function clampSeatLook(from: Look, delta: Look, front: number): Look {
-  const rel = Math.atan2(Math.sin(from.yaw - front), Math.cos(from.yaw - front));
+  const rel = relYaw(from.yaw, front);
   const within = (value: number, now: number, lo: number, hi: number) => Math.min(Math.max(hi, now), Math.max(Math.min(lo, now), value));
   const next = within(rel + delta.yaw, rel, -SEAT_LIMITS.yaw, SEAT_LIMITS.yaw);
   return { yaw: from.yaw + (next - rel), pitch: within(from.pitch + delta.pitch, from.pitch, SEAT_LIMITS.pitchMin, SEAT_LIMITS.pitchMax) };
