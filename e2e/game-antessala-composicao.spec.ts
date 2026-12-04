@@ -2,10 +2,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { CONTRACTS } from "../src/game/layers/antessala/contracts";
 import { ANTESSALA_PLACES, COUNTER, LAMP } from "../src/game/layers/antessala/places";
+import { DEFAULT_SETTINGS } from "../src/game/save/schema";
 import { lightGame } from "./helpers/light";
 
 // V0.2.3: composição da Antessala provada por `__cripta.project` (fotografia §3.3, §5.2 e checklist §6), sem olhar pixel, nos
-// modelos e no blockout (`?blockout=1`), em 16:9 e com o FOV padrão (62° vertical; nunca muda para compor, regra 6).
+// modelos e no blockout (`?blockout=1`), em 16:9 e com o FOV padrão (95° h ≈ 63° v; nunca muda para compor, regra 6).
 //   (a) entrada: a lâmpada com |NDC x| ≤ 0,33 e −0,2 ≤ NDC y ≤ 0,45;
 //   (b) entrada: o cabideiro é a âncora de primeiro plano da borda ESQUERDA (alternativa 1 do dono): poste a < 1,2 m com
 //       NDC x em [−1; −0,6], o casaco fora do centro; e uma âncora de fundo a ≥ 4 m no quadro (a porta norte);
@@ -31,7 +32,8 @@ type CriptaWindow = Window & {
 };
 
 const CAPTURES = process.env.CRIPTA_CAPTURAS ?? "";
-const FOV = 62;
+// 95° na horizontal de 16:9 (V0.3.3)
+const FOV = DEFAULT_SETTINGS.fov;
 const pose = (id: string) => {
   const c = CONTRACTS.find((k) => k.id === id);
   if (!c?.pose) throw new Error(`contrato sem pose: ${id}`);

@@ -7,7 +7,8 @@ export type LayerId = "cinza" | "antessala";
 export const SAVE_VERSION = 1;
 
 const settingsSchema = z.object({
-  fov: z.number().check(z.minimum(55), z.maximum(80)),
+  /** Vertical em graus (os ajustes falam no horizontal de 16:9, ver runtime/fov.ts). V0.3.3: o piso baixou de 55 a 50. */
+  fov: z.number().check(z.minimum(50), z.maximum(80)),
   bob: z.boolean(),
   scares: z.boolean(),
   subtitles: z.boolean(),
@@ -22,7 +23,8 @@ const settingsSchema = z.object({
 export type Settings = z.infer<typeof settingsSchema>;
 
 export const DEFAULT_SETTINGS: Settings = {
-  fov: 62,
+  // 95° na horizontal de 16:9 (R5)
+  fov: 63.1,
   bob: true,
   scares: true,
   subtitles: true,

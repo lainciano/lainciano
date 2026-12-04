@@ -5,6 +5,7 @@ import type { GameLabels } from "../labels";
 import type { PhoneRect, PhoneView } from "../runtime/phone";
 import { phoneRows, type PhoneAction, type PhoneRow, type PhoneState } from "./phone-menu";
 import { STRINGS } from "./strings";
+import { horizontalSetting } from "../runtime/fov";
 
 type Labels = GameLabels["phone"];
 
@@ -181,7 +182,7 @@ function settingValue(row: Extract<PhoneRow, { kind: "setting" }>, labels: Label
   const v = row.value;
   if (typeof v === "boolean") return v ? labels.yes : labels.no;
   if (row.id === "volume") return `${Math.round(Number(v) * 100)}%`;
-  if (row.id === "fov") return `${v}°`;
+  if (row.id === "fov") return `${horizontalSetting(Number(v))}°`;
   if (row.id === "sensitivity") return `${v}×`;
   if (v === "auto") return labels.auto;
   return String(v);

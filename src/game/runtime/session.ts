@@ -19,6 +19,7 @@ import { disconnectGame } from "../save/disconnect";
 import { createSaveStore, type SaveApi } from "../save/store";
 import { debugEnabled, installDebug, layerShot, loadShot, phoneKindFrom, standaloneShot } from "./debug";
 import { createEngine, type Engine } from "./engine";
+import { ROTATE_FLAG, shouldInviteRotate } from "./fov";
 import { createPostControl } from "./post";
 import { createHintDriver, HINT_GAP, hintClockRuns, hintGapFrom, type HintDriver } from "./hints";
 import { createPanels, type PanelsUi } from "./panels";
@@ -63,6 +64,8 @@ export type SessionUi = InteractionUi &
     say(line: Line): void;
     /** Sentou (`true`) ou levantou. */
     seated(on: boolean): void;
+    /** Celular em pé: o convite a girar o aparelho (uma vez por save, sem bloquear). */
+    rotateInvite(): void;
   };
 
 export type Session = {
@@ -295,10 +298,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
   const reader = panels.reader;
   const applySettings = createSettingsApplier(
     {
-      fov: (v) => {
-        eng.camera.fov = v;
-        eng.camera.updateProjectionMatrix();
-      },
+      fov: (v) => eng.setFov(v),
       quality: (q) => eng.setQualitySetting(q),
       volume: (v) => audio.setVolume(v),
       player: (s: Settings) => player?.updateSettings(s),
@@ -660,6 +660,15 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
         },
       }),
     );
+    // Convite a girar (R5): na 1ª vez em pé andando, também se a pessoa virar o aparelho no meio do jogo.
+    let invited = !!shot;
+    const inviteRotate = () => {
+      if (invited || !coarse || eng.camera.aspect >= 1 || mode() !== "walk" || paused) return;
+      invited = true;
+      if (!shouldInviteRotate(eng.camera.aspect, coarse, save.get().flags)) return;
+      save.patch({ flags: { [ROTATE_FLAG]: true } });
+      ui.rotateInvite();
+    };
     // 1º quadro desenhado: a marca vem no quadro seguinte ao 1º callback (o render do 1º já aconteceu)
     let firstFrame = true;
     cleanups.push(
@@ -678,6 +687,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
         hints?.update(dt, hintClockRuns(mode(), paused));
         hintsOptional?.update(dt, hintClockRuns(mode(), paused));
         noteMemory(dt);
+        if (player) inviteRotate();
         // rede de segurança: um passo da fila que fechou o celular (fora de gesto) ainda sincroniza a entrada
         if (phone.frame().emptied) input?.panelClosed();
       }),

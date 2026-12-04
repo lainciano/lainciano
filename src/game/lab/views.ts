@@ -22,7 +22,7 @@ export type ViewPose = {
 
 /** Regra 7 da arte 3.4: a silhueta é julgada a 3 m. */
 export const SILHOUETTE_DIST = 3;
-/** FOV vertical e proporção usados só para enquadrar (o padrão do jogo: 62°, 16:9). */
+/** FOV vertical e proporção usados só para enquadrar as vistas do laboratório (fixos, para as fotos não mudarem). */
 const FIT_FOV = 62;
 const FIT_ASPECT = 16 / 9;
 

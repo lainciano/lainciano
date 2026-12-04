@@ -1,3 +1,4 @@
+import { FOV_STEPS_H, horizontalSetting, verticalFromHorizontal } from "../runtime/fov";
 import type { Settings } from "../save/schema";
 
 /**
@@ -63,10 +64,10 @@ export type PhoneRow =
 const MENU: Exclude<PhoneScreen, "menu">[] = ["mensagens", "itens", "mapa", "arquivo", "ajustes"];
 const SETTINGS: SettingKey[] = ["volume", "fov", "bob", "scares", "subtitles", "quality", "sensitivity"];
 
-/** Degraus de cada ajuste que gira (o FOV fica no intervalo do contrato, 55–80). */
+/** Degraus de cada ajuste que gira (o FOV em graus horizontais de 16:9; o save guarda o vertical). */
 export const SETTING_STEPS = {
   volume: [0, 0.25, 0.5, 0.75, 1],
-  fov: [55, 62, 70, 75, 80],
+  fov: FOV_STEPS_H,
   quality: ["auto", 480, 360, 240],
   /** 0,3 a 3,0 de 0,1 em 0,1 (controles R6). */
   sensitivity: Array.from({ length: 28 }, (_, i) => (i + 3) / 10),
@@ -97,7 +98,7 @@ export function cycleSetting(s: Settings, key: SettingKey): Settings {
     case "volume":
       return { ...s, volume: nextStep(SETTING_STEPS.volume as readonly number[], s.volume) };
     case "fov":
-      return { ...s, fov: nextStep(SETTING_STEPS.fov as readonly number[], s.fov) };
+      return { ...s, fov: verticalFromHorizontal(nextStep(SETTING_STEPS.fov as readonly number[], horizontalSetting(s.fov))) };
     case "sensitivity":
       return { ...s, sensitivity: nextStep(SETTING_STEPS.sensitivity as readonly number[], s.sensitivity) };
     case "quality":

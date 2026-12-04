@@ -119,7 +119,7 @@ describe("save store", () => {
       store.patch({ settings: { ...store.get().settings, fov: 90 } });
       store.patch({ settings: { ...store.get().settings, volume: 2 } });
       store.patch({ items: [1 as unknown as string] });
-      expect(store.get().settings.fov).toBe(62);
+      expect(store.get().settings.fov).toBe(DEFAULT_SETTINGS.fov);
       expect(store.get().items).toEqual([]);
       expect(s.map.get(SAVE_KEY)).toBe(written);
       expect(spy).toHaveBeenCalledTimes(3);

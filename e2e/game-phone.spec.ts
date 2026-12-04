@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { lightGame } from "./helpers/light";
+import { DEFAULT_SETTINGS } from "../src/game/save/schema";
+import { BASELINE_FOV, lightGame } from "./helpers/light";
 
 // T11: celular de 2005 (desde a B15 o slider; o comportamento é o mesmo do flip). Desktop com teclado e mouse (o toque tem os mesmos botões; o marco mobile roda no fim da
 // fase). `window.__cripta.interact.phone` (debug) dá a tela, o item e onde está a tela do aparelho; a pilha vem de
@@ -103,12 +104,12 @@ const lock = (page: Page) => page.evaluate(() => ({ ...(window as unknown as Cri
 
 test.describe("celular de 2005", () => {
   test.skip(({ isMobile }) => isMobile, "celular com teclado e mouse: desktop");
-  test("Tab abre (modal, lanterna guardada, LCD sobre a tela do aparelho); setas e Enter navegam; FOV 70 muda a câmera e fica depois de recarregar; sair do jogo fecha", async ({ page }, testInfo) => {
+  test("Tab abre (modal, lanterna guardada, LCD sobre a tela do aparelho); setas e Enter navegam; FOV 100 muda a câmera e fica depois de recarregar; sair do jogo fecha", async ({ page }, testInfo) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await lightGame(page, testInfo, { place: "mesa" }, { once: true });
     await openGame(page);
-    expect((await w(page))?.camera.fov).toBe(62);
+    expect((await w(page))?.camera.fov).toBe(63.1);
 
     await openPhone(page);
     const s = await interact(page);
@@ -143,15 +144,15 @@ test.describe("celular de 2005", () => {
     await choose(page, "ajustes");
     await expect(page.locator("[data-lcd-title]")).toHaveText("ajustes");
     await choose(page, "fov");
-    await expect(page.locator('[data-row-id="fov"]')).toContainText("70°");
-    await expect.poll(async () => (await w(page))?.camera.fov).toBe(70);
-    expect((await w(page))?.save.settings.fov).toBe(70);
+    await expect(page.locator('[data-row-id="fov"]')).toContainText("100°");
+    await expect.poll(async () => (await w(page))?.camera.fov).toBe(67.7);
+    expect((await w(page))?.save.settings.fov).toBe(67.7);
     // o celular segue no mesmo item
     expect(await focusedRow(page)).toBe("fov");
 
     // recarregar a página com o jogo: o FOV gravado volta
     await openGame(page);
-    expect((await w(page))?.camera.fov).toBe(70);
+    expect((await w(page))?.camera.fov).toBe(67.7);
 
     // sair do jogo pelo celular
     await openPhone(page);
@@ -384,7 +385,8 @@ test.describe("celular de 2005", () => {
   // B15: estúdio do slider (fundo liso, sem sala): modelo, pintura e o curso da lâmina
   for (const [name, lid] of [["fechado", 0], ["aberto", 1]] as const) {
     test(`@slow estúdio do slider ${name}`, async ({ page }, testInfo) => {
-      await lightGame(page, testInfo, { place: "mesa" });
+      // a foto aceita é anterior à V0.3.3: mesmo FOV dela
+      await lightGame(page, testInfo, { place: "mesa", settings: { ...DEFAULT_SETTINGS, quality: 240, fov: BASELINE_FOV } });
       await openGame(page);
       await page.evaluate((l) => (window as unknown as { __cripta: { handsDebug(o: unknown): void } }).__cripta.handsDebug({ still: true, paused: true, view: { hand: "phone", angle: "front", lid: l } }), lid);
       await page.evaluate(() => (window as unknown as { __cripta: { handsDebug(o: unknown): void } }).__cripta.handsDebug({ step: 1 / 60 }));

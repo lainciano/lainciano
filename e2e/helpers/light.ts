@@ -21,3 +21,12 @@ export async function lightGame(page: Page, testInfo: TestInfo, extra: Partial<R
     [JSON.stringify(save), opts.once === true] as const,
   );
 }
+
+/** FOV vertical com que as fotos de referência antigas foram tiradas (o padrão antes da V0.3.3). */
+export const BASELINE_FOV = 62;
+
+/** Fotos aceitas antes da V0.3.3: o save nasce com o FOV daquela época (um save antigo válido). Antes do `page.goto`. */
+export async function pinBaselineFov(page: Page) {
+  const save = { ...initialSave(0), settings: { ...DEFAULT_SETTINGS, fov: BASELINE_FOV } };
+  await page.addInitScript((json) => localStorage.setItem("lainciano:jogo:save:v1", json), JSON.stringify(save));
+}

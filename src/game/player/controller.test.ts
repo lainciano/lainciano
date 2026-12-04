@@ -1114,3 +1114,32 @@ describe("controlador · olhar sem giro não pedido (V0.3.2, R3/R4/R6/R8)", () =
     w.p.dispose();
   });
 });
+
+describe("controlador · campo de visão", () => {
+  it("abrir painel, sentar e correr não mudam camera.fov", async () => {
+    const { engine, layer, camera } = await world();
+    const p = createPlayer(engine, layer, DEFAULT_SETTINGS);
+    p.placeAt("entrada");
+    const fov = camera.fov;
+    const seen = new Set<number>();
+    const step = (seconds: number) => {
+      for (let t = 0; t < seconds; t += 0.05) {
+        p.update(0.05);
+        seen.add(camera.fov);
+      }
+    };
+    p.apply({ type: "run", on: true });
+    p.apply({ type: "move", x: 0, z: -1 });
+    step(1);
+    p.apply({ type: "move", x: 0, z: 0 });
+    p.setFocusPose({ x: 0, y: 1.3, z: 0, yaw: 0.4, pitch: -0.3 });
+    step(1);
+    p.setFocusPose(null);
+    step(1);
+    p.setSeated(true);
+    step(1.5);
+    p.setSeated(false);
+    step(1);
+    expect([...seen]).toEqual([fov]);
+  });
+});

@@ -7,7 +7,7 @@ describe("save schema", () => {
   it("usa a versão 1 e os ajustes padrão do contrato", () => {
     expect(SAVE_VERSION).toBe(1);
     expect(DEFAULT_SETTINGS).toEqual({
-      fov: 62,
+      fov: 63.1,
       bob: true,
       scares: true,
       subtitles: true,
@@ -65,10 +65,19 @@ describe("save schema", () => {
     expect(parseSave(raw, NOW)).toEqual({ save: initialSave(NOW), broken: raw });
   });
 
-  it("FOV fora de 55-80 é rejeitado e cai no inicial", () => {
+  it("FOV fora de 50-80 é rejeitado e cai no inicial", () => {
     const bad = { ...initialSave(NOW), settings: { ...DEFAULT_SETTINGS, fov: 120 } };
     const raw = JSON.stringify(bad);
     expect(parseSave(raw, NOW)).toEqual({ save: initialSave(NOW), broken: raw });
+  });
+
+  it("FOV vertical (V0.3.3): aceita 50 e o 62 de saves antigos, rejeita 49", () => {
+    const withFov = (fov: number) => parseSave(JSON.stringify({ ...initialSave(NOW), settings: { ...DEFAULT_SETTINGS, fov } }), NOW);
+    for (const fov of [50, 62]) {
+      expect(withFov(fov).broken).toBeNull();
+      expect(withFov(fov).save.settings.fov).toBe(fov);
+    }
+    expect(withFov(49).broken).not.toBeNull();
   });
 
   it("qualidade fora de auto/480/360/240 é rejeitada", () => {

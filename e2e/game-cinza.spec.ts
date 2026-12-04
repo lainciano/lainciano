@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { pinBaselineFov } from "./helpers/light";
 import { CINZA_PLACES } from "../src/game/layers/cinza/places";
 
 // T8: fotos da sala cinza (`?debug=1&shot=cinza-entrada`: jogador no lugar `entrada`, tempo do pós preso) em
@@ -38,6 +39,7 @@ test.beforeEach(async ({ page }, testInfo) => {
   await page.addInitScript(() => {
     if (!localStorage.getItem("lainciano:som:v1")) localStorage.setItem("lainciano:som:v1", "off");
   });
+  await pinBaselineFov(page);
 });
 
 async function openShot(page: Page) {

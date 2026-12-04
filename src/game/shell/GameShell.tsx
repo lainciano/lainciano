@@ -107,6 +107,7 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
   const [examine, setExamine] = useState<ExamineInfo | null>(null);
   const [focusOpen, setFocusOpen] = useState(false);
   const [seated, setSeated] = useState(false);
+  const [rotate, setRotate] = useState(false);
   // Ponteiro grosso (toque): rótulos sem tecla. Decidido uma vez, ao abrir (o jogo só abre no cliente).
   const [coarse] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true);
   useGameSession();
@@ -194,6 +195,7 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
           setReticle("off");
           setPaused(false);
           setSeated(false);
+          setRotate(false);
         }
       },
       restored: () => {
@@ -228,6 +230,9 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
       },
       seated: (on: boolean) => {
         if (!signal.aborted) setSeated(on);
+      },
+      rotateInvite: () => {
+        if (!signal.aborted) setRotate(true);
       },
       focus: (open: boolean) => {
         if (!signal.aborted) setFocusOpen(open);
@@ -284,6 +289,13 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
     // Os rótulos vêm do servidor e não mudam com o jogo aberto: a sessão só reabre pelo "continuar" (`attempt`).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt]);
+
+  // O convite a girar some sozinho, no tempo de uma legenda do mesmo tamanho.
+  useEffect(() => {
+    if (!rotate) return;
+    const timer = window.setTimeout(() => setRotate(false), lineDuration(STRINGS.rotatePhone) * 1000);
+    return () => window.clearTimeout(timer);
+  }, [rotate]);
 
   useEffect(() => {
     if (status === "failed") backRef.current?.focus({ preventScroll: true });
@@ -413,6 +425,11 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
         </div>
       )}
       {status === "live" && !examine && !reader && !phone && <div data-game-reticle data-state={reticle} aria-hidden="true" />}
+      {rotate && status === "live" && !examine && !reader && !phone && !places && (
+        <p data-game-rotate role="status">
+          {STRINGS.rotatePhone}
+        </p>
+      )}
       <Prompt
         text={prompt?.text ?? null}
         keyLabel={prompt?.key === "hold" ? (coarse ? labels.holdKeyTouch : labels.holdKey) : "E"}

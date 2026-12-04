@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { pinBaselineFov } from "./helpers/light";
 
 // T6 (Ruling 2): fotos do PSX portado na cena de referência de debug `psx-ref` (piso, paredes, balcão e luz
 // pendente do protótipo 7), em 1280×800, nos três modos do pós. A referência é gerada na primeira execução;
@@ -38,6 +39,7 @@ test.beforeEach(async ({ page }, testInfo) => {
   await page.addInitScript(() => {
     if (!localStorage.getItem("lainciano:som:v1")) localStorage.setItem("lainciano:som:v1", "off");
   });
+  await pinBaselineFov(page);
 });
 
 test("psx-ref: compila antes do 1º quadro e fotografa os modos PSX, gravura e ASCII", async ({ page }) => {

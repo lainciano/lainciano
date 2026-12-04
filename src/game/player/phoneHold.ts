@@ -24,7 +24,7 @@ export const GRIP_CURL = 1.05;
  * ocupa: a tela lê grande e ainda sobra o alto do teclado, onde o polegar aperta.
  */
 export const HOLD = { x: -0.1, y: 0.3, frac: 0.27, roll: 0.05 } as const;
-/** Quanto a mão recua no meio do giro da tampa (m): a ponta livre não chega a 3,5 cm do olho em FOV 55–80. */
+/** Quanto a mão recua no meio do giro da tampa (m): a ponta livre não chega a 3,5 cm do olho em FOV 50–80. */
 export const LID_CLEARANCE = 0.075;
 /** Polegar esquerdo: comprimento das falanges (as do esqueleto de antes) e o raio da ponta. */
 export const LTHUMB = { proximal: 0.028, distal: 0.021, tip: 0.0062, hover: 0.0035 } as const;

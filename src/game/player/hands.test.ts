@@ -344,7 +344,7 @@ describe("mãos · celular, plano próximo (T11, revisão M3)", () => {
   }
 
   it("a tampa nunca chega a 3,5 cm do olho abrindo (FOV 55, 62, 80; tela deitada e em pé)", () => {
-    for (const fov of [55, 62, 80]) for (const aspect of [1.6, 0.46]) expect(minLidDistance(fov, aspect), `fov ${fov} aspecto ${aspect}`).toBeGreaterThan(0.035);
+    for (const fov of [50, 62, 78, 80]) for (const aspect of [1.6, 0.46]) expect(minLidDistance(fov, aspect), `fov ${fov} aspecto ${aspect}`).toBeGreaterThan(0.035);
   });
 });
 

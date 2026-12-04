@@ -104,7 +104,7 @@ describe("celular na sessão (runtime/phone.ts)", () => {
     ajustes(s.flow);
     s.flow.nav({ type: "down" });
     s.flow.nav({ type: "ok" });
-    const expected = { ...DEFAULT_SETTINGS, fov: 70 };
+    const expected = { ...DEFAULT_SETTINGS, fov: 67.7 };
     expect(s.save.get().settings).toEqual(expected);
     expect(s.applySettings).toHaveBeenLastCalledWith(expected);
     expect(s.ui.settings).toHaveBeenLastCalledWith(expected);

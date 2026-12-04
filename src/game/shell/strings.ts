@@ -8,4 +8,6 @@ export const STRINGS = {
   /** Celular, na sensibilidade: os botões de um degrau para trás e para a frente (controles R6). */
   less: "diminuir",
   more: "aumentar",
+  /** Celular em pé: o convite, uma vez, sem bloquear (controles R5, decisão 4). */
+  rotatePhone: "gire o celular para ver mais",
 } as const;

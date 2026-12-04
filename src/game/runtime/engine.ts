@@ -5,6 +5,7 @@ import { createPost } from "../render/post";
 import { createPsxUniforms, PSX_DEFAULTS, type PsxUniforms } from "../render/psx";
 import type { Settings } from "../save/schema";
 import { createClock } from "./clock";
+import { cameraFov } from "./fov";
 import { createFailureStreak, createFrameMetrics, MAX_FAILED_FRAMES } from "./metrics";
 import { createQualityControl, initialQuality, targetSize, type QualityLines } from "./quality";
 
@@ -69,6 +70,8 @@ export type Engine = {
   /** Ajuste do jogador (celular): uma qualidade fixa, ou "auto" (degrau do aparelho e descida automática de volta). */
   setQualitySetting(q: Settings["quality"]): void;
   setPostMode(m: PostMode): void;
+  /** Ajuste de campo de visão (vertical guardado no save); a câmera recebe o valor corrigido pela janela (fov.ts). */
+  setFov(vertical: number): void;
   /**
    * Compila de novo a cena (o que estiver visível agora) no alvo em que ela é desenhada: quem mostra algo pela 1ª vez
    * (o celular) o deixa visível durante a chamada, e a 1ª abertura não engasga compilando no quadro.
@@ -260,6 +263,7 @@ export async function createEngine(host: HTMLElement, opts: EngineOptions): Prom
     /** Alvo do tamanho do canvas para gravura e ASCII (Linear, como o RT.full do protótipo). */
     let fullTarget: THREE.WebGLRenderTarget | null = null;
     let aspect = 1;
+    let fovSetting = settings.fov;
     let dpr = capDpr(window.devicePixelRatio, coarse);
     let postMode: PostMode = 1;
     let glitchLeft = 0;
@@ -310,6 +314,12 @@ export async function createEngine(host: HTMLElement, opts: EngineOptions): Prom
       rebuildFullTarget();
     };
 
+    /** O único lugar em que o FOV muda: resize e ajuste do jogador. */
+    const applyFov = () => {
+      camera.fov = cameraFov(fovSetting, aspect);
+      camera.updateProjectionMatrix();
+    };
+
     const resize = () => {
       if (disposed) return;
       const width = Math.max(1, host.clientWidth);
@@ -319,7 +329,7 @@ export async function createEngine(host: HTMLElement, opts: EngineOptions): Prom
       renderer.setSize(width, height, false);
       aspect = width / height;
       camera.aspect = aspect;
-      camera.updateProjectionMatrix();
+      applyFov();
       // Como o protótipo: a grade do tremor tem 160 linhas e acompanha o aspecto na horizontal.
       psx.uSnapRes.value.set(Math.round(PSX_DEFAULTS.snap[1] * aspect), PSX_DEFAULTS.snap[1]);
       post.setOutput(canvas.width, canvas.height, dpr);
@@ -501,6 +511,11 @@ export async function createEngine(host: HTMLElement, opts: EngineOptions): Prom
         qualityControl.choose(q);
         guard = createFpsGuard();
         rebuildTarget();
+      },
+      setFov(vertical) {
+        if (disposed) return;
+        fovSetting = vertical;
+        applyFov();
       },
       precompile() {
         if (disposed || lost) return Promise.resolve();

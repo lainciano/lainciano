@@ -237,6 +237,30 @@
   color: var(--breu);
 }
 
+/* Celular em pé: o convite a girar, sob o botão de sair; não recebe toque e some ao deitar o aparelho. */
+[data-game-rotate] {
+  position: absolute;
+  z-index: var(--z-game-ui);
+  top: calc(var(--space-sm) + var(--tap-min) + var(--space-tick));
+  right: var(--space-sm);
+  max-width: calc(100% - 2 * var(--space-sm));
+  margin: 0;
+  padding: var(--space-tick) var(--space-sm);
+  border: var(--frame-w) solid var(--linha);
+  background: var(--breu);
+  color: var(--osso);
+  font-family: var(--font-jetbrains), monospace;
+  font-size: var(--text-game-label);
+  letter-spacing: 0.08em;
+  pointer-events: none;
+}
+
+@media (orientation: landscape) {
+  [data-game-rotate] {
+    display: none;
+  }
+}
+
 /* Lista de lugares (L): só aparece quando chamada (bíblia 12b.1); botões nativos, foco visível. */
 [data-game-places] {
   position: absolute;

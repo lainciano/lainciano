@@ -102,23 +102,25 @@ describe("celular · ajustes", () => {
 
   it("ok gira o valor e devolve os ajustes inteiros (save.patch com o valor completo); o celular segue no mesmo item", () => {
     const s = run(ajustes(), "down", "ok");
-    expect(s.effect).toEqual({ kind: "settings", settings: { ...DEFAULT_SETTINGS, fov: 70 } });
+    expect(s.effect).toEqual({ kind: "settings", settings: { ...DEFAULT_SETTINGS, fov: 67.7 } });
     expect(s.index).toBe(1);
-    expect(s.data.settings.fov).toBe(70);
-    expect(phoneRows(s)[1]).toMatchObject({ value: 70 });
+    expect(s.data.settings.fov).toBe(67.7);
+    expect(phoneRows(s)[1]).toMatchObject({ value: 67.7 });
   });
 
-  it("FOV fica entre 55 e 80 e dá a volta; qualidade passa por auto, 480, 360, 240", () => {
+  it("FOV gira pelos degraus horizontais (guardando o vertical) e dá a volta; qualidade passa por auto, 480, 360, 240", () => {
     const fovs: number[] = [];
     let st = DEFAULT_SETTINGS;
     for (let i = 0; i < 6; i++) fovs.push((st = cycleSetting(st, "fov")).fov);
-    expect(fovs).toEqual([70, 75, 80, 55, 62, 70]);
+    // 100 · 105 · 80 · 90 · 95 · 100
+    expect(fovs).toEqual([67.7, 72.5, 50.5, 58.7, 63.1, 67.7]);
     const q: unknown[] = [];
     st = DEFAULT_SETTINGS;
     for (let i = 0; i < 4; i++) q.push((st = cycleSetting(st, "quality")).quality);
     expect(q).toEqual([480, 360, 240, "auto"]);
-    // valor fora da lista (FOV 66 de um save à mão): vai para o próximo da lista
-    expect(cycleSetting({ ...DEFAULT_SETTINGS, fov: 66 }, "fov").fov).toBe(70);
+    // vertical de save antigo (62 v = 94 h; 80 v passa do teto): vai ao próximo degrau, ou dá a volta
+    expect(cycleSetting({ ...DEFAULT_SETTINGS, fov: 62 }, "fov").fov).toBe(63.1);
+    expect(cycleSetting({ ...DEFAULT_SETTINGS, fov: 80 }, "fov").fov).toBe(50.5);
   });
 
   it("booleanos alternam; volume e sensibilidade giram em degraus", () => {
