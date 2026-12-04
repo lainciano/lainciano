@@ -409,6 +409,27 @@ test("lista de lugares numa janela baixa: o item focado fica à vista e a roda r
   await expect.poll(() => ul.evaluate((el) => el.scrollTop), { timeout: 20_000 }).toBeGreaterThan(0);
 });
 
+/** Texto limpo comprido (o bilhete cabe na tela): parágrafos a mais no contêiner do leitor. */
+const overflowClean = (clean: Locator) =>
+  clean.evaluate((el) => {
+    for (let i = 0; i < 30; i++) el.appendChild(Object.assign(document.createElement("p"), { textContent: `linha ${i}` }));
+    el.scrollTop = 0;
+    return el.scrollHeight - el.clientHeight;
+  });
+
+test("texto limpo que transborda: a roda rola o leitor", async ({ page, isMobile }, testInfo) => {
+  test.skip(isMobile, "roda: desktop");
+  await openAt(page, testInfo, "mesa");
+  await openNote(page);
+  await page.keyboard.press("KeyR");
+  const clean = page.locator("[data-reader-clean]");
+  await expect(clean).toBeVisible();
+  expect(await overflowClean(clean)).toBeGreaterThan(0);
+  await clean.hover();
+  await page.mouse.wheel(0, 200);
+  await expect.poll(() => clean.evaluate((el) => el.scrollTop), { timeout: 20_000 }).toBeGreaterThan(0);
+});
+
 test.describe("legendas", () => {
   test.skip(({ isMobile }) => isMobile, "leitor e legendas com teclado e mouse: desktop");
   test("uma fala aparece palavra a palavra com faixa e fio, fica lineDuration e some", async ({ page }, testInfo) => {
@@ -537,6 +558,36 @@ test.describe("painéis por toque (R15)", () => {
     await swipeDown(page, card, 100);
     await expect(card).toHaveCount(0);
     await walking(page);
+  });
+
+  test("texto limpo deitado (844×390): rola no dedo; rolado, arrastar volta; no topo, fecha", async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await openAt(page, testInfo, "mesa");
+    await tapAimed(page, "bilhete");
+    await expect(dialog(page)).toBeVisible({ timeout: 20_000 });
+    await page.locator("[data-reader-toggle]").tap();
+    const clean = page.locator("[data-reader-clean]");
+    await expect(clean).toBeVisible({ timeout: 20_000 });
+    // a abertura é animada: espera assentar antes de medir
+    await page.waitForTimeout(800);
+    expect(await overflowClean(clean)).toBeGreaterThan(0);
+    const box = (await clean.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(390);
+    const scrollTop = () => clean.evaluate((el) => el.scrollTop);
+    await expect(async () => {
+      await fingerDrag(page, box.x + box.width / 2, box.y + box.height - 12, -(box.height - 40));
+      await page.waitForTimeout(300);
+      expect(await scrollTop()).toBeGreaterThan(0);
+    }).toPass({ timeout: 40_000 });
+    expect(await clean.evaluate((el) => getComputedStyle(el).touchAction)).toBe("pan-y");
+    // rolado: arrastar para baixo é rolar de volta, não fechar
+    await fingerDrag(page, box.x + box.width / 2, box.y + 12, 120);
+    await page.waitForTimeout(800);
+    await expect(dialog(page)).toBeVisible();
+    // no topo, o arrasto para baixo ainda fecha (V0.3.5)
+    await clean.evaluate((el) => (el.scrollTop = 0));
+    await fingerDrag(page, box.x + box.width / 2, box.y + 12, 120);
+    await expect(dialog(page)).toHaveCount(0, { timeout: 20_000 });
   });
 
   test("lista de lugares deitado (844×390): rola no dedo e no teclado, o último lugar é tocável e o arrasto ainda fecha", async ({ page }, testInfo) => {

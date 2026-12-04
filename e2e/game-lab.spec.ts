@@ -153,6 +153,15 @@ test("wireframe liga só nos clones do laboratório, nunca nos materiais compart
   expect(before.originals.wireframe).toBe(0);
 });
 
+test("a roda rola o painel do laboratório (o Lenis parado não a cancela)", async ({ page }) => {
+  await openLab(page);
+  const panel = page.locator("[data-lab-panel]");
+  expect(await panel.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
+  await panel.hover();
+  await page.mouse.wheel(0, 200);
+  await expect.poll(() => panel.evaluate((el) => el.scrollTop), { timeout: 20_000 }).toBeGreaterThan(0);
+});
+
 test("pós 0/1/2, luz e órbita: arrastar gira, a roda aproxima, os limites valem; trocar de modelo não vaza geometria", async ({ page }) => {
   await openLab(page, "&model=mesa");
   await expect.poll(async () => (await snap(page))?.status, { timeout: 60_000 }).toBe("ready");

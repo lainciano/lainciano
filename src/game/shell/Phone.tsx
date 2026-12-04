@@ -143,7 +143,7 @@ export default function Phone({
             <span>{clock()}</span>
             <span>▮▮▯</span>
           </div>
-          <div data-lcd-body>
+          <div data-lcd-body data-lenis-prevent>
             <Screen state={state} rows={rows} labels={labels} onNav={onNav} />
           </div>
           <div data-lcd-soft>

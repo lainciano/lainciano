@@ -1170,7 +1170,10 @@
     max-height: calc(100% - 2 * var(--space-xs) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   }
 
-  & [data-game-places] ul {
+  /* quem rola no dedo (o Lenis é afastado no DOM com `data-lenis-prevent`) */
+  & [data-game-places] ul,
+  & [data-reader-clean],
+  & [data-lcd-body] {
     touch-action: pan-y;
   }
 

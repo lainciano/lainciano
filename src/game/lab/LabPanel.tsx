@@ -123,7 +123,7 @@ export default function LabPanel({ host, onFailed }: { host: RefObject<HTMLDivEl
   const verdict = snap?.withinBudget ?? null;
 
   return (
-    <aside ref={panelRef} data-lab-panel aria-label="laboratório de modelos">
+    <aside ref={panelRef} data-lab-panel data-lenis-prevent aria-label="laboratório de modelos">
       <h2>laboratório de modelos</h2>
       <p>arrastar gira · roda aproxima · debug</p>
       {GROUPS.map(({ group, ids }) => (

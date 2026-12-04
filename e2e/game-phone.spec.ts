@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { DEFAULT_SETTINGS } from "../src/game/save/schema";
 import { BASELINE_FOV, lightGame } from "./helpers/light";
-import { bigEnough, swipeDown } from "./helpers/touch";
+import { bigEnough, fingerDrag, swipeDown } from "./helpers/touch";
 
 // T11: celular de 2005 (desde a B15 o slider; o comportamento é o mesmo do flip). Desktop com teclado e mouse (o toque tem os mesmos botões; o marco mobile roda no fim da
 // fase). `window.__cripta.interact.phone` (debug) dá a tela, o item e onde está a tela do aparelho; a pilha vem de
@@ -110,6 +110,20 @@ const lock = (page: Page) => page.evaluate(() => ({ ...(window as unknown as Cri
 
 test.describe("celular de 2005", () => {
   test.skip(({ isMobile }) => isMobile, "celular com teclado e mouse: desktop");
+  test("a roda rola os ajustes do LCD", async ({ page }, testInfo) => {
+    await lightGame(page, testInfo, { place: "mesa" });
+    await openGame(page);
+    await openPhone(page);
+    await choose(page, "ajustes");
+    await expect(page.locator("[data-lcd-title]")).toHaveText("ajustes", { timeout: 20_000 });
+    const body = page.locator("[data-lcd-body]");
+    expect(await body.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
+    await body.evaluate((el) => (el.scrollTop = 0));
+    await body.hover();
+    await page.mouse.wheel(0, 200);
+    await expect.poll(() => body.evaluate((el) => el.scrollTop), { timeout: 20_000 }).toBeGreaterThan(0);
+  });
+
   test("Tab abre (modal, lanterna guardada, LCD sobre a tela do aparelho); setas e Enter navegam; FOV 100 muda a câmera e fica depois de recarregar; sair do jogo fecha", async ({ page }, testInfo) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -700,4 +714,38 @@ test.describe("celular: área segura e alvos no toque (V0.3.6b)", () => {
       await targets(page.locator("[data-game-places] button"), 44, CORNER, true);
     });
   }
+
+  test("ajustes deitado (844×390): o LCD rola no dedo até o fim; rolado, arrastar volta; no topo, fecha", async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await lightGame(page, testInfo, { place: "entrada" });
+    await openGame(page);
+    await page.getByRole("button", { name: "abrir o celular" }).tap();
+    await expect(lcd(page)).toBeVisible({ timeout: 40_000 });
+    await page.waitForTimeout(1500);
+    await page.locator('[data-row-id="ajustes"]').tap();
+    await expect(page.locator("[data-lcd-title]")).toHaveText("ajustes", { timeout: 20_000 });
+    const body = page.locator("[data-lcd-body]");
+    const scrollTop = () => body.evaluate((el) => el.scrollTop);
+    /** A última linha dos ajustes está inteira dentro da lista. */
+    const atEnd = () => body.evaluate((el) => el.scrollTop + el.clientHeight >= el.scrollHeight - 1);
+    await body.evaluate((el) => (el.scrollTop = 0));
+    expect(await atEnd()).toBe(false);
+    await expect(async () => {
+      const box = (await body.boundingBox())!;
+      await fingerDrag(page, box.x + box.width / 2, box.y + box.height - 12, -(box.height - 30));
+      await page.waitForTimeout(300);
+      expect(await atEnd()).toBe(true);
+    }).toPass({ timeout: 60_000 });
+    expect(await body.evaluate((el) => getComputedStyle(el).touchAction)).toBe("pan-y");
+    expect(await scrollTop()).toBeGreaterThan(0);
+    // rolada: arrastar para baixo é rolar de volta, não fechar
+    const box = (await body.boundingBox())!;
+    await fingerDrag(page, box.x + box.width / 2, box.y + 12, 120);
+    await page.waitForTimeout(800);
+    await expect(phoneDialog(page)).toBeVisible();
+    // no topo, o arrasto para baixo ainda fecha (V0.3.5)
+    await body.evaluate((el) => (el.scrollTop = 0));
+    await fingerDrag(page, box.x + box.width / 2, box.y + 12, 120);
+    await expect(phoneDialog(page)).toHaveCount(0, { timeout: 20_000 });
+  });
 });

@@ -168,7 +168,7 @@ export default function Reader({
       <h2 id={titleId}>{doc.title}</h2>
       <div data-reader-stage>
         <canvas ref={canvasRef} data-reader-paper data-ready={painted ? "" : undefined} hidden={clean || paperFailed} aria-hidden="true" />
-        <div ref={cleanRef} id={textId} className="focus-ring" data-reader-clean hidden={!clean && !paperFailed} tabIndex={clean || paperFailed ? 0 : -1}>
+        <div ref={cleanRef} id={textId} className="focus-ring" data-reader-clean data-lenis-prevent hidden={!clean && !paperFailed} tabIndex={clean || paperFailed ? 0 : -1}>
           {paragraphs.map((p, i) => (
             <p key={i}>{p}</p>
           ))}
