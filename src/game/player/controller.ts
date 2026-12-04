@@ -16,9 +16,14 @@ import type { PhoneKind } from "./phone";
 /**
  * Jogador em primeira pessoa (valores do brief da T8, verbatim):
  * andar 1,4 m/s · apertar o passo 2,2 m/s (controles R1) · agachar baixa o olho de 1,6 para 1,05 m · espiar (Z/X) inclina 12° e desloca
- * 0,28 m para o lado sem atravessar colisão · raio 0,22 · sensibilidade 0,0022 × settings.sensitivity.
+ * 0,28 m para o lado sem atravessar colisão · raio 0,22 · sensibilidade 0,0016 rad/px × settings.sensitivity no mouse
+ * e × settings.touchSensitivity no toque (R6, R8); as teclas já mandam radianos.
  * - `goTo(lugar)` anda pelo grafo (`pathBetween`) com as mesmas velocidades; mexer-se (WASD) cancela e resolve
  *   `false`. Com movimento reduzido, escurece, teleporta e clareia.
+ * - A câmera não gira sem pedido (R3): andar até um ponto ou lugar não mexe no olhar. Só se gira ao chegar a um lugar
+ *   escolhido (para a frente dele), no ciclo (`lookAt`) e ao sentar; e, no toque num destino a mais de 100° do olhar,
+ *   antes de andar, parado. Olhar durante a rota vale e não cancela; quem olhou para outro lado não é virado depois.
+ * - Todo giro automático dura `autoTurnSeconds`, em smoothstep (R4); com movimento reduzido é corte com escurecer.
  * - Andar livre parte em 0,15 s e para em 0,10 s (ease-out); rotas seguem em velocidade constante.
  * - O balanço lê a mesma fase da passada que o som (R2): uma descida por passo, no instante dele.
  * - Sentado, o olhar tem limite (R9); qualquer passo ou rota levanta.
@@ -49,7 +54,14 @@ export const PLAYER = {
   /** A câmera ao espiar mantém esta folga das caixas (o plano próximo é 2 cm). */
   peekRadius: 0.12,
   radius: 0.22,
-  sensitivity: 0.0022,
+  /** rad por pixel de mouse com o ajuste em 1 (R6: 12,3 cm por volta a 800 DPI). */
+  sensitivity: 0.0016,
+  /** Destino tocado a mais que isto do olhar: vira antes de andar (R3). */
+  tapTurnDeg: 100,
+  /** Quanto se precisa olhar durante a rota (rad) para ela deixar o olhar com a pessoa; abaixo disso é tremor. */
+  lookYield: 0.05,
+  /** Corte com movimento reduzido: o escurecer que o cobre (R4). */
+  cutSeconds: 0.12,
   pitchMin: -1.35,
   pitchMax: 1.2,
   /** Raio em que se considera "estar num lugar" (o do protótipo). */
@@ -82,6 +94,8 @@ export type Player = {
   readonly place: string | null;
   readonly position: Vec2;
   goTo(place: string): Promise<boolean>;
+  /** Anda até um ponto do chão (o toque): o olhar fica como está, salvo destino às costas (R3). `false` = não chegou. */
+  walkTo(x: number, z: number, run?: boolean): Promise<boolean>;
   update(dt: number): void;
   apply(a: Action): void;
   dispose(): void;
@@ -106,7 +120,10 @@ export type Player = {
   readonly aimedId: string | null;
   /** Última leitura crua do centro da tela (sem histerese): o objeto acertado e se está ao alcance. */
   readonly aimTarget: Target | null;
-  /** Vira o olhar para um ponto do mundo (ciclo de alvos); `seconds` 0 ou movimento reduzido = na hora. */
+  /**
+   * Vira o olhar para um ponto do mundo (ciclo de alvos) na duração da R4, ou em `seconds`; com movimento reduzido é
+   * corte com escurecer. `seconds` 0 = na hora, sem escurecer (fotos, debug).
+   */
   lookAt(x: number, y: number, z: number, seconds?: number): void;
   /** `prefers-reduced-motion` do sistema (reativo). */
   readonly reduced: boolean;
@@ -120,6 +137,9 @@ export type Player = {
   setSeated(on: boolean, look?: { x: number; y: number; z: number }, front?: Vec2): void;
   readonly seated: boolean;
 };
+
+/** Um giro automático em curso: de onde parte, quanto gira e em quanto tempo. */
+type Turning = { y0: number; dy: number; p0: number; dp: number; t: number; dur: number };
 
 const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
@@ -158,7 +178,11 @@ type Route = {
   i: number;
   face: { yaw: number; pitch: number } | null;
   run: boolean;
-  phase: "walk" | "turn" | "fadeOut" | "fadeIn";
+  /** `aim`: virando para o destino, parado; `turn`: virando para a frente do lugar, já nele. */
+  phase: "aim" | "walk" | "turn" | "fadeOut" | "fadeIn";
+  turning: Turning | null;
+  /** Quanto a pessoa olhou durante a rota (rad). */
+  looked: number;
   t: number;
   target: string | null;
   resolve(ok: boolean): void;
@@ -196,6 +220,7 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
   };
   media?.addEventListener?.("change", onMedia);
   let sens = PLAYER.sensitivity * settings.sensitivity;
+  let touchSens = PLAYER.sensitivity * settings.touchSensitivity;
 
   let pos: Vec2 = { x: 0, z: 0 };
   let yaw = 0;
@@ -280,17 +305,61 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
 
   const faceOf = (p: Place) => ({ yaw: yawOf(p.face.x, p.face.z), pitch: p.pitch });
 
-  const startRoute = (pts: Vec2[], face: Route["face"], target: string | null, run: boolean): Promise<boolean> => {
+  const startTurn = (dy: number, dp: number, dur = autoTurnSeconds(Math.hypot(dy, dp))): Turning => ({ y0: yaw, dy, p0: pitch, dp, t: 0, dur });
+  /** Avança um giro (smoothstep); devolve true quando acabou. */
+  const stepTurn = (g: Turning, dt: number): boolean => {
+    g.t += dt;
+    const k = clamp(g.t / g.dur, 0, 1);
+    const e = k * k * (3 - 2 * k);
+    yaw = g.y0 + g.dy * e;
+    pitch = g.p0 + g.dp * e;
+    return k >= 1;
+  };
+
+  /** Segundos desde o corte do movimento reduzido, enquanto o escurecer ainda clareia. */
+  let cutFor: number | null = null;
+  const endCut = () => {
+    if (cutFor === null) return;
+    cutFor = null;
+    engine.setFade(1);
+  };
+  /** Gira na hora (movimento reduzido), escondido por um escurecer curto (R4). */
+  const cutTo = (dy: number, dp: number) => {
+    turn = null;
+    yaw += dy;
+    pitch += dp;
+    lookKnown = false;
+    if (Math.hypot(dy, dp) > 0.01) {
+      cutFor = 0;
+      engine.setFade(0);
+    }
+    applyCamera();
+  };
+
+  const startRoute = (pts: Vec2[], face: Route["face"], target: string | null, run: boolean, tapped: boolean): Promise<boolean> => {
     cancelRoute();
+    endCut();
+    turn = null;
     ramp = STILL_RAMP;
     seated = false;
+    // toque num destino às costas: vira para ele antes, parado (R3)
+    const to = pts[pts.length - 1];
+    const behind = Math.hypot(to.x - pos.x, to.z - pos.z) > 0.05 ? angDiff(yawOf(to.x - pos.x, to.z - pos.z), yaw) : 0;
+    const aimFirst = tapped && !reduced && Math.abs(behind) > (PLAYER.tapTurnDeg * Math.PI) / 180;
+    const turning = aimFirst ? startTurn(behind, 0) : null;
     return new Promise<boolean>((resolve) => {
-      route = { pts, i: 0, face, run, phase: reduced ? "fadeOut" : "walk", t: 0, target, resolve };
+      route = { pts, i: 0, face, run, phase: reduced ? "fadeOut" : aimFirst ? "aim" : "walk", turning, looked: 0, t: 0, target, resolve };
     });
   };
 
   const arrive = (target: string | null) => {
     setPlace(target ?? nearestPlace(graph, pos, isOpen, PLAYER.placeRadius));
+  };
+
+  const finishRoute = (r: Route) => {
+    route = null;
+    arrive(r.target);
+    r.resolve(true);
   };
 
   /** Avança a rota; devolve true se o jogador se moveu neste quadro. */
@@ -311,24 +380,15 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
         r.t = 0;
         return false;
       }
-      route = null;
-      arrive(r.target);
-      r.resolve(true);
+      finishRoute(r);
       return false;
     }
-    if (r.phase === "turn") {
-      const f = r.face;
-      if (!f) return false;
-      const k = Math.min(1, dt * 7);
-      yaw += angDiff(f.yaw, yaw) * k;
-      pitch += (f.pitch - pitch) * k;
-      if (Math.abs(angDiff(f.yaw, yaw)) < 0.01 && Math.abs(f.pitch - pitch) < 0.01) {
-        yaw = f.yaw;
-        pitch = f.pitch;
-        route = null;
-        arrive(r.target);
-        r.resolve(true);
-      }
+    if (r.phase === "aim" || r.phase === "turn") {
+      // sem giro (a pessoa olhou para outro lado): segue
+      if (r.turning && !stepTurn(r.turning, dt)) return false;
+      r.turning = null;
+      if (r.phase === "aim") r.phase = "walk";
+      else finishRoute(r);
       return false;
     }
     const target = r.pts[r.i];
@@ -338,18 +398,19 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
     if (dist < 0.02) {
       r.i += 1;
       if (r.i >= r.pts.length) {
-        if (r.face) r.phase = "turn";
-        else {
-          route = null;
-          arrive(r.target);
-          r.resolve(true);
+        const dy = r.face ? angDiff(r.face.yaw, yaw) : 0;
+        const dp = r.face ? r.face.pitch - pitch : 0;
+        if (Math.hypot(dy, dp) < 0.01) {
+          yaw += dy;
+          pitch += dp;
+          finishRoute(r);
+        } else {
+          r.turning = startTurn(dy, dp);
+          r.phase = "turn";
         }
       }
       return false;
     }
-    const heading = yawOf(dx, dz);
-    yaw += angDiff(heading, yaw) * Math.min(1, dt * 8);
-    pitch += (-0.06 - pitch) * Math.min(1, dt * 3);
     const speed = r.run ? PLAYER.run : PLAYER.walk;
     const stepLen = Math.min(dist, speed * dt);
     const next = moveWithCollision(pos, { x: (dx / dist) * stepLen, z: (dz / dist) * stepLen }, PLAYER.radius, boxes, NO_BOUNDS);
@@ -392,12 +453,21 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
     return moved;
   };
 
-  const walkToPoint = (x: number, z: number, run: boolean) => {
+  const walkToPoint = (x: number, z: number, run: boolean): Promise<boolean> => {
     let target = { x, z };
     for (let k = 0; k < 30 && !free(target); k++) target = { x: target.x + (pos.x - target.x) * 0.12, z: target.z + (pos.z - target.z) * 0.12 };
-    if (!free(target)) return;
-    const pts = routeTo(target, null);
-    if (pts) void startRoute(pts, null, null, run);
+    const pts = free(target) ? routeTo(target, null) : null;
+    return pts ? startRoute(pts, null, null, run, true) : Promise.resolve(false);
+  };
+
+  /** Rota até um lugar; ao chegar, vira para a frente dele. */
+  const goPlace = (id: string, tapped: boolean): Promise<boolean> => {
+    const p = graph.places[id];
+    if (!p || !isOpen(id) || disposed) return Promise.resolve(false);
+    const pts = routeTo({ x: p.x, z: p.z }, id);
+    if (!pts) return Promise.resolve(false);
+    setPlace(null);
+    return startRoute(pts, faceOf(p), id, false, tapped);
   };
 
   const raycaster = new T.Raycaster();
@@ -418,13 +488,38 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
   /** Leitura do centro da tela: o objeto interativo acertado (habilitado, visível, não encoberto) e o alcance. */
   const readAim = (): Target | null => pickTarget(rayHit(raycaster, camera, center, layer.objects, saveState()), pos);
 
-  /** Virada suave do olhar (ciclo de alvos). */
-  let turn: { y0: number; dy: number; p0: number; dp: number; t: number; dur: number } | null = null;
+  /** Virada suave do olhar (ciclo de alvos, sentar). */
+  let turn: Turning | null = null;
   /** Giro em curso que ainda traz o olhar sentado para dentro do limite: nada o interrompe, senão o olhar ficaria preso fora (R9). */
   const settlingIntoSeat = () => seated && turn !== null && outsideSeat({ yaw, pitch }, seatFront);
 
   /** Ângulo do balanço a partir da fase da passada (câmera e mãos). */
   const bobAngle = () => Math.PI * (stride.phase + 0.5);
+
+  /** A pessoa olha (mouse, dedo ou tecla), em radianos. */
+  const lookBy = (dYaw: number, dPitch: number) => {
+    if (settlingIntoSeat()) return;
+    turn = null;
+    if (seated) {
+      ({ yaw, pitch } = clampSeatLook({ yaw, pitch }, { yaw: dYaw, pitch: dPitch }, seatFront));
+      return;
+    }
+    const before = pitch;
+    yaw += dYaw;
+    pitch = clamp(pitch + dPitch, PLAYER.pitchMin, PLAYER.pitchMax);
+    const r = route;
+    if (!r) return;
+    // durante a rota o olhar não a cancela; um giro dela em curso acompanha o tremor e cede a um olhar de verdade
+    r.looked += Math.hypot(dYaw, pitch - before);
+    if (r.turning) {
+      r.turning.y0 += dYaw;
+      r.turning.p0 += pitch - before;
+    }
+    if (r.looked > PLAYER.lookYield) {
+      r.face = null;
+      r.turning = null;
+    }
+  };
 
   const applyCamera = () => {
     const fixed = focusPose ?? pose;
@@ -474,7 +569,7 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
     get reduced() {
       return reduced;
     },
-    lookAt(x, y, z, seconds = 0.35) {
+    lookAt(x, y, z, seconds) {
       if (disposed || route) return;
       const dx = x - pos.x;
       const dz = z - pos.z;
@@ -488,7 +583,7 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
         dy = to.yaw - seatFront - angDiff(yaw, seatFront);
         dp = to.pitch - pitch;
       }
-      if (seconds <= 0 || reduced) {
+      if (seconds !== undefined && seconds <= 0) {
         turn = null;
         yaw += dy;
         pitch += dp;
@@ -496,25 +591,22 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
         applyCamera();
         return;
       }
-      turn = { y0: yaw, dy, p0: pitch, dp, t: 0, dur: seconds };
+      if (reduced) cutTo(dy, dp);
+      else turn = startTurn(dy, dp, seconds);
     },
     updateSettings(next) {
       bobSetting = next.bob;
       sens = PLAYER.sensitivity * next.sensitivity;
+      touchSens = PLAYER.sensitivity * next.touchSensitivity;
       refreshMotion();
     },
-    goTo(id) {
-      const p = graph.places[id];
-      if (!p || !isOpen(id) || disposed) return Promise.resolve(false);
-      const pts = routeTo({ x: p.x, z: p.z }, id);
-      if (!pts) return Promise.resolve(false);
-      setPlace(null);
-      return startRoute(pts, faceOf(p), id, false);
-    },
+    goTo: (id) => goPlace(id, false),
+    walkTo: (x, z, run = false) => (disposed ? Promise.resolve(false) : walkToPoint(x, z, run)),
     placeAt(id) {
       const p = graph.places[id];
       if (!p) return;
       cancelRoute();
+      endCut();
       turn = null;
       pos = { x: p.x, z: p.z };
       ({ yaw, pitch } = faceOf(p));
@@ -530,20 +622,18 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
     update(dt) {
       if (disposed) return;
       if (!still) time += dt;
+      if (cutFor !== null) {
+        cutFor += dt;
+        engine.setFade(Math.min(1, cutFor / PLAYER.cutSeconds));
+        if (cutFor >= PLAYER.cutSeconds) cutFor = null;
+      }
       const was = { x: pos.x, z: pos.z };
       // a andadura é a de antes do quadro (a rota pode terminar dentro dele)
       const gait: Gait = route ? (route.run ? "run" : "walk") : crouch ? "crouch" : isRunning() ? "run" : "walk";
       const fromRoute = route ? stepRoute(dt) : false;
       const fromFree = route ? false : stepFree(dt);
       moving = fromRoute || fromFree;
-      if (turn && !route) {
-        turn.t += dt;
-        const k = clamp(turn.t / turn.dur, 0, 1);
-        const e = k * k * (3 - 2 * k);
-        yaw = turn.y0 + turn.dy * e;
-        pitch = turn.p0 + turn.dp * e;
-        if (k >= 1) turn = null;
-      }
+      if (turn && !route && stepTurn(turn, dt)) turn = null;
       if (moving && seated) seated = false;
       eye += (targetEye() - eye) * Math.min(1, dt * 5);
       peek += (peekTarget - peek) * Math.min(1, dt * 8);
@@ -601,19 +691,11 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
       // o olhar mira o ponto a partir do olho SENTADO (o de destino), não do que ainda está descendo
       const dx = look.x - pos.x;
       const dz = look.z - pos.z;
-      const ty = yawOf(dx, dz);
+      const dy = angDiff(yawOf(dx, dz), yaw);
       const tp = clamp(Math.atan2(look.y - targetEye(), Math.hypot(dx, dz)), PLAYER.pitchMin, PLAYER.pitchMax);
-      const dy = angDiff(ty, yaw);
       const dp = tp - pitch;
-      if (reduced) {
-        turn = null;
-        yaw = ty;
-        pitch = tp;
-        lookKnown = false;
-        applyCamera();
-        return;
-      }
-      turn = { y0: yaw, dy, p0: pitch, dp, t: 0, dur: autoTurnSeconds(Math.hypot(dy, dp)) };
+      if (reduced) cutTo(dy, dp);
+      else turn = startTurn(dy, dp);
     },
     get seated() {
       return seated;
@@ -629,14 +711,13 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
           }
           if ((a.x !== 0 || a.z !== 0) && route) cancelRoute();
           return;
-        case "look":
-          if (route || settlingIntoSeat()) return;
-          turn = null;
-          if (seated) ({ yaw, pitch } = clampSeatLook({ yaw, pitch }, { yaw: -a.dx * sens, pitch: -a.dy * sens }, seatFront));
-          else {
-            yaw -= a.dx * sens;
-            pitch = clamp(pitch - a.dy * sens, PLAYER.pitchMin, PLAYER.pitchMax);
-          }
+        case "look": {
+          const k = a.from === "touch" ? touchSens : sens;
+          lookBy(-a.dx * k, -a.dy * k);
+          return;
+        }
+        case "turn":
+          lookBy(a.yaw, a.pitch);
           return;
         case "run":
           runHeld = a.on;
@@ -678,13 +759,13 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
           return;
         }
         if (picked.place !== place && isOpen(picked.place)) {
-          void player.goTo(picked.place);
+          void goPlace(picked.place, true);
           return;
         }
       }
       if (!raycaster.ray.intersectPlane(floorPlane, hit)) return;
       if (hit.distanceTo(camera.position) > 8) return;
-      walkToPoint(hit.x, hit.z, run);
+      void walkToPoint(hit.x, hit.z, run);
     },
     setFocusPose(p) {
       focusPose = p && [p.x, p.y, p.z, p.yaw, p.pitch].every(Number.isFinite) ? { ...p } : null;
@@ -710,6 +791,7 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
     dispose() {
       if (disposed) return;
       cancelRoute();
+      endCut();
       disposed = true;
       media?.removeEventListener?.("change", onMedia);
       hands.dispose();

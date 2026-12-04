@@ -23,14 +23,26 @@ const MOVE: Record<string, { x: number; z: number }> = {
 
 /**
  * Teclas que giram o olhar de forma contínua (yaw +1 = para a esquerda, pitch +1 = para cima). Não viram uma
- * `Action` por tecla: o adaptador as converte em `look` a cada quadro enquanto seguradas.
+ * `Action` por tecla: o adaptador as converte em `turn` a cada quadro enquanto seguradas.
  */
-export const TURN_KEYS: Readonly<Record<string, { yaw: -1 | 0 | 1; pitch: -1 | 0 | 1 }>> = {
+export type Turn = { yaw: -1 | 0 | 1; pitch: -1 | 0 | 1 };
+export const TURN_KEYS: Readonly<Record<string, Turn>> = {
   ArrowLeft: { yaw: 1, pitch: 0 },
   ArrowRight: { yaw: -1, pitch: 0 },
   PageUp: { yaw: 0, pitch: 1 },
   PageDown: { yaw: 0, pitch: -1 },
+  Home: { yaw: 0, pitch: 1 },
+  End: { yaw: 0, pitch: -1 },
 };
+
+/** Para notebook sem Home/End: com Shift as setas verticais olham em vez de andar (controles R7). */
+const SHIFT_TURN_KEYS: Readonly<Record<string, Turn>> = { ArrowUp: { yaw: 0, pitch: 1 }, ArrowDown: { yaw: 0, pitch: -1 } };
+
+/** O giro que a tecla faz andando, ou `null` (ela faz outra coisa). */
+export function turnFor(code: string, shift: boolean): Turn | null {
+  if (Object.hasOwn(TURN_KEYS, code)) return TURN_KEYS[code];
+  return shift && Object.hasOwn(SHIFT_TURN_KEYS, code) ? SHIFT_TURN_KEYS[code] : null;
+}
 
 const BACK_KEYS = new Set(["KeyE", "Backspace", "Escape"]);
 

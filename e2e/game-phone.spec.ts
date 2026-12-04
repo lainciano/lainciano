@@ -236,6 +236,28 @@ test.describe("celular de 2005", () => {
     expect((await hands(page))?.phone).toBe("none");
   });
 
+  test("V0.3.2: a sensibilidade volta e avança, pelas setas e pelos botões − e +", async ({ page }, testInfo) => {
+    await lightGame(page, testInfo, { place: "mesa" });
+    await openGame(page);
+    await openPhone(page);
+    await choose(page, "ajustes");
+    await expect(page.locator("[data-lcd-title]")).toHaveText("ajustes");
+    for (const id of ["exit", "sensitivity"]) {
+      await page.keyboard.press("ArrowUp");
+      await expect(selected(page)).toHaveAttribute("data-row-id", id, { timeout: 10_000 });
+    }
+    const sensitivity = () => page.evaluate(() => (window as unknown as { __cripta: { save: { settings: { sensitivity: number } } } }).__cripta.save.settings.sensitivity);
+    for (const [key, value] of [["ArrowLeft", 0.9], ["ArrowRight", 1]] as const) {
+      await page.keyboard.press(key);
+      await expect.poll(sensitivity, { timeout: 10_000 }).toBe(value);
+    }
+    for (const [name, value] of [["diminuir", 0.9], ["aumentar", 1]] as const) {
+      await lcd(page).getByRole("button", { name }).click();
+      await expect.poll(sensitivity, { timeout: 10_000 }).toBe(value);
+    }
+    await expect(selected(page)).toHaveAttribute("data-row-id", "sensitivity");
+  });
+
   test("botão direito volta; Tab fecha de qualquer tela; ok num lugar do mapa (com o item mapa) leva até ele", async ({ page }, testInfo) => {
     await lightGame(page, testInfo, { place: "entrada", items: ["mapa"] });
     await openGame(page);

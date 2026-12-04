@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isRelease, type InputMode } from "./actions";
-import { isBrowserChord, keyToAction, TURN_KEYS } from "./keymap";
+import { isBrowserChord, keyToAction, TURN_KEYS, turnFor } from "./keymap";
 
 const PANELS: InputMode[] = ["read", "examine", "phone"];
 
@@ -159,5 +159,20 @@ describe("exame (T9): girar e ampliar", () => {
   });
   it("soltar a tecla não gera ação", () => {
     expect(keyToAction("ArrowLeft", false, "examine")).toBeNull();
+  });
+});
+
+describe("olhar pelo teclado (V0.3.2, R7)", () => {
+  it("Home/End e Shift+↑/↓ olham para cima/baixo; PageUp/PageDown seguem", () => {
+    for (const [code, shift] of [["Home", false], ["PageUp", false], ["ArrowUp", true]] as const) expect(turnFor(code, shift), code).toEqual({ yaw: 0, pitch: 1 });
+    for (const [code, shift] of [["End", false], ["PageDown", false], ["ArrowDown", true]] as const) expect(turnFor(code, shift), code).toEqual({ yaw: 0, pitch: -1 });
+  });
+
+  it("Shift+↑ olha, ↑ anda", () => {
+    expect(turnFor("ArrowUp", false)).toBeNull();
+    expect(turnFor("ArrowDown", false)).toBeNull();
+    expect(keyToAction("ArrowUp", true, "walk")).toEqual({ type: "move", x: 0, z: -1 });
+    expect(turnFor("KeyW", true), "Shift+W segue andando rápido").toBeNull();
+    expect(turnFor("ArrowLeft", true)).toEqual({ yaw: 1, pitch: 0 });
   });
 });

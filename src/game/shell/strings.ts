@@ -5,4 +5,7 @@
 export const STRINGS = {
   /** Sentado: o aviso sob a mira (E) e o botão do toque (controles R9). */
   standUp: "levantar",
+  /** Celular, na sensibilidade: os botões de um degrau para trás e para a frente (controles R6). */
+  less: "diminuir",
+  more: "aumentar",
 } as const;

@@ -1,5 +1,7 @@
 /**
- * Travamento do mouse (`requestPointerLock`), tirado de `adapters.ts`. Cada clique tenta travar de novo; só depois
+ * Travamento do mouse (`requestPointerLock`), tirado de `adapters.ts`. O pedido vai sem a aceleração do sistema
+ * (`unadjustedMovement`, controles R6); se o navegador rejeitar, vai o pedido simples, e só a falha deste conta.
+ * Cada clique tenta travar de novo; só depois
  * de `LOCK_FAILURES_TO_DRAG` falhas seguidas (ou de uma falha sem nunca ter travado: navegador sem pointer lock)
  * arrastar também olha, e o "pausado" sai da tela (`onPause(false)`). Travar de novo volta ao normal. Perder o
  * travamento sem pedir (Esc do navegador) chama `onPause(true)`.
@@ -83,7 +85,55 @@ export function createPointerLock(d: PointerLockDeps): PointerLock {
     // Esc do navegador (ou a aba perdeu o foco): "pausado · clique na cena para continuar"
     if (d.walking()) d.onPause?.(true);
   });
-  d.on(doc, "pointerlockerror", failed);
+  /**
+   * Por onde vem a resposta do pedido em voo. Com promessa, é ela que decide (o `pointerlockerror` do mesmo pedido é
+   * ignorado); sem promessa (navegador antigo), o evento. `call`: ainda dentro da chamada, sem saber qual dos dois.
+   */
+  let answer: "call" | "promise" | "event" = "event";
+  let errorInCall = false;
+  let attempts = 0;
+  d.on(doc, "pointerlockerror", () => {
+    if (answer === "call") errorInCall = true;
+    else if (answer === "event") failed();
+  });
+
+  const attempt = (raw: boolean) => {
+    const mine = ++attempts;
+    /** O movimento sem aceleração foi recusado: o pedido simples, se o jogo ainda quer o mouse. */
+    const fallback = () => {
+      if (!pending || locked) return;
+      if (!d.walking()) pending = false;
+      else attempt(false);
+    };
+    answer = "call";
+    errorInCall = false;
+    let result: unknown;
+    try {
+      result = raw ? target.requestPointerLock({ unadjustedMovement: true }) : target.requestPointerLock();
+    } catch {
+      answer = "event";
+      if (raw) fallback();
+      else failed();
+      return;
+    }
+    if (!(result instanceof Promise)) {
+      answer = "event";
+      if (errorInCall) failed();
+      return;
+    }
+    answer = "promise";
+    const sawError = errorInCall;
+    result.then(
+      () => {
+        if (mine === attempts && sawError) failed();
+      },
+      () => {
+        if (mine !== attempts) return;
+        if (raw) fallback();
+        else failed();
+      },
+    );
+  };
 
   return {
     locked: () => locked,
@@ -93,15 +143,14 @@ export function createPointerLock(d: PointerLockDeps): PointerLock {
       if (!canLock() || locked) return;
       pending = true;
       relockRequest = relocking;
-      try {
-        const r = target.requestPointerLock() as unknown;
-        if (r instanceof Promise) r.catch(failed);
-      } catch {
-        failed();
-      }
+      attempt(true);
     },
     release() {
-      if (doc.pointerLockElement !== target) return;
+      if (doc.pointerLockElement !== target) {
+        // um pedido em voo é esquecido: a recusa que chegar depois não pede de novo nem avisa
+        pending = false;
+        return;
+      }
       expectUnlock = true;
       doc.exitPointerLock();
     },

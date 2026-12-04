@@ -127,7 +127,7 @@ describe("celular · ajustes", () => {
     expect(cycleSetting(DEFAULT_SETTINGS, "scares").scares).toBe(false);
     expect(cycleSetting(DEFAULT_SETTINGS, "volume").volume).toBe(0);
     expect(cycleSetting({ ...DEFAULT_SETTINGS, volume: 0 }, "volume").volume).toBe(0.25);
-    expect(cycleSetting(DEFAULT_SETTINGS, "sensitivity").sensitivity).toBe(1.25);
+    expect(cycleSetting(DEFAULT_SETTINGS, "sensitivity").sensitivity).toBe(1.1);
   });
 
   it("sair do jogo: efeito de saída e o celular fecha", () => {
@@ -144,5 +144,39 @@ describe("celular · dados novos com o celular aberto", () => {
     // o detalhe que sumiu (mensagem apagada) volta à lista
     const msg = run(openPhone(DATA), "ok", "ok");
     expect(withData(msg, { ...DATA, messages: [] })).toMatchObject({ screen: "mensagens", detail: null });
+  });
+});
+
+describe("celular · sensibilidade volta e avança (V0.3.2, R6)", () => {
+  const onSensitivity = (sensitivity = 1) => {
+    let s = run(openPhone({ ...DATA, settings: { ...DEFAULT_SETTINGS, sensitivity } }), "up", "ok");
+    s = phoneReducer(s, { type: "up" });
+    s = phoneReducer(s, { type: "up" });
+    expect(phoneRows(s)[s.index]).toMatchObject({ id: "sensitivity" });
+    return s;
+  };
+
+  it("sensibilidade: 1,0 → 0,9 → 1,0 (volta e avança)", () => {
+    const down = phoneReducer(onSensitivity(), { type: "left" });
+    expect(down.effect).toMatchObject({ kind: "settings", settings: { sensitivity: 0.9 } });
+    expect(phoneRows(down)[down.index]).toMatchObject({ id: "sensitivity", value: 0.9 });
+    expect(phoneReducer(down, { type: "right" }).data.settings.sensitivity).toBe(1);
+  });
+
+  it("degraus de 0,1 entre 0,3 e 3,0: nas pontas ← e → param; ok avança e dá a volta", () => {
+    let st = { ...DEFAULT_SETTINGS, sensitivity: 3 };
+    const seen = [(st = cycleSetting(st, "sensitivity")).sensitivity];
+    for (let i = 0; i < 27; i++) seen.push((st = cycleSetting(st, "sensitivity")).sensitivity);
+    expect(seen).toEqual(Array.from({ length: 28 }, (_, i) => (i + 3) / 10));
+    expect(phoneReducer(onSensitivity(3), { type: "right" }).data.settings.sensitivity).toBe(3);
+    expect(phoneReducer(onSensitivity(0.3), { type: "left" }).data.settings.sensitivity).toBe(0.3);
+    // valor de um save antigo fora da grade
+    expect(phoneReducer(onSensitivity(1.25), { type: "left" }).data.settings.sensitivity).toBe(1.2);
+    expect(phoneReducer(onSensitivity(1.25), { type: "right" }).data.settings.sensitivity).toBe(1.3);
+  });
+
+  it("fora da sensibilidade, ← e → andam na lista como antes", () => {
+    expect(phoneReducer(openPhone(DATA), { type: "right" }).index).toBe(1);
+    expect(phoneReducer(openPhone(DATA), { type: "left" }).index).toBe(4);
   });
 });

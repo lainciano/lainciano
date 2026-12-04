@@ -1,6 +1,6 @@
 import { isPanel, type Action, type InputMode } from "./actions";
 import { bindEscapeLock, createKeyTurn, isControl, isTextField } from "./keyboard";
-import { isBrowserChord, keyToAction, TURN_KEYS } from "./keymap";
+import { isBrowserChord, keyToAction, turnFor } from "./keymap";
 import { createPointerLock } from "./pointerLock";
 import { createTouchGestures, type TouchHooks } from "./touchGestures";
 
@@ -8,8 +8,8 @@ import { createTouchGestures, type TouchHooks } from "./touchGestures";
  * Adaptadores de entrada (contrato §3): teclado, mouse travado e toque viram as mesmas `Action`.
  * - Teclado: `keyToAction` por `code`; o adaptador guarda o que está segurado (soma o `move`, solta tudo quando a
  *   janela perde o foco ou um painel abre). Enter e espaço num botão ficam com o botão; nada é lido em campos de
- *   texto; atalhos com Ctrl, ⌘ ou Alt são do navegador (nem ação, nem `preventDefault`). Giro com as setas e Esc
- *   preso em tela cheia: `keyboard.ts`.
+ *   texto; atalhos com Ctrl, ⌘ ou Alt são do navegador (nem ação, nem `preventDefault`). Giro com as setas (e
+ *   Home/End, PageUp/PageDown, Shift+↑/↓) e Esc preso em tela cheia: `keyboard.ts`.
  * - Mouse (ponteiro fino): o clique na cena trava o ponteiro (`requestPointerLock`); travado, mover olha, o botão
  *   esquerdo é `interact` e o direito, num painel, é `back`. Cada clique tenta travar de novo; só depois de 3
  *   falhas seguidas (ou de uma falha sem nunca ter travado) arrastar também olha, e o "pausado" sai da tela
@@ -132,8 +132,9 @@ export function bindInput(target: HTMLElement, onAction: (a: Action) => void, op
     sync();
     if (isControl(e.target) && (e.code === "Enter" || e.code === "NumpadEnter" || e.code === "Space")) return;
     const m = mode();
-    const turn = TURN_KEYS[e.code];
-    if (turn && m === "walk") {
+    // a seta vertical é o que era ao ser apertada: Shift no meio do caminho não troca andar por olhar (nem o contrário)
+    const turn = m === "walk" ? turnFor(e.code, turning.has(e.code) || (e.shiftKey && !e.repeat && !heldMove.has(e.code))) : null;
+    if (turn) {
       e.preventDefault();
       turning.press(e.code, turn);
       return;

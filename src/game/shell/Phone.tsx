@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 
 import type { GameLabels } from "../labels";
 import type { PhoneRect, PhoneView } from "../runtime/phone";
 import { phoneRows, type PhoneAction, type PhoneRow, type PhoneState } from "./phone-menu";
+import { STRINGS } from "./strings";
 
 type Labels = GameLabels["phone"];
 
@@ -126,9 +127,21 @@ export default function Phone({
             <button type="button" className="focus-ring" onClick={() => onNav({ type: "ok" })} disabled={rows.length === 0}>
               {labels.ok}
             </button>
-            <span data-lcd-hint aria-hidden="true">
-              {labels.keys}
-            </span>
+            {/* na sensibilidade, um degrau para cada lado também por clique ou toque (a linha só avança) */}
+            {!state.detail && rows[state.index]?.id === "sensitivity" ? (
+              <span data-lcd-step>
+                <button type="button" className="focus-ring" aria-label={STRINGS.less} onClick={() => onNav({ type: "left" })}>
+                  −
+                </button>
+                <button type="button" className="focus-ring" aria-label={STRINGS.more} onClick={() => onNav({ type: "right" })}>
+                  +
+                </button>
+              </span>
+            ) : (
+              <span data-lcd-hint aria-hidden="true">
+                {labels.keys}
+              </span>
+            )}
             <button type="button" className="focus-ring" onClick={() => onNav({ type: "back" })}>
               {state.screen === "menu" && !state.detail ? labels.close : labels.back}
             </button>

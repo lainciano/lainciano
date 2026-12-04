@@ -9,8 +9,8 @@ import type { Settings } from "../save/schema";
  * - Listas (mensagens, itens, mapa, arquivo): ok numa mensagem ou num item mostra o detalhe (voltar devolve à lista
  *   no mesmo item); ok num documento pede a leitura (o leitor abre por cima e, ao fechar, o celular está aqui de
  *   novo, na mesma tela e item); ok num lugar do mapa leva até ele e fecha.
- * - `ajustes`: ok gira o valor e devolve os ajustes inteiros (o save funde `settings` por substituição); "sair do
- *   jogo" fecha.
+ * - `ajustes`: ok gira o valor e devolve os ajustes inteiros (o save funde `settings` por substituição); na
+ *   sensibilidade, esquerda e direita voltam e avançam um degrau e param nas pontas; "sair do jogo" fecha.
  * - Cima/baixo dão a volta. O efeito vale só para o passo que o criou.
  */
 
@@ -49,7 +49,7 @@ export type PhoneState = {
   effect: PhoneEffect | null;
 };
 
-export type PhoneAction = { type: "up" | "down" | "ok" | "back" } | { type: "select"; index: number };
+export type PhoneAction = { type: "up" | "down" | "left" | "right" | "ok" | "back" } | { type: "select"; index: number };
 
 export type PhoneRow =
   | { id: Exclude<PhoneScreen, "menu">; kind: "screen"; disabled?: boolean; count?: number }
@@ -68,7 +68,8 @@ export const SETTING_STEPS = {
   volume: [0, 0.25, 0.5, 0.75, 1],
   fov: [55, 62, 70, 75, 80],
   quality: ["auto", 480, 360, 240],
-  sensitivity: [0.5, 0.75, 1, 1.25, 1.5, 2],
+  /** 0,3 a 3,0 de 0,1 em 0,1 (controles R6). */
+  sensitivity: Array.from({ length: 28 }, (_, i) => (i + 3) / 10),
 } as const;
 
 /** Próximo degrau de uma lista: o seguinte ao atual; fora da lista, o primeiro maior (ou o primeiro). */
@@ -77,6 +78,13 @@ function nextStep<T extends number | string>(steps: readonly T[], current: T): T
   if (i >= 0) return steps[(i + 1) % steps.length];
   if (typeof current === "number") return steps.find((v) => typeof v === "number" && v > current) ?? steps[0];
   return steps[0];
+}
+
+/** Um degrau de sensibilidade para trás ou para a frente, parando nas pontas (um valor fora da grade vai ao vizinho). */
+function stepSensitivity(current: number, dir: -1 | 1): number {
+  const steps = SETTING_STEPS.sensitivity;
+  const next = dir > 0 ? steps.find((v) => v > current + 1e-9) : steps.findLast((v) => v < current - 1e-9);
+  return next ?? steps[dir > 0 ? steps.length - 1 : 0];
 }
 
 /** Gira um ajuste e devolve os ajustes inteiros (valor completo para o `save.patch`). */
@@ -126,6 +134,8 @@ export function phoneRows(s: PhoneState): PhoneRow[] {
 
 const wrap = (i: number, n: number) => (n === 0 ? 0 : ((i % n) + n) % n);
 
+const withSettings = (s: PhoneState, settings: Settings): PhoneState => ({ ...s, data: { ...s.data, settings }, effect: { kind: "settings", settings } });
+
 function ok(s: PhoneState): PhoneState {
   const rows = phoneRows(s);
   const row = rows[s.index];
@@ -141,10 +151,8 @@ function ok(s: PhoneState): PhoneState {
       return { ...s, effect: { kind: "read", doc: row.target } };
     case "place":
       return { ...s, closed: true, effect: { kind: "goTo", place: row.target } };
-    case "setting": {
-      const settings = cycleSetting(s.data.settings, row.id);
-      return { ...s, data: { ...s.data, settings }, effect: { kind: "settings", settings } };
-    }
+    case "setting":
+      return withSettings(s, cycleSetting(s.data.settings, row.id));
     case "exit":
       return { ...s, closed: true, effect: { kind: "exit" } };
   }
@@ -159,6 +167,16 @@ export function phoneReducer(state: PhoneState, a: PhoneAction): PhoneState {
       return n ? { ...s, index: wrap(s.index - 1, n) } : s;
     case "down":
       return n ? { ...s, index: wrap(s.index + 1, n) } : s;
+    case "left":
+    case "right": {
+      const dir = a.type === "left" ? -1 : 1;
+      const row = phoneRows(s)[s.index];
+      // fora da sensibilidade, os lados andam na lista como cima e baixo
+      if (row?.id !== "sensitivity") return n ? { ...s, index: wrap(s.index + dir, n) } : s;
+      const current = s.data.settings.sensitivity;
+      const sensitivity = stepSensitivity(current, dir);
+      return sensitivity === current ? s : withSettings(s, { ...s.data.settings, sensitivity });
+    }
     case "ok":
       return ok(s);
     case "select":

@@ -2,7 +2,8 @@ import type { Action, InputMode } from "./actions";
 
 /**
  * Gestos de ponteiro do palco (toque e arrastar-olha do mouse), tirados de `adapters.ts` (T12):
- * - Arrastar olha (toque: fator `TOUCH_LOOK`); no exame, gira (`rotate`, em pixels). Tocar sem arrastar chama
+ * - Arrastar olha (toque: fator `TOUCH_LOOK`, pitch × `TOUCH_PITCH` e trava de eixo decidida nos primeiros
+ *   `AXIS_LOCK.windowMs` do arrasto, controles R8); no exame, gira (`rotate`, em pixels). Tocar sem arrastar chama
  *   `onTap` (chão anda, objeto age); dois toques seguidos correm.
  * - Segurar por toque: o dedo pousa (andando) e `onHoldStart` diz se há um objeto de segurar ao alcance sob ele; se
  *   há, o gesto é um segurar (sem olhar, sem toque): levantar o dedo solta (`onHoldEnd(false)`); o dedo andar mais
@@ -30,8 +31,12 @@ export type TouchHooks = {
   onPanelTap?: (clientX: number, clientY: number) => void;
 };
 
-/** Arrastar no toque gira mais que o mouse (o dedo anda pouco): fator do protótipo (0,0055 / 0,0022). */
+/** Arrastar no toque gira mais que o mouse (o dedo anda pouco). */
 const TOUCH_LOOK = 2.5;
+/** O dedo olha menos para cima e para baixo que para os lados. */
+const TOUCH_PITCH = 0.8;
+/** Trava de eixo: um eixo `ratio` vezes maior que o outro no começo do arrasto amortece o menor até o dedo levantar. */
+const AXIS_LOCK = { windowMs: 60, ratio: 2.5, damp: 0.25 } as const;
 const TAP_SLOP = 9;
 const DOUBLE_TAP_MS = 330;
 /** O dedo pode tremer até isto (px) sem cancelar o segurar. */
@@ -46,6 +51,8 @@ export type TouchDeps = TouchHooks & {
   coarse: boolean;
   mode: () => InputMode;
   onAction: (a: Action) => void;
+  /** Relógio dos gestos em ms (os testes dão o seu). */
+  now?: () => number;
 };
 
 /** Só o que os gestos leem do evento (os testes passam objetos simples). */
@@ -58,7 +65,9 @@ export type GesturePointer = {
   isPrimary?: boolean;
 };
 
-type Down = { id: number; x: number; y: number; lx: number; ly: number; moved: boolean; touch: boolean; hold: boolean };
+type Down = { id: number; x: number; y: number; lx: number; ly: number; moved: boolean; touch: boolean; hold: boolean; axis?: Axis };
+/** O arrasto de olhar por toque: quando começou e quanto cada eixo vale. */
+type Axis = { since: number; yaw: number; pitch: number };
 
 export type TouchGestures = {
   /**
@@ -96,6 +105,22 @@ export function createTouchGestures(d: TouchDeps): TouchGestures {
     down.hold = false;
     down.moved = true;
     d.onHoldEnd?.(true);
+  }
+
+  const now = d.now ?? (() => performance.now());
+
+  /** O olhar de um passo do dedo. A trava se decide pelo caminho desde o pouso, só dentro da janela. */
+  function touchLook(g: Down, e: GesturePointer) {
+    const t = now();
+    const axis = (g.axis ??= { since: t, yaw: 1, pitch: 1 });
+    if (t - axis.since <= AXIS_LOCK.windowMs) {
+      const x = Math.abs(e.clientX - g.x);
+      const y = Math.abs(e.clientY - g.y);
+      axis.yaw = y > AXIS_LOCK.ratio * x ? AXIS_LOCK.damp : 1;
+      axis.pitch = x > AXIS_LOCK.ratio * y ? AXIS_LOCK.damp : 1;
+    }
+    // o dedo arrasta o mundo: sinal contrário ao do mouse
+    d.onAction({ type: "look", dx: (e.clientX - g.lx) * -TOUCH_LOOK * axis.yaw, dy: (e.clientY - g.ly) * -TOUCH_LOOK * TOUCH_PITCH * axis.pitch, from: "touch" });
   }
 
   const isTouch = (e: GesturePointer) => e.pointerType !== "mouse" || d.coarse;
@@ -163,8 +188,8 @@ export function createTouchGestures(d: TouchDeps): TouchGestures {
       if (!down.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) > TAP_SLOP) down.moved = true;
       const m = d.mode();
       if (down.moved && m === "walk") {
-        const k = down.touch ? -TOUCH_LOOK : 1;
-        d.onAction({ type: "look", dx: (e.clientX - down.lx) * k, dy: (e.clientY - down.ly) * k });
+        if (down.touch) touchLook(down, e);
+        else d.onAction({ type: "look", dx: e.clientX - down.lx, dy: e.clientY - down.ly });
       } else if (down.moved && (m === "examine" || m === "focus")) {
         d.onAction({ type: "rotate", dx: e.clientX - down.lx, dy: e.clientY - down.ly });
       }

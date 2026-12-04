@@ -14,6 +14,8 @@ type Rig = {
   setMode(m: InputMode): void;
   /** Enquanto verdadeiro, o objeto de segurar continua sob o dedo. */
   onTarget: boolean;
+  /** Relógio dos gestos (ms). */
+  at: number;
   send(type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel", x: number, y: number, id?: number, o?: Partial<GesturePointer>): void;
 };
 
@@ -22,7 +24,7 @@ function rig(o: { coarse?: boolean; start?: boolean; hooks?: boolean } = {}): Ri
   const actions: Action[] = [];
   const log: string[] = [];
   const taps: Rig["taps"] = [];
-  const r = { actions, log, taps, onTarget: true, setMode: (m: InputMode) => (mode = m) } as unknown as Rig;
+  const r = { actions, log, taps, onTarget: true, at: 0, setMode: (m: InputMode) => (mode = m) } as unknown as Rig;
   const hooks = o.hooks === false
     ? {}
     : {
@@ -39,6 +41,7 @@ function rig(o: { coarse?: boolean; start?: boolean; hooks?: boolean } = {}): Ri
     mode: () => mode,
     onAction: (a) => actions.push(a),
     onTap: (x, y, run) => taps.push({ x, y, run }),
+    now: () => r.at,
     ...hooks,
   });
   r.send = (type, x, y, id = 1, extra = {}) => {
@@ -200,5 +203,62 @@ describe("touchGestures · pinça no exame (T12)", () => {
     r.send("pointerdown", 200, 300, 2);
     r.send("pointermove", 150, 300, 1);
     expect(r.actions.filter((a) => a.type === "rotate")).toHaveLength(rotations);
+  });
+});
+
+describe("touchGestures · olhar com trava de eixo (V0.3.2, R8)", () => {
+  const looks = (r: Rig) => r.actions.filter((a): a is Extract<Action, { type: "look" }> => a.type === "look");
+  /** Um arrasto: pousa em (100, 100) e passa pelos pontos `[ms, x, y]`; devolve os olhares emitidos. */
+  function drag(r: Rig, steps: [number, number, number][]) {
+    r.actions.length = 0;
+    r.at += 1000;
+    const t0 = r.at;
+    r.send("pointerdown", 100, 100);
+    let last: [number, number] = [100, 100];
+    for (const [ms, x, y] of steps) {
+      r.at = t0 + ms;
+      r.send("pointermove", x, y);
+      last = [x, y];
+    }
+    r.send("pointerup", ...last);
+    return looks(r);
+  }
+
+  it("sem trava: ×2,5 com o pitch ×0,8, marcado como toque", () => {
+    const [a] = drag(rig({ hooks: false }), [[10, 130, 120]]);
+    expect(a).toEqual({ type: "look", dx: -75, dy: -40, from: "touch" });
+  });
+
+  it("trava de eixo: dx 30, dy 5 nos 60 ms → pitch do gesto × 0,25 até levantar o dedo", () => {
+    const r = rig({ hooks: false });
+    const [a, b] = drag(r, [[10, 130, 105], [400, 131, 145]]);
+    expect(a.dx).toBeCloseTo(-75, 9);
+    expect(a.dy).toBeCloseTo(-5 * 2.5 * 0.8 * 0.25, 9);
+    expect(b.dy, "continua travado depois dos 60 ms").toBeCloseTo(-40 * 2.5 * 0.8 * 0.25, 9);
+    expect(b.dx).toBeCloseTo(-2.5, 9);
+    // o gesto seguinte começa solto
+    const [c] = drag(r, [[10, 130, 120]]);
+    expect(c.dy).toBeCloseTo(-40, 9);
+  });
+
+  it("o inverso trava o yaw", () => {
+    const [a, b] = drag(rig({ hooks: false }), [[10, 105, 130], [400, 145, 131]]);
+    expect(a.dx).toBeCloseTo(-5 * 2.5 * 0.25, 9);
+    expect(a.dy).toBeCloseTo(-30 * 2.5 * 0.8, 9);
+    expect(b.dx).toBeCloseTo(-40 * 2.5 * 0.25, 9);
+  });
+
+  it("depois dos 60 ms a decisão não muda; a janela conta do começo do arrasto, não do pousar", () => {
+    const late = drag(rig({ hooks: false }), [[10, 130, 125], [200, 190, 126]]);
+    expect(late[1].dy).toBeCloseTo(-1 * 2.5 * 0.8, 9);
+    const rested = drag(rig({ hooks: false }), [[500, 130, 105], [520, 150, 106]]);
+    expect(rested[0].dy).toBeCloseTo(-5 * 2.5 * 0.8 * 0.25, 9);
+  });
+
+  it("arrastar com o mouse (ponteiro fino) não trava nem reduz", () => {
+    const r = rig({ coarse: false, hooks: false });
+    r.send("pointerdown", 100, 100, 1, { pointerType: "mouse" });
+    r.send("pointermove", 130, 105, 1, { pointerType: "mouse" });
+    expect(looks(r)).toEqual([{ type: "look", dx: 30, dy: 5 }]);
   });
 });

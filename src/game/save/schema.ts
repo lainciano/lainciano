@@ -15,6 +15,8 @@ const settingsSchema = z.object({
   sensitivity: z.number().check(z.positive()),
   /** T11: volume do jogo (0..1). Saves de antes dele não o têm: entra 1. */
   volume: z._default(z.number().check(z.minimum(0), z.maximum(1)), 1),
+  /** V0.3.2: sensibilidade própria do toque (controles R8). Saves de antes dela não a têm: entra 1. */
+  touchSensitivity: z._default(z.number().check(z.minimum(0.5), z.maximum(2)), 1),
 });
 
 export type Settings = z.infer<typeof settingsSchema>;
@@ -27,6 +29,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quality: "auto",
   sensitivity: 1,
   volume: 1,
+  touchSensitivity: 1,
 };
 
 // Sem `.strict()`: campos extras são ignorados para tolerar versões futuras da mesma major.

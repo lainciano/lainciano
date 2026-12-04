@@ -4,7 +4,8 @@
  *
  * - `move`: contribuição de movimento em eixos de tela (x direita, z para trás: W = z −1). O adaptador soma as
  *   teclas seguradas e manda o vetor já somado; quem recebe trata o último `move` como o estado atual.
- * - `look`: delta em pixels de mouse (a sensibilidade é do controlador).
+ * - `look`: delta em pixels de mouse, ou do dedo já ampliado com `from: "touch"` (a sensibilidade é do controlador, uma
+ *   para cada). `turn`: giro pelas teclas, já em radianos (yaw + é esquerda, pitch + é cima), sem sensibilidade.
  * - `interact`: apertar/soltar (ações de segurar).
  * - `run`, `crouch`, `peek`: estado enquanto a tecla é segurada.
  * - `back`: fecha painéis (E, ⌫ ou botão direito; Esc só por tolerância, bíblia 12b.5).
@@ -17,7 +18,8 @@
  */
 export type Action =
   | { type: "move"; x: number; z: number }
-  | { type: "look"; dx: number; dy: number }
+  | { type: "look"; dx: number; dy: number; from?: "touch" }
+  | { type: "turn"; yaw: number; pitch: number }
   | { type: "interact"; down: boolean }
   | { type: "cycle" }
   | { type: "places" }

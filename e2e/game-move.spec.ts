@@ -239,6 +239,51 @@ test.describe("toque (celular)", () => {
   });
 });
 
+// V0.3.2 (controles R3): andar por toque não gira o olhar. No desktop o toque é um PointerEvent de dedo no palco.
+test.describe("tocar no chão não gira o olhar", () => {
+  const camera = (page: Page) =>
+    page.evaluate(() => {
+      const c = (window as unknown as { __cripta: { camera: { position: number[]; rotation: number[]; fov: number } } }).__cripta.camera;
+      return { x: c.position[0], y: c.position[1], z: c.position[2], pitch: c.rotation[0], yaw: c.rotation[1], fov: c.fov };
+    });
+
+  test("tocar no chão a 3 m em frente: anda e o yaw do fim é o do começo", async ({ page, isMobile }, testInfo) => {
+    test.setTimeout(360_000);
+    await lightGame(page, testInfo, { layer: "cinza", place: "entrada" });
+    await openGame(page);
+    const before = await camera(page);
+    const box = await page.locator("[data-game-stage]").boundingBox();
+    if (!box) throw new Error("sem palco");
+    // o ponto do chão a 3 m (horizontal) no meio da tela
+    const below = Math.atan(before.y / 3) + before.pitch;
+    const ndcY = -Math.tan(below) / Math.tan((before.fov * Math.PI) / 360);
+    const x = box.x + box.width / 2;
+    const y = box.y + ((1 - ndcY) / 2) * box.height;
+    if (isMobile) await page.touchscreen.tap(x, y);
+    else
+      await page.locator("[data-game-stage]").evaluate((stage, p) => {
+        for (const type of ["pointerdown", "pointerup"])
+          stage.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: "touch", isPrimary: true, button: 0, clientX: p.x, clientY: p.y }));
+      }, { x, y });
+    let last = before;
+    // andou e parou
+    await expect
+      .poll(
+        async () => {
+          const now = await camera(page);
+          const still = Math.hypot(now.x - last.x, now.z - last.z) < 0.005;
+          last = now;
+          return still && Math.hypot(now.x - before.x, now.z - before.z) > 2;
+        },
+        { timeout: 240_000, intervals: [1500], message: "andou os ~3 m e parou" },
+      )
+      .toBe(true);
+    expect(Math.hypot(last.x - before.x, last.z - before.z)).toBeLessThan(3.4);
+    expect(Math.abs(last.yaw - before.yaw), `yaw ${before.yaw} → ${last.yaw}`).toBeLessThan(0.01);
+    expect(Math.abs(last.pitch - before.pitch)).toBeLessThan(0.01);
+  });
+});
+
 // V0.3.1 (controles R9): sentar no sofá da Antessala e levantar — aviso "levantar" no teclado, botão no toque.
 test.describe("sentado no sofá", () => {
   const eyeY = (page: Page) => page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.camera.position[1] ?? NaN);

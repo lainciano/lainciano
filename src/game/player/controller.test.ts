@@ -401,7 +401,7 @@ describe("controlador · mira e ajustes (rodada 4)", () => {
     const w = await world();
     const p = createPlayer(w.engine, w.layer, DEFAULT_SETTINGS, { save: w.save.get });
     p.placeAt("mesa");
-    p.apply({ type: "look", dx: 0, dy: (0.8 - 0.42) / 0.0022 });
+    p.apply({ type: "look", dx: 0, dy: (0.8 - 0.42) / PLAYER.sensitivity });
     return { ...w, p };
   }
 
@@ -443,7 +443,7 @@ describe("controlador · alvo (T9)", () => {
     const { engine, layer, camera } = await world();
     const near = createPlayer(engine, layer, DEFAULT_SETTINGS, { save: () => initialSave(0) });
     near.placeAt("mesa");
-    near.apply({ type: "look", dx: 0, dy: (0.8 - 0.42) / 0.0022 });
+    near.apply({ type: "look", dx: 0, dy: (0.8 - 0.42) / PLAYER.sensitivity });
     run(near, 0.5);
     expect(near.aimedId).not.toBeNull();
     expect(["mesa", "bilhete", "caderno"]).toContain(near.aimedId);
@@ -857,5 +857,237 @@ describe("controlador · sentado (V0.3.1, R9)", () => {
     expect(p.seated).toBe(true);
     expect(p.position).toEqual(at);
     p.dispose();
+  });
+});
+
+describe("controlador · olhar sem giro não pedido (V0.3.2, R3/R4/R6/R8)", () => {
+  const STEP = 0.005;
+  const deg = (r: number) => (r * 180) / Math.PI;
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+  async function open(settings = DEFAULT_SETTINGS, fades?: number[]) {
+    const w = await world();
+    if (fades) (w.engine as unknown as { setFade(v: number): void }).setFade = (v) => fades.push(v);
+    const p = createPlayer(w.engine, { ...w.layer, colliders: [] }, settings, { still: true });
+    p.placeAt("entrada");
+    p.update(STEP);
+    return { ...w, p, yaw: () => w.camera.rotation.y, pitch: () => w.camera.rotation.x };
+  }
+  /** Ponto a `dist` m cujo rumo está a `angle` (rad) do yaw dado. */
+  const pointAt = (p: { position: { x: number; z: number } }, yaw: number, angle: number, dist = 1.2) => ({
+    x: p.position.x - Math.sin(yaw + angle) * dist,
+    z: p.position.z - Math.cos(yaw + angle) * dist,
+  });
+  async function turnSeconds(angle: number) {
+    const w = await open();
+    const y0 = w.yaw();
+    const to = pointAt(w.p, y0, angle, 2);
+    w.p.lookAt(to.x, PLAYER.eye + 2 * Math.tan(w.pitch()), to.z);
+    let t = 0;
+    while (Math.abs(wrapAngle(w.yaw() - (y0 + angle))) > 1e-7 && t < 2) {
+      w.p.update(STEP);
+      t += STEP;
+    }
+    w.p.dispose();
+    return t;
+  }
+
+  it("giro automático de 180° dura 0,79 s ± 0,02; de 20°, 0,35 s", async () => {
+    const half = await turnSeconds(rad(179.99));
+    expect(Math.abs(half - 0.79), `180° levou ${half.toFixed(3)} s`).toBeLessThanOrEqual(0.02);
+    const small = await turnSeconds(rad(20));
+    expect(Math.abs(small - 0.35), `20° levou ${small.toFixed(3)} s`).toBeLessThanOrEqual(0.01);
+  });
+
+  it("movimento reduzido: o ciclo é um corte com escurecer de 0,12 s", async () => {
+    const mq = Object.assign(new EventTarget(), { matches: true });
+    const g = globalThis as unknown as { window?: unknown };
+    const had = "window" in g;
+    const prev = g.window;
+    g.window = { matchMedia: () => mq };
+    try {
+      const fades: number[] = [];
+      const w = await open(DEFAULT_SETTINGS, fades);
+      const y0 = w.yaw();
+      const to = pointAt(w.p, y0, rad(150), 2);
+      w.p.lookAt(to.x, PLAYER.eye, to.z);
+      expect(wrapAngle(w.yaw() - y0 - rad(150)), "corte: o rumo chega na hora").toBeCloseTo(0, 5);
+      expect(fades.at(-1), "escurece no corte").toBe(0);
+      run(w.p, 0.05);
+      expect(fades.at(-1)).toBeGreaterThan(0);
+      expect(fades.at(-1)).toBeLessThan(1);
+      w.p.update(0.05);
+      expect(fades.at(-1)).toBeLessThan(1);
+      w.p.update(0.025);
+      expect(fades.at(-1)).toBe(1);
+      const n = fades.length;
+      run(w.p, 0.2);
+      expect(fades.length, "depois não mexe mais no escurecer").toBe(n);
+      w.p.dispose();
+    } finally {
+      if (had) g.window = prev;
+      else delete g.window;
+    }
+  });
+
+  it("rota por toque: yaw no fim = yaw do início (destino a < 100°)", async () => {
+    const w = await open();
+    w.p.apply({ type: "look", dx: 0, dy: 300 }); // olhar para o chão
+    w.p.update(STEP);
+    const y0 = w.yaw();
+    const p0 = w.pitch();
+    const a = w.p.position;
+    w.p.tap(-0.4, -0.5, false);
+    let drift = 0;
+    for (let k = 0; k < 800; k++) {
+      w.p.update(STEP);
+      drift = Math.max(drift, Math.abs(wrapAngle(w.yaw() - y0)), Math.abs(w.pitch() - p0));
+    }
+    expect(Math.hypot(w.p.position.x - a.x, w.p.position.z - a.z), "andou").toBeGreaterThan(0.3);
+    expect(drift, "o olhar não se mexe em nenhum quadro").toBeLessThan(1e-9);
+    w.p.dispose();
+  });
+
+  it("destino a 99° anda já, sem virar", async () => {
+    const w = await open();
+    const y0 = w.yaw();
+    const a = w.p.position;
+    const to = pointAt(w.p, y0, rad(-99));
+    void w.p.walkTo(to.x, to.z);
+    run(w.p, 0.2);
+    expect(Math.hypot(w.p.position.x - a.x, w.p.position.z - a.z)).toBeGreaterThan(0.2);
+    run(w.p, 1.5);
+    expect(w.yaw()).toBeCloseTo(y0, 9);
+    w.p.dispose();
+  });
+
+  it("destino a 150°: vira parado, depois anda", async () => {
+    const w = await open();
+    const y0 = w.yaw();
+    const p0 = w.pitch();
+    const a = w.p.position;
+    const to = pointAt(w.p, y0, rad(150));
+    const done = w.p.walkTo(to.x, to.z);
+    run(w.p, 0.3);
+    expect(w.p.position, "parado enquanto vira").toEqual(a);
+    expect(deg(Math.abs(wrapAngle(w.yaw() - y0)))).toBeGreaterThan(20);
+    expect(deg(Math.abs(wrapAngle(w.yaw() - y0)))).toBeLessThan(140);
+    run(w.p, 0.3);
+    expect(w.p.position, "150° / 4 rad/s = 0,65 s").toEqual(a);
+    run(w.p, 0.15);
+    expect(wrapAngle(w.yaw() - y0 - rad(150))).toBeCloseTo(0, 6);
+    expect(Math.hypot(w.p.position.x - a.x, w.p.position.z - a.z)).toBeGreaterThan(0.05);
+    run(w.p, 1.5);
+    await expect(done).resolves.toBe(true);
+    expect(w.p.position.x).toBeCloseTo(to.x, 1);
+    expect(w.p.position.z).toBeCloseTo(to.z, 1);
+    expect(wrapAngle(w.yaw() - y0 - rad(150))).toBeCloseTo(0, 6);
+    expect(w.pitch()).toBeCloseTo(p0, 9);
+    w.p.dispose();
+  });
+
+  it("look durante a rota muda o yaw e não cancela; só andar (WASD) cancela", async () => {
+    const w = await open();
+    const y0 = w.yaw();
+    const to = pointAt(w.p, y0, 0);
+    const done = w.p.walkTo(to.x, to.z);
+    run(w.p, 0.2);
+    w.p.apply({ type: "look", dx: -100, dy: 0 });
+    w.p.update(STEP);
+    expect(w.yaw() - y0).toBeCloseTo(100 * PLAYER.sensitivity, 9);
+    run(w.p, 1.5);
+    await expect(done).resolves.toBe(true);
+    expect(w.p.position.x).toBeCloseTo(to.x, 1);
+    expect(w.p.position.z).toBeCloseTo(to.z, 1);
+    expect(w.yaw() - y0).toBeCloseTo(100 * PLAYER.sensitivity, 9);
+    const back = w.p.walkTo(w.p.position.x + 0.8, w.p.position.z);
+    w.p.apply({ type: "move", x: 0, z: -1 });
+    await expect(back).resolves.toBe(false);
+    w.p.dispose();
+  });
+
+  it("olhar no meio do giro de partida: o olhar é da pessoa e a rota segue", async () => {
+    const w = await open();
+    const y0 = w.yaw();
+    const to = pointAt(w.p, y0, rad(150));
+    const done = w.p.walkTo(to.x, to.z);
+    run(w.p, 0.2);
+    const mid = w.yaw();
+    w.p.apply({ type: "look", dx: -100, dy: 0 });
+    run(w.p, 1.5);
+    await expect(done).resolves.toBe(true);
+    expect(wrapAngle(w.yaw() - mid)).toBeCloseTo(100 * PLAYER.sensitivity, 9);
+    expect(w.p.position.x).toBeCloseTo(to.x, 1);
+    w.p.dispose();
+  });
+
+  it("ir a um lugar: anda sem girar e vira para a frente dele só na chegada, na velocidade da R4", async () => {
+    const w = await open();
+    const y0 = w.yaw();
+    const mesa = w.layer.places.places.mesa;
+    const face = Math.atan2(-mesa.face.x, -mesa.face.z);
+    const p0 = w.pitch();
+    const done = w.p.goTo("mesa");
+    let arrivedAt = -1;
+    let turnedAt = -1;
+    let ended = -1;
+    for (let k = 1; k <= 2000 && ended < 0; k++) {
+      w.p.update(STEP);
+      const here = Math.hypot(w.p.position.x - mesa.x, w.p.position.z - mesa.z) < 0.02;
+      if (here && arrivedAt < 0) arrivedAt = k * STEP;
+      if (!here) expect(w.yaw(), "andando, o olhar não gira").toBeCloseTo(y0, 9);
+      if (turnedAt < 0 && Math.abs(wrapAngle(w.yaw() - y0)) > 1e-6) turnedAt = k * STEP;
+      if (w.p.place === "mesa") ended = k * STEP;
+    }
+    await expect(done).resolves.toBe(true);
+    expect(wrapAngle(w.yaw() - face)).toBeCloseTo(0, 6);
+    expect(w.pitch()).toBeCloseTo(mesa.pitch, 6);
+    const dur = autoTurnSeconds(Math.hypot(wrapAngle(face - y0), mesa.pitch - p0));
+    expect(ended - arrivedAt).toBeGreaterThan(dur - 0.1);
+    expect(ended - arrivedAt).toBeLessThan(dur + 0.1);
+    w.p.dispose();
+  });
+
+  it("ir a um lugar olhando para outro lado no caminho: a chegada não desfaz; um tremor de 1 px não conta", async () => {
+    const a = await open();
+    const done = a.p.goTo("mesa");
+    run(a.p, 0.2);
+    a.p.apply({ type: "look", dx: 600, dy: 0 });
+    a.p.update(STEP);
+    const kept = a.yaw();
+    run(a.p, 6);
+    await expect(done).resolves.toBe(true);
+    expect(a.p.place).toBe("mesa");
+    expect(a.yaw()).toBeCloseTo(kept, 9);
+    a.p.dispose();
+
+    const b = await open();
+    const mesa = b.layer.places.places.mesa;
+    const again = b.p.goTo("mesa");
+    run(b.p, 0.2);
+    b.p.apply({ type: "look", dx: 1, dy: 0 });
+    run(b.p, 6);
+    await expect(again).resolves.toBe(true);
+    expect(wrapAngle(b.yaw() - Math.atan2(-mesa.face.x, -mesa.face.z))).toBeCloseTo(0, 6);
+    b.p.dispose();
+  });
+
+  it("base 0,0016 rad/px × ajuste no mouse; o toque tem a sensibilidade dele; as teclas, nenhuma", async () => {
+    expect(PLAYER.sensitivity).toBe(0.0016);
+    const w = await open({ ...DEFAULT_SETTINGS, sensitivity: 2, touchSensitivity: 0.5 });
+    let y = w.yaw();
+    const turned = (a: Parameters<typeof w.p.apply>[0]) => {
+      w.p.apply(a);
+      w.p.update(STEP);
+      const d = w.yaw() - y;
+      y = w.yaw();
+      return d;
+    };
+    expect(turned({ type: "look", dx: -100, dy: 0 })).toBeCloseTo(0.32, 9);
+    expect(turned({ type: "look", dx: -100, dy: 0, from: "touch" })).toBeCloseTo(0.08, 9);
+    expect(turned({ type: "turn", yaw: 0.2, pitch: 0 })).toBeCloseTo(0.2, 9);
+    w.p.updateSettings({ ...DEFAULT_SETTINGS, sensitivity: 1, touchSensitivity: 2 });
+    expect(turned({ type: "look", dx: -100, dy: 0, from: "touch" })).toBeCloseTo(0.32, 9);
+    w.p.dispose();
   });
 });

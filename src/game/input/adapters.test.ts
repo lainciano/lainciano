@@ -71,7 +71,7 @@ function setup(coarse = false, extra: Partial<BindOptions> = {}): Fake {
   return fake;
 }
 
-function key(f: Fake, type: "keydown" | "keyup", code: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }> = {}) {
+function key(f: Fake, type: "keydown" | "keyup", code: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; repeat: boolean }> = {}) {
   const e = Object.assign(new Event(type, { cancelable: true }), { code, repeat: false, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods });
   f.win.dispatchEvent(e);
   return e;
@@ -442,5 +442,26 @@ describe("bindInput · fiação do toque (T12)", () => {
     const g = setup(false, { onHoldStart: () => (fine.push("start"), true) });
     pointer(g, "pointerdown", { clientX: 10, clientY: 10 });
     expect(fine).toEqual([]);
+  });
+});
+
+describe("bindInput · Shift com as setas verticais (V0.3.2, R7)", () => {
+  const moves = (f: Fake) => f.actions.filter((a) => a.type === "move");
+
+  it("Shift+↑ olha, ↑ anda: o que a tecla faz se decide ao apertar", () => {
+    const f = setup();
+    key(f, "keydown", "ShiftLeft", { shiftKey: true });
+    key(f, "keydown", "ArrowUp", { shiftKey: true });
+    key(f, "keyup", "ArrowUp", { shiftKey: true });
+    key(f, "keyup", "ShiftLeft");
+    expect(moves(f)).toEqual([]);
+    key(f, "keydown", "ArrowUp");
+    expect(moves(f).at(-1)).toEqual({ type: "move", x: 0, z: -1 });
+    // Shift com a seta já andando: segue andando (e agora rápido)
+    f.actions.length = 0;
+    key(f, "keydown", "ShiftLeft", { shiftKey: true });
+    key(f, "keydown", "ArrowUp", { shiftKey: true, repeat: true });
+    key(f, "keyup", "ArrowUp", { shiftKey: true });
+    expect(moves(f)).toEqual([{ type: "move", x: 0, z: 0 }]);
   });
 });

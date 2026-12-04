@@ -80,7 +80,7 @@ export type PhoneFlow = {
 };
 
 /** Tecla que o polegar aperta em cada passo. */
-const KEY_FOR: Record<PhoneAction["type"], PhoneKey> = { up: NAV_KEY.up, down: NAV_KEY.down, ok: NAV_KEY.ok, select: NAV_KEY.ok, back: NAV_KEY.back };
+const KEY_FOR: Record<PhoneAction["type"], PhoneKey> = { up: NAV_KEY.up, down: NAV_KEY.down, left: NAV_KEY.up, right: NAV_KEY.down, ok: NAV_KEY.ok, select: NAV_KEY.ok, back: NAV_KEY.back };
 /** O LCD não cai abaixo disto (px de altura): em janela baixa a tela sobe na fração do quadro. */
 const LCD_MIN_PX = 200;
 
@@ -207,8 +207,8 @@ export function createPhoneFlow(d: PhoneDeps): PhoneFlow {
     handle(a) {
       if (a.type === "back") return nav({ type: "back" });
       if (a.type === "nav") {
-        const dir = a.dy !== 0 ? -a.dy : a.dx;
-        return dir === 0 ? { ...NOTHING } : nav({ type: dir < 0 ? "up" : "down" });
+        if (a.dy !== 0) return nav({ type: a.dy > 0 ? "up" : "down" });
+        return a.dx === 0 ? { ...NOTHING } : nav({ type: a.dx < 0 ? "left" : "right" });
       }
       if (a.type === "interact" && a.down) return nav({ type: "ok" });
       if (a.type === "phone") {
