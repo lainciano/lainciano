@@ -238,7 +238,8 @@ function buildHitBoxes(m: Maker, root: THREE.Group, targets: Record<string, THRE
  * Brilho das caixas de acerto: guarda as malhas de cada peça antes do lote; a função devolvida (depois do lote) registra
  * a peça (as malhas que ficaram soltas nela brilham direto) e a "casca" do que o lote levou: a mesma superfície, com os
  * materiais do lote e a mesma luz assada (nenhum programa novo), montada na 1ª mira e desenhada apenas enquanto brilha.
- * Sem raio: a mira continua sendo da caixa.
+ * Mora no `root` da cena, fora dos `roots` dos objetos (senão a caixa deles cresceria depois da 1ª mira), e não tem
+ * raio: a mira continua sendo da caixa.
  */
 function prepareGlow(
   m: Maker,
@@ -255,8 +256,6 @@ function prepareGlow(
   const before = Object.entries(pieces).flatMap(([id, source]) => {
     const hit = hits[id];
     if (!hit) return [];
-    hit.updateWorldMatrix(true, false);
-    const rootToHit = hit.matrixWorld.clone().invert().multiply(root.matrixWorld);
     const meshes: Taken[] = [];
     const take = (mesh: THREE.Mesh, range?: Taken["range"]) => {
       mesh.updateWorldMatrix(true, false);
@@ -269,10 +268,10 @@ function prepareGlow(
     });
     const slice = slices[id];
     if (slice) take(slice.mesh, slice.range);
-    return [{ id, hit, source, rootToHit, meshes }];
+    return [{ id, hit, source, meshes }];
   });
   return () => {
-    for (const { id, hit, source, rootToHit, meshes } of before) {
+    for (const { id, hit, source, meshes } of before) {
       const gone = meshes.filter(({ mesh }) => !mesh.parent);
       let shell: THREE.Group | undefined;
       const build = () => {
@@ -299,14 +298,14 @@ function prepareGlow(
           const geometry = own(mergeGeometries(T, bucket.parts));
           const material = m.kit.baked(bucket.material);
           if (material.userData.bakedLight === true) bakeVertexLight(T, geometry, bake);
-          geometry.applyMatrix4(rootToHit);
           const mesh = new T.Mesh(geometry, material);
           mesh.receiveShadow = bucket.recv;
           mesh.renderOrder = 1;
           mesh.raycast = () => {};
           shell.add(mesh);
         }
-        hit.add(shell);
+        // a geometria já está no espaço do `root`, como a do lote
+        root.add(shell);
         shell.updateMatrixWorld(true);
         return shell;
       };

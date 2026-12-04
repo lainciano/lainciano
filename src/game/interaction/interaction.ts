@@ -2,7 +2,7 @@ import type * as THREE from "three";
 import type { HoldSpec, InteractiveObject } from "../layers/types";
 import type { Player } from "../player/controller";
 import type { SaveV1 } from "../save/schema";
-import { STRINGS } from "../shell/strings";
+import { ITEM_NAMES, STRINGS } from "../shell/strings";
 import { createGlow } from "./glow";
 import { createHold, holdFor, type Hold } from "./hold";
 import { aimPoint, announceTarget, cycleOrder, nextInCycle, objectVisible, promptFor, thingOf, type AnnounceKind, type PromptModel } from "./targeting";
@@ -155,7 +155,7 @@ export function createInteraction(opts: InteractionOptions): Interaction {
     const after = opts.save();
     const gone = verb.startsWith("pegar ") && (!o.enabled(after) || !objectVisible(o));
     const added = after.items.find((id) => !items.includes(id));
-    if (gone || added) ui.announce("event", `${STRINGS.stored}: ${gone ? thingOf(verb) : added}`);
+    if (gone || added) ui.announce("event", `${STRINGS.stored}: ${gone ? thingOf(verb) : (ITEM_NAMES[added!] ?? added)}`);
     if (!was && player.seated) seatId = o.id;
   };
   /** Sentado e sem outro objeto em vista: o que `E` faz é levantar. */

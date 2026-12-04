@@ -23,3 +23,12 @@ export const STRINGS = {
   panelPhone: "celular",
   panelFocus: "painel",
 } as const;
+
+/** O nome de cada item do bolso, como a região viva o diz (as camadas ainda não os têm no catálogo). */
+export const ITEM_NAMES: Readonly<Record<string, string>> = {
+  cartao: "cartão",
+  "chave-corda": "chave de corda",
+  mapa: "mapa",
+  radio: "rádio",
+  regador: "regador",
+};

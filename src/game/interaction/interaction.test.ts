@@ -610,6 +610,14 @@ describe("interação · anúncio do alvo (R22)", () => {
     expect(w.announced).toEqual(["event|guardado: rádio"]);
   });
 
+  it("item que entra no bolso sem verbo \"pegar\" é anunciado pelo nome, nunca pelo id", async () => {
+    const w = await setup();
+    const coat: InteractiveObject = { id: "casaco", place: "mesa", roots: [], material: "tecido", verb: () => "revistar o casaco", enabled: () => true, act: () => {} };
+    w.act.mockImplementationOnce(() => void w.save.patch({ items: ["cartao"] }));
+    w.it.activate(coat);
+    expect(w.announced).toEqual(["event|guardado: cartão"]);
+  });
+
   it("mira maior: o ponto fica visível também no toque", async () => {
     const w = await setup({ coarse: true, save: { settings: { ...DEFAULT_SETTINGS, bigReticle: true } } });
     w.player.placeAt("mesa");

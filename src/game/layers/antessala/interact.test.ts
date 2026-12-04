@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { silentAudio } from "../../audio/types";
 import { createGlow } from "../../interaction/glow";
 import { isCovered } from "../../interaction/targeting";
+import { ITEM_NAMES } from "../../shell/strings";
 import type { MaterialKit } from "../../render/materials";
 import { initialSave } from "../../save/schema";
 import type { SaveApi } from "../../save/store";
@@ -11,6 +12,7 @@ import type { ActApi, GameCtx, InteractiveObject, Own } from "../types";
 import { antessalaLayer } from "./index";
 import { createDoubleTap, createGaze } from "./interact";
 import { PLAQUE_AT } from "./models/walls";
+import { CLOCK_KEY } from "./puzzleClock";
 import { OBJECT_ANCHORS } from "./places";
 import { BIBLIA, cartaText, guestbookText, guestRowsFrom } from "./texts";
 
@@ -71,6 +73,34 @@ async function load(initial: Partial<ReturnType<typeof initialSave>> = {}) {
 }
 
 describe("antessala · objetos (B16)", () => {
+  it("a caixa de cada objeto é igual antes e depois do brilho (a casca fica fora dos roots)", async () => {
+    const { instance, ctx } = await load();
+    const boxes = () =>
+      instance.objects.map((o) => {
+        const box = new THREE.Box3();
+        for (const root of o.roots) box.expandByObject(root);
+        return [o.id, ...box.min.toArray(), ...box.max.toArray()];
+      });
+    ctx.scene.updateMatrixWorld(true);
+    const before = boxes();
+    const glow = createGlow(instance.objects, () => false);
+    for (const o of instance.objects) {
+      glow.set(o.id);
+      glow.update(0);
+    }
+    glow.dispose();
+    expect(boxes()).toEqual(before);
+  });
+
+  it("todo item que a Antessala dá tem nome em minúsculas e com acento para o leitor de tela", async () => {
+    const { instance, save, api, get } = await load({ puzzles: { [CLOCK_KEY]: { drawerOpen: true } } });
+    for (const id of ["chave-corda", "celular", "carta", "casaco", "radio", "regador", "shape"]) get(id).act(api);
+    instance.update(0.5, 0.5);
+    const given = save.get().items;
+    expect([...given].sort()).toEqual(["cartao", "chave-corda", "mapa", "radio", "regador"]);
+    expect(given.map((id) => ITEM_NAMES[id]).sort()).toEqual(["cartão", "chave de corda", "mapa", "regador", "rádio"].sort());
+  });
+
   it("todo objeto interativo da camada tem materialCount ≥ 1 no brilho", async () => {
     const { instance } = await load();
     const glow = createGlow(instance.objects, () => false);
