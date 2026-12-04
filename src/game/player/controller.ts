@@ -129,6 +129,8 @@ export type Player = {
    * corte com escurecer. `seconds` 0 = na hora, sem escurecer (fotos, debug).
    */
   lookAt(x: number, y: number, z: number, seconds?: number): void;
+  /** O olhar chega de frente a (x, z)? Em pé, sempre; sentado, só dentro do limite de lado do assento (R9). */
+  canFace(x: number, z: number): boolean;
   /** Movimento reduzido em vigor: o ajuste do jogo, ou o sistema (reativo). */
   readonly reduced: boolean;
   /** Ajustes mudaram (balanço, sensibilidade): as mãos e a câmera seguem na hora (o celular chama, T11). */
@@ -728,6 +730,7 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
     get seated() {
       return seated;
     },
+    canFace: (x, z) => !seated || !outsideSeat({ yaw: yawOf(x - pos.x, z - pos.z), pitch: 0 }, seatFront),
     apply(a) {
       if (disposed) return;
       switch (a.type) {

@@ -15,7 +15,7 @@ import { aimPoint, announceTarget, cycleOrder, nextInCycle, objectVisible, promp
  * - `E` com alvo age (ou começa o segurar, se o objeto é de segurar); `E` sem alvo ao alcance faz o ciclo, `Q`
  *   sempre faz: o olhar vira para o próximo objeto do lugar (habilitado, visível, não encoberto).
  * - Sentado (R9): sem outro objeto mirado, o aviso é "levantar" e `E` levanta (o próprio assento conta como "nenhum"); `Q`
- *   segue ciclando. No toque quem levanta é o botão da casca.
+ *   segue ciclando, só pelo que o olhar sentado alcança (o resto é pulado). No toque quem levanta é o botão da casca.
  * - Leitor de tela (R22): o alvo só é anunciado quando chega por Q/E (ciclo) ou pela lista de lugares (`arrived`);
  *   olhar por conta própria no meio do caminho cancela. Pegar um objeto também é anunciado.
  * - "Tocar duas vezes" (controles R24): o 1º E (ou toque) começa e o anel enche sozinho; o 2º cancela. O aviso mostra
@@ -43,7 +43,7 @@ export type InteractionUi = {
 export type InteractionOptions = {
   three: typeof THREE;
   camera: THREE.Camera;
-  player: Pick<Player, "aimedId" | "aimTarget" | "place" | "lookAt" | "reduced" | "seated" | "setSeated">;
+  player: Pick<Player, "aimedId" | "aimTarget" | "place" | "lookAt" | "canFace" | "reduced" | "seated" | "setSeated">;
   objects: readonly InteractiveObject[];
   save: () => SaveV1;
   /** Aciona o objeto (a casca monta o `ActApi`). */
@@ -197,15 +197,23 @@ export function createInteraction(opts: InteractionOptions): Interaction {
     hold.press();
   };
 
-  const face = (o: InteractiveObject) => {
+  /** O ponto do objeto que o centro da tela acerta, daqui (fica em `point`). */
+  const pointOf = (o: InteractiveObject) => {
     opts.camera.getWorldPosition(eye);
-    aimPoint(three, raycaster, eye, objects, o, opts.save(), point);
+    return aimPoint(three, raycaster, eye, objects, o, opts.save(), point);
+  };
+  const face = (o: InteractiveObject) => {
+    pointOf(o);
     player.lookAt(point.x, point.y, point.z);
   };
 
   const cycle = () => {
     if (disposed || panel) return;
-    const order = cycleOrder(objects, player.place, opts.save(), objectVisible);
+    const order = cycleOrder(objects, player.place, opts.save(), objectVisible).filter((id) => {
+      // sentado, o que fica além do limite do olhar é pulado: o giro pararia na borda, mirando parede (R9)
+      pointOf(byId(id)!);
+      return player.canFace(point.x, point.z);
+    });
     const next = nextInCycle(order, lastCycled);
     const o = byId(next);
     if (!o) {

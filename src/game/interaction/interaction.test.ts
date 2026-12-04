@@ -569,6 +569,49 @@ describe("interação · sentado: levantar (V0.3.1, R9)", () => {
   });
 });
 
+describe("interação · Q sentado pula o que fica atrás do assento (R9)", () => {
+  /** Três objetos em volta do lugar da mesa, a `deg` graus da frente do assento (−z), a 1 m, na altura do olho sentado. */
+  async function around(...degs: number[]) {
+    const w = await setup();
+    w.player.placeAt("mesa");
+    const { x, z } = w.player.position;
+    const objects = degs.map((deg) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), new THREE.MeshPhongMaterial());
+      const a = (deg * Math.PI) / 180;
+      mesh.position.set(x - Math.sin(a), 1, z - Math.cos(a));
+      w.scene.add(mesh);
+      return { id: `a${deg}`, place: "mesa", roots: [mesh], material: "madeira", verb: () => "olhar", enabled: () => true, act: () => {} } as InteractiveObject;
+    });
+    w.scene.updateMatrixWorld(true);
+    const notices: unknown[] = [];
+    const it = createInteraction({ three: THREE, camera: w.camera, player: w.player, objects, save: w.save.get, act: () => {}, ui: { prompt() {}, reticle() {}, picked() {}, announce() {}, notice: (n) => notices.push(n) } });
+    w.player.setSeated(true, undefined, { x: 0, z: -1 });
+    w.step(1);
+    const cycle = () => {
+      it.cycle();
+      w.step(1);
+      return it.state().lastCycled;
+    };
+    return { ...w, cycle, notices, yaw: () => w.camera.rotation.y };
+  }
+
+  it("o ciclo percorre só os alvos dentro dos ±100° da frente", async () => {
+    const w = await around(60, 150, -80, -130);
+    expect([w.cycle(), w.cycle(), w.cycle()]).toEqual(["a60", "a-80", "a60"]);
+    expect(w.player.seated).toBe(true);
+  });
+
+  it("sem nenhum alvo dentro do limite, a câmera não gira; em pé o ciclo volta a alcançar todos", async () => {
+    const w = await around(150, -130);
+    const before = w.yaw();
+    expect(w.cycle()).toBeNull();
+    expect(w.yaw()).toBeCloseTo(before, 6);
+    expect(w.notices).toEqual([{ kind: "nothing" }]);
+    w.player.setSeated(false);
+    expect(w.cycle()).toBe("a150");
+  });
+});
+
 describe("interação · anúncio do alvo (R22)", () => {
   it("região viva: anuncia após Q; não anuncia ao mover o mouse", async () => {
     const w = await setup();
