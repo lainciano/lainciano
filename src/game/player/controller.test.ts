@@ -1143,3 +1143,94 @@ describe("controlador · campo de visão", () => {
     expect([...seen]).toEqual([fov]);
   });
 });
+
+describe("controlador · ajustes de movimento e controles (V0.3.6b)", () => {
+  it("movimento 'reduzido' no jogo vale mesmo com o sistema em completo", async () => {
+    const { engine, layer } = await world();
+    const p = createPlayer(engine, layer, { ...DEFAULT_SETTINGS, motion: "reduced" });
+    expect(p.reduced).toBe(true);
+    expect(p.hands.state().reduced).toBe(true);
+    p.updateSettings(DEFAULT_SETTINGS);
+    expect(p.reduced).toBe(false);
+    p.updateSettings({ ...DEFAULT_SETTINGS, motion: "reduced" });
+    expect(p.reduced).toBe(true);
+    p.dispose();
+  });
+
+  it("movimento 'completo' no jogo vence o sistema em reduzido", async () => {
+    const g = globalThis as { window?: unknown };
+    const before = g.window;
+    g.window = { matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) };
+    try {
+      const { engine, layer } = await world();
+      const p = createPlayer(engine, layer, DEFAULT_SETTINGS);
+      expect(p.reduced).toBe(true);
+      p.updateSettings({ ...DEFAULT_SETTINGS, motion: "full" });
+      expect(p.reduced).toBe(false);
+      p.dispose();
+    } finally {
+      g.window = before;
+    }
+  });
+
+  it("inverter vertical troca o sinal do olhar do mouse e do dedo, não o das teclas", async () => {
+    const { engine, layer, camera } = await world();
+    const p = createPlayer(engine, layer, { ...DEFAULT_SETTINGS, invertY: true });
+    p.placeAt("entrada");
+    for (const a of [{ type: "look", dx: 0, dy: 100 }, { type: "look", dx: 0, dy: 100, from: "touch" }] as const) {
+      const before = camera.rotation.x;
+      p.apply(a);
+      p.update(0.05);
+      expect(camera.rotation.x).toBeGreaterThan(before);
+    }
+    const before = camera.rotation.x;
+    p.apply({ type: "turn", yaw: 0, pitch: -0.1 });
+    p.update(0.05);
+    expect(camera.rotation.x).toBeLessThan(before);
+    p.dispose();
+  });
+
+  it("andar rápido 'alternar': um aperto liga, soltar não desliga, o próximo desliga; voltar a 'segurar' solta", async () => {
+    const { engine, layer } = await world();
+    const p = createPlayer(engine, layer, { ...DEFAULT_SETTINGS, sprintMode: "toggle" });
+    const speed = () => {
+      p.placeAt("entrada");
+      p.apply({ type: "move", x: 0, z: -1 });
+      run(p, 0.25);
+      const a = p.position;
+      run(p, 0.2);
+      const b = p.position;
+      p.apply({ type: "move", x: 0, z: 0 });
+      return Math.hypot(b.x - a.x, b.z - a.z) / 0.2;
+    };
+    p.apply({ type: "run", on: true });
+    p.apply({ type: "run", on: false });
+    expect(speed()).toBeCloseTo(PLAYER.run, 1);
+    p.apply({ type: "run", on: true });
+    p.apply({ type: "run", on: false });
+    expect(speed()).toBeCloseTo(PLAYER.walk, 1);
+    p.apply({ type: "run", on: true });
+    p.updateSettings(DEFAULT_SETTINGS);
+    expect(speed()).toBeCloseTo(PLAYER.walk, 1);
+    p.dispose();
+  });
+
+  it("inércia da mão desligada: virar não mexe a mão", async () => {
+    const { engine, layer } = await world();
+    const p = createPlayer(engine, layer, { ...DEFAULT_SETTINGS, inertia: false });
+    p.placeAt("entrada");
+    run(p, 0.5);
+    for (let i = 0; i < 6; i++) {
+      p.apply({ type: "turn", yaw: 0.1, pitch: 0 });
+      p.update(0.05);
+    }
+    expect(p.hands.state().inertia).toEqual({ yaw: 0, pitch: 0 });
+    p.updateSettings(DEFAULT_SETTINGS);
+    for (let i = 0; i < 6; i++) {
+      p.apply({ type: "turn", yaw: 0.1, pitch: 0 });
+      p.update(0.05);
+    }
+    expect(Math.abs(p.hands.state().inertia.yaw)).toBeGreaterThan(0.02);
+    p.dispose();
+  });
+});

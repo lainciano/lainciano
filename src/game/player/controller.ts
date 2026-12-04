@@ -9,6 +9,7 @@ import { nearestPlace, pathBetween, type Place } from "../world/places";
 import { coneHit, pickTarget, rayHit, touchHit, type AimDeps, type Target } from "../interaction/targeting";
 import { createStepClock, GAIT_SPEED, strideLength, type Gait } from "../audio/footsteps";
 import { surfaceAt } from "../world/surfaces";
+import { motionReduced, systemReducedMotion } from "../runtime/motion";
 import { clampSeatLook, outsideSeat } from "../runtime/seat";
 import { createAim, stepAim } from "./aim";
 import { createHands, type Hands, type HandsUpdate } from "./hands";
@@ -126,7 +127,7 @@ export type Player = {
    * corte com escurecer. `seconds` 0 = na hora, sem escurecer (fotos, debug).
    */
   lookAt(x: number, y: number, z: number, seconds?: number): void;
-  /** `prefers-reduced-motion` do sistema (reativo). */
+  /** Movimento reduzido em vigor: o ajuste do jogo, ou o sistema (reativo). */
   readonly reduced: boolean;
   /** Ajustes mudaram (balanço, sensibilidade): as mãos e a câmera seguem na hora (o celular chama, T11). */
   updateSettings(s: Settings): void;
@@ -141,8 +142,6 @@ export type Player = {
 
 /** Um giro automático em curso: de onde parte, quanto gira e em quanto tempo. */
 type Turning = { y0: number; dy: number; p0: number; dp: number; t: number; dur: number };
-
-const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
 /** Controles R4: giro automático leva `max(0,35 s; ângulo / 4 rad/s)`, com teto de 0,9 s. */
 export function autoTurnSeconds(angle: number): number {
@@ -193,9 +192,14 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
   const { three: T, camera, kit, scene } = engine;
   const graph = layer.places;
   const boxes = layer.colliders;
-  // Movimento reduzido reativo: a preferência do sistema pode mudar com o jogo aberto, e o ajuste de balanço
-  // chega por `updateSettings`. `reduced` vale para a câmera e as viagens; as mãos recebem `reduced || !bob`.
-  let reduced = prefersReducedMotion();
+  // Movimento reduzido reativo: a preferência do sistema pode mudar com o jogo aberto, e os ajustes de movimento e de
+  // balanço chegam por `updateSettings`. `reduced` vale para a câmera e as viagens; as mãos recebem `reduced || !bob`.
+  let systemReduced = systemReducedMotion();
+  let motion = settings.motion;
+  let reduced = motionReduced(motion, systemReduced);
+  let inertiaSetting = settings.inertia;
+  let invertY = settings.invertY;
+  let sprintToggle = settings.sprintMode === "toggle";
   let bobSetting = settings.bob;
   // A lanterna começa acesa, como no protótipo 7 aprovado (F apaga). Balanço desligado nos ajustes conta como
   // movimento reduzido para as mãos (sem ociosa nem balanço).
@@ -216,7 +220,8 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
   };
   const media = typeof window !== "undefined" ? window.matchMedia?.("(prefers-reduced-motion: reduce)") : undefined;
   const onMedia = (e: MediaQueryListEvent) => {
-    reduced = e.matches;
+    systemReduced = e.matches;
+    reduced = motionReduced(motion, systemReduced);
     refreshMotion();
   };
   media?.addEventListener?.("change", onMedia);
@@ -232,7 +237,7 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
   let eye: number = PLAYER.eye;
   let place: string | null = null;
   let move = { x: 0, z: 0 };
-  /** Shift segurado; correr de fato é `runHeld && !crouch` (soltar o C com Shift ainda apertado volta a correr). */
+  /** Shift segurado (ou ligado, em "alternar"); correr de fato é `runHeld && !crouch` (soltar o C com Shift ainda apertado volta a correr). */
   let runHeld = false;
   let crouch = false;
   /** Sentado no sofá (B16): olho baixo até andar. `seatFront` é o yaw da frente do assento (limite do olhar, R9). */
@@ -600,6 +605,15 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
     },
     updateSettings(next) {
       bobSetting = next.bob;
+      motion = next.motion;
+      reduced = motionReduced(motion, systemReduced);
+      inertiaSetting = next.inertia;
+      invertY = next.invertY;
+      // trocar o modo solta o passo apertado: um "alternar" ligado não fica preso
+      if ((next.sprintMode === "toggle") !== sprintToggle) {
+        sprintToggle = !sprintToggle;
+        runHeld = false;
+      }
       sens = PLAYER.sensitivity * next.sensitivity;
       touchSens = PLAYER.sensitivity * next.touchSensitivity;
       refreshMotion();
@@ -672,7 +686,7 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
       // mouse travado e do arraste); sem referência (1º quadro, teleporte) ou com a câmera fixada pelo debug, zero
       handsIn.yawRate = 0;
       handsIn.pitchRate = 0;
-      if (lookKnown && !pose && dt > 0) {
+      if (inertiaSetting && lookKnown && !pose && dt > 0) {
         const dy = angDiff(yaw, lookPrev.yaw);
         const dp = pitch - lookPrev.pitch;
         if (Math.abs(dy) < LOOK_JUMP && Math.abs(dp) < LOOK_JUMP) {
@@ -717,14 +731,15 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
           return;
         case "look": {
           const k = a.from === "touch" ? touchSens : sens;
-          lookBy(-a.dx * k, -a.dy * k);
+          lookBy(-a.dx * k, (invertY ? a.dy : -a.dy) * k);
           return;
         }
         case "turn":
           lookBy(a.yaw, a.pitch);
           return;
         case "run":
-          runHeld = a.on;
+          if (!sprintToggle) runHeld = a.on;
+          else if (a.on) runHeld = !runHeld;
           return;
         case "crouch":
           crouch = a.on;

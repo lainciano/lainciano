@@ -1,5 +1,6 @@
 // `zod/mini` (mesmo pacote zod 4, API funcional): menos código no chunk do jogo. O save só usa `success`, nunca a mensagem.
 import * as z from "zod/mini";
+import { DEFAULT_SETTINGS } from "./defaults";
 
 /** Camadas do jogo. A T7 reaproveita este tipo (hoje só as duas da Fase 1A). */
 export type LayerId = "cinza" | "antessala";
@@ -24,24 +25,19 @@ const settingsSchema = z.object({
   holdMode: z._default(z.enum(["hold", "toggle"]), "hold"),
   /** V0.3.6a: predefinição de teclas, "padrão WASD" ou "setas, uma mão" (controles §5.4). */
   keyPreset: z._default(z.enum(["wasd", "arrows"]), "wasd"),
+  /** V0.3.6b: "movimento: seguir o sistema / completo / reduzido" (controles §5.4); ver runtime/motion.ts. */
+  motion: z._default(z.enum(["system", "full", "reduced"]), "system"),
+  /** V0.3.6b: inércia da mão ao virar (T14); com o balanço desligado ou movimento reduzido ela já é zero. */
+  inertia: z._default(z.boolean(), true),
+  /** V0.3.6b: inverte o eixo vertical do olhar por mouse e toque (as teclas não mudam). */
+  invertY: z._default(z.boolean(), false),
+  /** V0.3.6b: "andar rápido: segurar / alternar" (controles R24). */
+  sprintMode: z._default(z.enum(["hold", "toggle"]), "hold"),
 });
 
 export type Settings = z.infer<typeof settingsSchema>;
 
-export const DEFAULT_SETTINGS: Settings = {
-  // 95° na horizontal de 16:9 (R5)
-  fov: 63.1,
-  bob: true,
-  scares: true,
-  subtitles: true,
-  quality: "auto",
-  sensitivity: 1,
-  volume: 1,
-  touchSensitivity: 1,
-  bigReticle: false,
-  holdMode: "hold",
-  keyPreset: "wasd",
-};
+export { DEFAULT_SETTINGS };
 
 // Sem `.strict()`: campos extras são ignorados para tolerar versões futuras da mesma major.
 const saveV1Schema = z.object({

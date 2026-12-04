@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Line, LayerPuzzle } from "../layers/types";
 import { initialSave, type SaveV1 } from "../save/schema";
-import { createHintDriver, HINT_GAP, hintClockRuns, hintGapFrom } from "./hints";
+import { createHintDriver, HINT_TIMING, hintClockRuns, hintGapFrom } from "./hints";
 
 /** Puzzle de mentira: as pistas dadas e os passos moram no "save" (como na camada). */
 function world(start: { given?: number; steps?: number; solved?: boolean } = {}) {
@@ -25,8 +25,7 @@ const tick = (d: ReturnType<typeof createHintDriver>, seconds: number, active = 
 };
 
 describe("escada de pistas na sessão", () => {
-  it("hintgap só vale com debug, e só número positivo; sem pedido devolve null (a escada usa o padrão; o de HINT_GAP é 60 s)", () => {
-    expect(HINT_GAP).toBe(60);
+  it("hintgap só vale com debug, e só número positivo; sem pedido devolve null (a escada usa o padrão)", () => {
     expect(hintGapFrom("", true)).toBeNull();
     expect(hintGapFrom("?hintgap=60", true)).toBe(60);
     expect(hintGapFrom("?debug=1&hintgap=2", true)).toBe(2);
@@ -83,6 +82,35 @@ describe("escada de pistas na sessão", () => {
     for (let t = 0; t < 20; t += 0.05) d.update(0.05, hintClockRuns("walk", true));
     expect(w.state.given).toBe(0);
     expect(w.said).toEqual([]);
+  });
+
+  it("pistas: 1ª aos 150 s de jogo andando, 2ª aos 270 s; painel aberto não conta", () => {
+    expect(HINT_TIMING).toEqual({ first: 150, next: 120 });
+    const w = world();
+    const d = createHintDriver(w.puzzle, w.save, HINT_TIMING, (l) => w.said.push(l));
+    const play = (seconds: number, mode = "walk") => {
+      for (let t = 0; t < seconds; t += 1) d.update(1, hintClockRuns(mode, false));
+    };
+    play(149);
+    play(600, "read");
+    play(600, "phone");
+    expect(w.said).toEqual([]);
+    play(1);
+    expect(w.said.map((l) => l.text)).toEqual(["p1"]);
+    play(119);
+    play(600, "examine");
+    expect(w.said).toHaveLength(1);
+    play(1);
+    expect(w.said.map((l) => l.text)).toEqual(["p1", "p2"]);
+    play(120);
+    expect(w.said.map((l) => l.text)).toEqual(["p1", "p2", "p3"]);
+  });
+
+  it("recarregar com uma pista dada: a seguinte vem em 120 s, não em 150", () => {
+    const w = world({ given: 1 });
+    const d = createHintDriver(w.puzzle, w.save, HINT_TIMING, (l) => w.said.push(l));
+    for (let t = 0; t < 120; t += 1) d.update(1, true);
+    expect(w.said.map((l) => l.text)).toEqual(["p2"]);
   });
 
   describe("puzzle opcional (`ready` e `voice`)", () => {

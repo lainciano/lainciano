@@ -1,5 +1,5 @@
 import type { LayerPuzzle, Line } from "../layers/types";
-import { createHintLadder } from "../puzzles/hints";
+import { createHintLadder, type HintGap } from "../puzzles/hints";
 import type { SaveV1 } from "../save/schema";
 
 /**
@@ -9,10 +9,10 @@ import type { SaveV1 } from "../save/schema";
  * grava que ela saiu (recarregar não repete; a 3ª libera o forçar). Resolvido, a escada para.
  */
 
-/** Intervalo entre pistas no jogo (s). `?debug=1&hintgap=2` acelera para teste. */
-export const HINT_GAP = 60;
+/** Ritmo das pistas no jogo (s): a 1ª aos 150, as seguintes a cada 120 (pendência #5, proposta). `?debug=1&hintgap=2` acelera para teste. */
+export const HINT_TIMING = { first: 150, next: 120 } as const;
 
-/** O intervalo pedido por `?hintgap=N` (só com debug), ou `null`: sem pedido a escada usa o padrão do puzzle (ou `HINT_GAP`). */
+/** O intervalo pedido por `?hintgap=N` (só com debug), ou `null`: sem pedido a escada usa o padrão do puzzle (ou `HINT_TIMING`). */
 export function hintGapFrom(search: string, debug: boolean): number | null {
   if (!debug) return null;
   const raw = new URLSearchParams(search).get("hintgap");
@@ -27,7 +27,7 @@ export function hintClockRuns(mode: string, paused: boolean): boolean {
 
 export type HintDriver = { update(dt: number, active: boolean): void };
 
-export function createHintDriver(puzzle: LayerPuzzle, save: () => SaveV1, gap: number, say: (l: Line) => void): HintDriver {
+export function createHintDriver(puzzle: LayerPuzzle, save: () => SaveV1, gap: HintGap, say: (l: Line) => void): HintDriver {
   const ladder = createHintLadder(puzzle.hints, gap, puzzle.given(save()));
   let steps = puzzle.steps(save());
   return {

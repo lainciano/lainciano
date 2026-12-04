@@ -315,7 +315,7 @@ describe("exame · aberto sob o brilho (ordem da sessão)", () => {
     for (const phase of [0, 0.29, 0.57, 0.91]) {
       const w = await cinzaWorld();
       const player = createPlayer(w.engine, w.layer, DEFAULT_SETTINGS, { save: w.save.get, still: true });
-      const it = createInteraction({ three: THREE, camera: w.camera, player, objects: w.layer.objects, save: w.save.get, act: () => {}, ui: { prompt() {}, reticle() {}, notice() {}, announce() {} } });
+      const it = createInteraction({ three: THREE, camera: w.camera, player, objects: w.layer.objects, save: w.save.get, act: () => {}, ui: { prompt() {}, reticle() {}, notice() {}, picked() {}, announce() {} } });
       const ex = createExamine(w.engine);
       player.placeAt("mesa");
       const note = w.layer.objects.find((o) => o.id === "bilhete") as InteractiveObject;

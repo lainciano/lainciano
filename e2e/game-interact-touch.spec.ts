@@ -10,7 +10,7 @@ type CriptaWindow = Window & { __cripta?: { aimAt(id: string): boolean; renderer
 test.describe.configure({ timeout: 120_000 });
 test.skip(({ isMobile }) => !isMobile, "só no projeto mobile (ponteiro grosso)");
 
-async function openAt(page: Page, place: string, extra: Partial<ReturnType<typeof initialSave>> = {}) {
+async function openAt(page: Page, place: string, extra: Partial<ReturnType<typeof initialSave>> = {}, url = "/?jogo=1&debug=1&camada=cinza") {
   await page.route("**/api/run", (route) =>
     route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ runId: "e2e", issuedAt: 0, token: "e2e" }) }));
   const save = { ...initialSave(0), place, ...extra };
@@ -18,7 +18,7 @@ async function openAt(page: Page, place: string, extra: Partial<ReturnType<typeo
     localStorage.setItem("lainciano:som:v1", "off");
     localStorage.setItem("lainciano:jogo:save:v1", json);
   }, JSON.stringify(save));
-  await page.goto("/?jogo=1&debug=1&camada=cinza");
+  await page.goto(url);
   await page.waitForLoadState("networkidle");
   await expect(page.locator("[data-game-loading]")).toHaveCount(0, { timeout: 30_000 });
   await expect.poll(() => page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.renderer.frames ?? 0), { timeout: 30_000 }).toBeGreaterThan(3);
@@ -86,4 +86,25 @@ test("\"tocar duas vezes\" no toque: um toque na porta enche o anel sozinho até
   await openAt(page, "porta", { puzzles: { cinza: { hints: 3 } }, settings: { ...initialSave(0).settings, holdMode: "toggle" } });
   await aimAndTap(page, "porta");
   await expect(page.locator("[data-game-line]")).toContainText("A fechadura estala e cede", { timeout: 60_000 });
+});
+
+test("pegar o rádio: o aviso no alto traz só o nome e some sozinho (V0.3.6b)", async ({ page }) => {
+  // o aviso dura 2,4 s: um observador anota o que apareceu e quando saiu, sem depender do ritmo da sonda
+  await page.addInitScript(() => {
+    const log: { text: string; at: number; gone?: number }[] = [];
+    (window as unknown as { __pickups: typeof log }).__pickups = log;
+    new MutationObserver(() => {
+      const el = document.querySelector("[data-game-pickup]");
+      const last = log.at(-1);
+      if (el && (!last || last.gone)) log.push({ text: el.textContent ?? "", at: performance.now() });
+      else if (!el && last && !last.gone) last.gone = performance.now();
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await openAt(page, "sofa", {}, "/?jogo=1&debug=1");
+  await aimAndTap(page, "radio");
+  const pickups = () => page.evaluate(() => (window as unknown as { __pickups: { text: string; at: number; gone?: number }[] }).__pickups);
+  await expect.poll(async () => (await pickups())[0]?.gone ?? 0, { timeout: 60_000 }).toBeGreaterThan(0);
+  const [first] = await pickups();
+  expect(first.text).toBe("rádio");
+  expect(first.gone! - first.at).toBeGreaterThanOrEqual(2300);
 });

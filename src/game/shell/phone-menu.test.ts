@@ -97,7 +97,7 @@ describe("celular · ajustes", () => {
   const ajustes = () => run(openPhone(DATA), "up", "ok");
 
   it("lista os ajustes e o sair do jogo", () => {
-    expect(rowIds(ajustes())).toEqual(["volume", "fov", "bob", "scares", "subtitles", "quality", "sensitivity", "exit"]);
+    expect(rowIds(ajustes())).toEqual(["volume", "fov", "quality", "motion", "bob", "inertia", "sensitivity", "touchSensitivity", "invertY", "holdMode", "sprintMode", "keyPreset", "scares", "subtitles", "restore", "reading", "exit"]);
   });
 
   it("ok gira o valor e devolve os ajustes inteiros (save.patch com o valor completo); o celular segue no mesmo item", () => {
@@ -128,7 +128,7 @@ describe("celular · ajustes", () => {
     expect(cycleSetting(DEFAULT_SETTINGS, "subtitles").subtitles).toBe(false);
     expect(cycleSetting(DEFAULT_SETTINGS, "scares").scares).toBe(false);
     expect(cycleSetting(DEFAULT_SETTINGS, "volume").volume).toBe(0);
-    expect(cycleSetting({ ...DEFAULT_SETTINGS, volume: 0 }, "volume").volume).toBe(0.25);
+    expect(cycleSetting({ ...DEFAULT_SETTINGS, volume: 0 }, "volume").volume).toBe(0.1);
     expect(cycleSetting(DEFAULT_SETTINGS, "sensitivity").sensitivity).toBe(1.1);
   });
 
@@ -152,8 +152,7 @@ describe("celular · dados novos com o celular aberto", () => {
 describe("celular · sensibilidade volta e avança (V0.3.2, R6)", () => {
   const onSensitivity = (sensitivity = 1) => {
     let s = run(openPhone({ ...DATA, settings: { ...DEFAULT_SETTINGS, sensitivity } }), "up", "ok");
-    s = phoneReducer(s, { type: "up" });
-    s = phoneReducer(s, { type: "up" });
+    s = { ...s, index: phoneRows(s).findIndex((r) => r.id === "sensitivity") };
     expect(phoneRows(s)[s.index]).toMatchObject({ id: "sensitivity" });
     return s;
   };
@@ -177,8 +176,66 @@ describe("celular · sensibilidade volta e avança (V0.3.2, R6)", () => {
     expect(phoneReducer(onSensitivity(1.25), { type: "right" }).data.settings.sensitivity).toBe(1.3);
   });
 
-  it("fora da sensibilidade, ← e → andam na lista como antes", () => {
+  it("fora dos ajustes, ← e → andam na lista como antes", () => {
     expect(phoneReducer(openPhone(DATA), { type: "right" }).index).toBe(1);
     expect(phoneReducer(openPhone(DATA), { type: "left" }).index).toBe(4);
+  });
+});
+
+describe("celular · ajustes que voltam (V0.3.6b, controles §5.4)", () => {
+  const on = (id: string, settings = DEFAULT_SETTINGS) => {
+    const s = run(openPhone({ ...DATA, settings }), "up", "ok");
+    const index = phoneRows(s).findIndex((r) => r.id === id);
+    expect(index, id).toBeGreaterThanOrEqual(0);
+    return { ...s, index };
+  };
+  const turn = (id: string, type: "left" | "right", settings = DEFAULT_SETTINGS) => phoneReducer(on(id, settings), { type }).data.settings;
+
+  it("ajustes giram para os dois lados; restaurar devolve os padrões do schema", () => {
+    expect(turn("volume", "left").volume).toBe(0.9);
+    expect(turn("volume", "right", { ...DEFAULT_SETTINGS, volume: 0.5 }).volume).toBe(0.6);
+    expect(turn("fov", "left").fov).toBe(58.7);
+    expect(turn("fov", "right").fov).toBe(67.7);
+    expect(turn("quality", "left").quality).toBe(240);
+    expect(turn("quality", "right").quality).toBe(480);
+    expect(turn("motion", "right").motion).toBe("full");
+    expect(turn("motion", "left").motion).toBe("reduced");
+    expect(turn("touchSensitivity", "left").touchSensitivity).toBe(0.9);
+    expect(turn("touchSensitivity", "right").touchSensitivity).toBe(1.1);
+    for (const type of ["left", "right"] as const) {
+      expect(turn("bob", type).bob).toBe(false);
+      expect(turn("inertia", type).inertia).toBe(false);
+      expect(turn("invertY", type).invertY).toBe(true);
+      expect(turn("scares", type).scares).toBe(false);
+      expect(turn("holdMode", type).holdMode).toBe("toggle");
+      expect(turn("sprintMode", type).sprintMode).toBe("toggle");
+      expect(turn("keyPreset", type).keyPreset).toBe("arrows");
+    }
+    // restaurar: tudo volta ao padrão, inclusive o que não tem linha
+    const changed = { ...DEFAULT_SETTINGS, fov: 50.5, volume: 0.2, motion: "reduced" as const, invertY: true, holdMode: "toggle" as const, keyPreset: "arrows" as const, bigReticle: true };
+    const s = phoneReducer(on("restore", changed), { type: "ok" });
+    expect(s.effect).toEqual({ kind: "settings", settings: DEFAULT_SETTINGS });
+    expect(s.closed).toBe(false);
+    expect(DEFAULT_SETTINGS).toMatchObject({ motion: "system", inertia: true, invertY: false, sprintMode: "hold" });
+  });
+
+  it("faixas param nas pontas (volume, campo de visão, sensibilidade do toque); ok dá a volta", () => {
+    expect(turn("volume", "right").volume).toBe(1);
+    expect(turn("volume", "left", { ...DEFAULT_SETTINGS, volume: 0 }).volume).toBe(0);
+    expect(turn("fov", "right", { ...DEFAULT_SETTINGS, fov: 72.5 }).fov).toBe(72.5);
+    expect(turn("fov", "left", { ...DEFAULT_SETTINGS, fov: 50.5 }).fov).toBe(50.5);
+    expect(turn("touchSensitivity", "left", { ...DEFAULT_SETTINGS, touchSensitivity: 0.5 }).touchSensitivity).toBe(0.5);
+    expect(turn("touchSensitivity", "right", { ...DEFAULT_SETTINGS, touchSensitivity: 2 }).touchSensitivity).toBe(2);
+    expect(cycleSetting({ ...DEFAULT_SETTINGS, touchSensitivity: 2 }, "touchSensitivity").touchSensitivity).toBe(0.5);
+  });
+
+  it("nas linhas de ação (restaurar, modo leitura, sair) ← e → andam na lista", () => {
+    const s = on("reading");
+    expect(phoneReducer(s, { type: "right" }).index).toBe(s.index + 1);
+    expect(phoneReducer(s, { type: "left" }).index).toBe(s.index - 1);
+  });
+
+  it("modo leitura: efeito próprio e o celular fecha", () => {
+    expect(phoneReducer(on("reading"), { type: "ok" })).toMatchObject({ closed: true, effect: { kind: "reading" } });
   });
 });

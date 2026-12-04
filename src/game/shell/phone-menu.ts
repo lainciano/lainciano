@@ -1,4 +1,5 @@
 import { FOV_STEPS_H, horizontalSetting, verticalFromHorizontal } from "../runtime/fov";
+import { DEFAULT_SETTINGS } from "../save/defaults";
 import type { Settings } from "../save/schema";
 
 /**
@@ -10,8 +11,9 @@ import type { Settings } from "../save/schema";
  * - Listas (mensagens, itens, mapa, arquivo): ok numa mensagem ou num item mostra o detalhe (voltar devolve à lista
  *   no mesmo item); ok num documento pede a leitura (o leitor abre por cima e, ao fechar, o celular está aqui de
  *   novo, na mesma tela e item); ok num lugar do mapa leva até ele e fecha.
- * - `ajustes`: ok gira o valor e devolve os ajustes inteiros (o save funde `settings` por substituição); na
- *   sensibilidade, esquerda e direita voltam e avançam um degrau e param nas pontas; "sair do jogo" fecha.
+ * - `ajustes` (controles §5.4): ok avança o valor (dando a volta) e devolve os ajustes inteiros (o save funde
+ *   `settings` por substituição); esquerda e direita voltam e avançam um degrau (as faixas param nas pontas, as
+ *   escolhas giram). "restaurar padrão" devolve os padrões; "modo leitura" e "sair do jogo" fecham.
  * - Cima/baixo dão a volta. O efeito vale só para o passo que o criou.
  */
 
@@ -31,13 +33,28 @@ export type PhoneData = {
   settings: Settings;
 };
 
-export type SettingKey = "volume" | "fov" | "bob" | "scares" | "subtitles" | "quality" | "sensitivity";
+export type SettingKey =
+  | "volume"
+  | "fov"
+  | "quality"
+  | "motion"
+  | "bob"
+  | "inertia"
+  | "sensitivity"
+  | "touchSensitivity"
+  | "invertY"
+  | "holdMode"
+  | "sprintMode"
+  | "keyPreset"
+  | "scares"
+  | "subtitles";
 
 export type PhoneEffect =
   | { kind: "settings"; settings: Settings }
   | { kind: "read"; doc: string }
   | { kind: "readMessage"; id: string }
   | { kind: "goTo"; place: string }
+  | { kind: "reading" }
   | { kind: "exit" };
 
 export type PhoneState = {
@@ -59,51 +76,73 @@ export type PhoneRow =
   | { id: `doc:${string}`; kind: "doc"; target: string }
   | { id: `place:${string}`; kind: "place"; target: string }
   | { id: SettingKey; kind: "setting"; value: Settings[SettingKey] }
+  | { id: "restore"; kind: "restore" }
+  | { id: "reading"; kind: "reading" }
   | { id: "exit"; kind: "exit" };
 
 const MENU: Exclude<PhoneScreen, "menu">[] = ["mensagens", "itens", "mapa", "arquivo", "ajustes"];
-const SETTINGS: SettingKey[] = ["volume", "fov", "bob", "scares", "subtitles", "quality", "sensitivity"];
+/** Os ajustes na ordem da §5.4: som, imagem, movimento, controles, sustos (texto é da V0.8.1). */
+const SETTINGS: SettingKey[] = ["volume", "fov", "quality", "motion", "bob", "inertia", "sensitivity", "touchSensitivity", "invertY", "holdMode", "sprintMode", "keyPreset", "scares", "subtitles"];
+const ACTIONS: PhoneRow[] = [
+  { id: "restore", kind: "restore" },
+  { id: "reading", kind: "reading" },
+  { id: "exit", kind: "exit" },
+];
 
-/** Degraus de cada ajuste que gira (o FOV em graus horizontais de 16:9; o save guarda o vertical). */
-export const SETTING_STEPS = {
-  volume: [0, 0.25, 0.5, 0.75, 1],
+const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => (from + i) / 10);
+const BOOL = [true, false] as const;
+
+/** Degraus de cada ajuste (o FOV em graus horizontais de 16:9; o save guarda o vertical). */
+export const SETTING_STEPS: Record<SettingKey, readonly Settings[SettingKey][]> = {
+  volume: range(0, 10),
   fov: FOV_STEPS_H,
   quality: ["auto", 480, 360, 240],
+  motion: ["system", "full", "reduced"],
+  bob: BOOL,
+  inertia: BOOL,
   /** 0,3 a 3,0 de 0,1 em 0,1 (controles R6). */
-  sensitivity: Array.from({ length: 28 }, (_, i) => (i + 3) / 10),
-} as const;
+  sensitivity: range(3, 30),
+  /** 0,5 a 2,0 (controles R8). */
+  touchSensitivity: range(5, 20),
+  invertY: BOOL,
+  holdMode: ["hold", "toggle"],
+  sprintMode: ["hold", "toggle"],
+  keyPreset: ["wasd", "arrows"],
+  scares: BOOL,
+  subtitles: BOOL,
+};
 
-/** Próximo degrau de uma lista: o seguinte ao atual; fora da lista, o primeiro maior (ou o primeiro). */
-function nextStep<T extends number | string>(steps: readonly T[], current: T): T {
-  const i = steps.indexOf(current);
-  if (i >= 0) return steps[(i + 1) % steps.length];
-  if (typeof current === "number") return steps.find((v) => typeof v === "number" && v > current) ?? steps[0];
-  return steps[0];
-}
+/** Faixas: ← e → param nas pontas (as outras são escolhas e giram). */
+const RANGES: ReadonlySet<SettingKey> = new Set<SettingKey>(["volume", "fov", "sensitivity", "touchSensitivity"]);
 
-/** Um degrau de sensibilidade para trás ou para a frente, parando nas pontas (um valor fora da grade vai ao vizinho). */
-function stepSensitivity(current: number, dir: -1 | 1): number {
-  const steps = SETTING_STEPS.sensitivity;
+const read = (s: Settings, key: SettingKey): Settings[SettingKey] => (key === "fov" ? horizontalSetting(s.fov) : s[key]);
+const write = (s: Settings, key: SettingKey, v: Settings[SettingKey]): Settings => ({ ...s, [key]: key === "fov" ? verticalFromHorizontal(v as number) : v });
+
+/** Um degrau para trás ou para a frente numa faixa, parando na ponta (um valor fora da grade vai ao vizinho). */
+function rangeStep(steps: readonly number[], current: number, dir: -1 | 1): number {
   const next = dir > 0 ? steps.find((v) => v > current + 1e-9) : steps.findLast((v) => v < current - 1e-9);
   return next ?? steps[dir > 0 ? steps.length - 1 : 0];
 }
 
-/** Gira um ajuste e devolve os ajustes inteiros (valor completo para o `save.patch`). */
+function turned(steps: readonly Settings[SettingKey][], current: Settings[SettingKey], dir: -1 | 1): Settings[SettingKey] {
+  const i = steps.indexOf(current);
+  return steps[i < 0 ? 0 : (i + dir + steps.length) % steps.length];
+}
+
+/** ← e →: volta ou avança um ajuste; na ponta de uma faixa devolve os mesmos ajustes. */
+export function stepSetting(s: Settings, key: SettingKey, dir: -1 | 1): Settings {
+  const current = read(s, key);
+  const steps = SETTING_STEPS[key];
+  const next = RANGES.has(key) ? rangeStep(steps as readonly number[], current as number, dir) : turned(steps, current, dir);
+  return next === current ? s : write(s, key, next);
+}
+
+/** ok: avança dando a volta e devolve os ajustes inteiros (valor completo para o `save.patch`). */
 export function cycleSetting(s: Settings, key: SettingKey): Settings {
-  switch (key) {
-    case "bob":
-    case "scares":
-    case "subtitles":
-      return { ...s, [key]: !s[key] };
-    case "volume":
-      return { ...s, volume: nextStep(SETTING_STEPS.volume as readonly number[], s.volume) };
-    case "fov":
-      return { ...s, fov: verticalFromHorizontal(nextStep(SETTING_STEPS.fov as readonly number[], horizontalSetting(s.fov))) };
-    case "sensitivity":
-      return { ...s, sensitivity: nextStep(SETTING_STEPS.sensitivity as readonly number[], s.sensitivity) };
-    case "quality":
-      return { ...s, quality: nextStep(SETTING_STEPS.quality as readonly Settings["quality"][], s.quality) };
-  }
+  const current = read(s, key);
+  const steps = SETTING_STEPS[key];
+  if (!RANGES.has(key)) return write(s, key, turned(steps, current, 1));
+  return write(s, key, (steps as readonly number[]).find((v) => v > (current as number) + 1e-9) ?? steps[0]);
 }
 
 export function openPhone(data: PhoneData): PhoneState {
@@ -129,7 +168,7 @@ export function phoneRows(s: PhoneState): PhoneRow[] {
     case "mapa":
       return d.places.filter((p) => !p.here).map((p) => ({ id: `place:${p.id}`, kind: "place", target: p.id }));
     case "ajustes":
-      return [...SETTINGS.map((id): PhoneRow => ({ id, kind: "setting", value: d.settings[id] })), { id: "exit", kind: "exit" }];
+      return [...SETTINGS.map((id): PhoneRow => ({ id, kind: "setting", value: d.settings[id] })), ...ACTIONS];
   }
 }
 
@@ -154,6 +193,10 @@ function ok(s: PhoneState): PhoneState {
       return { ...s, closed: true, effect: { kind: "goTo", place: row.target } };
     case "setting":
       return withSettings(s, cycleSetting(s.data.settings, row.id));
+    case "restore":
+      return withSettings(s, { ...DEFAULT_SETTINGS });
+    case "reading":
+      return { ...s, closed: true, effect: { kind: "reading" } };
     case "exit":
       return { ...s, closed: true, effect: { kind: "exit" } };
   }
@@ -172,11 +215,10 @@ export function phoneReducer(state: PhoneState, a: PhoneAction): PhoneState {
     case "right": {
       const dir = a.type === "left" ? -1 : 1;
       const row = phoneRows(s)[s.index];
-      // fora da sensibilidade, os lados andam na lista como cima e baixo
-      if (row?.id !== "sensitivity") return n ? { ...s, index: wrap(s.index + dir, n) } : s;
-      const current = s.data.settings.sensitivity;
-      const sensitivity = stepSensitivity(current, dir);
-      return sensitivity === current ? s : withSettings(s, { ...s.data.settings, sensitivity });
+      // fora de um ajuste, os lados andam na lista como cima e baixo
+      if (row?.kind !== "setting") return n ? { ...s, index: wrap(s.index + dir, n) } : s;
+      const settings = stepSetting(s.data.settings, row.id, dir);
+      return settings === s.data.settings ? s : withSettings(s, settings);
     }
     case "ok":
       return ok(s);

@@ -26,6 +26,27 @@ export const STRINGS = {
   panelFocus: "painel",
 } as const;
 
+/** Linhas dos ajustes do celular que nasceram depois do menu (controles §5.4); as outras descem do servidor. */
+export const SETTING_NAMES = {
+  motion: "movimento",
+  inertia: "inércia da mão",
+  touchSensitivity: "sensibilidade do toque",
+  invertY: "inverter vertical",
+  holdMode: "segurar",
+  sprintMode: "andar rápido",
+  keyPreset: "teclas",
+  restore: "restaurar padrão",
+  reading: "modo leitura",
+} as const;
+
+/** Os valores das escolhas, como o LCD os escreve. */
+export const SETTING_VALUES = {
+  motion: { system: "seguir o sistema", full: "completo", reduced: "reduzido" },
+  holdMode: { hold: "manter", toggle: "tocar duas vezes" },
+  sprintMode: { hold: "segurar", toggle: "alternar" },
+  keyPreset: { wasd: "padrão wasd", arrows: "setas, uma mão" },
+} as const;
+
 /** O nome de cada item do bolso, como a região viva o diz (as camadas ainda não os têm no catálogo). */
 export const ITEM_NAMES: Readonly<Record<string, string>> = {
   cartao: "cartão",

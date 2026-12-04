@@ -34,6 +34,8 @@ export type InteractionUi = {
   reticle(s: "off" | "idle" | "hot"): void;
   /** Dica curta: nada ao alcance daqui, ou "segure E para <verbo>". */
   notice(n: { kind: "nothing" } | { kind: "hold"; verb: string }): void;
+  /** Guardou algo no bolso: o aviso à vista, só o nome (controles §3.3). */
+  picked(name: string): void;
   /** Região viva (R22): o ritmo é de quem recebe (`createAnnouncer`). */
   announce(kind: AnnounceKind, text: string): void;
 };
@@ -174,7 +176,11 @@ export function createInteraction(opts: InteractionOptions): Interaction {
     const after = opts.save();
     const gone = verb.startsWith("pegar ") && (!o.enabled(after) || !objectVisible(o));
     const added = after.items.find((id) => !items.includes(id));
-    if (gone || added) ui.announce("event", `${STRINGS.stored}: ${gone ? thingOf(verb) : (ITEM_NAMES[added!] ?? added)}`);
+    if (gone || added) {
+      const name = gone ? thingOf(verb) : (ITEM_NAMES[added!] ?? added!);
+      ui.picked(name);
+      ui.announce("event", `${STRINGS.stored}: ${name}`);
+    }
     if (!was && player.seated) seatId = o.id;
   };
   /** Sentado e sem outro objeto em vista: o que `E` faz é levantar. */

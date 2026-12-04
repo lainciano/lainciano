@@ -37,6 +37,8 @@ export type PhoneUi = {
   phoneRect(rect: PhoneRect | null): void;
   /** Ajustes mudaram (legendas, por exemplo, são da casca). */
   settings(s: Settings): void;
+  /** "modo leitura" nos ajustes: liga o modo leitura do site (o `exit` vem em seguida). */
+  reading(): void;
   exit(): void;
 };
 
@@ -153,7 +155,8 @@ export function createPhoneFlow(d: PhoneDeps): PhoneFlow {
     if (state.closed) {
       const out = close();
       if (effect?.kind === "goTo") void Promise.resolve(d.player()?.goTo(effect.place)).then((ok) => ok && d.arrived?.());
-      if (effect?.kind === "exit") d.ui.exit();
+      if (effect?.kind === "reading") d.ui.reading();
+      if (effect?.kind === "reading" || effect?.kind === "exit") d.ui.exit();
       return out;
     }
     show();

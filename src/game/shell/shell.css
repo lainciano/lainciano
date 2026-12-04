@@ -658,37 +658,39 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  [data-game-fallback] button,
-  [data-game-exit],
-  [data-phone-exit],
-  [data-phone-close],
-  [data-game-places] button,
-  [data-game-reticle],
-  [data-game-ring] .fill,
-  [data-game-examine] button,
-  [data-reader-acts] button,
-  [data-reader-paper],
-  [data-game-subtitles]::before,
-  [data-game-line]::before,
-  [data-game-line] .w {
+/* Movimento reduzido: o ajuste do jogo ou o sistema, decidido pela casca (`data-motion`, ver runtime/motion.ts). */
+[data-game-shell][data-motion="reduced"] {
+  & [data-game-fallback] button,
+  & [data-game-exit],
+  & [data-phone-exit],
+  & [data-phone-close],
+  & [data-game-places] button,
+  & [data-game-reticle],
+  & [data-game-ring] .fill,
+  & [data-game-examine] button,
+  & [data-reader-acts] button,
+  & [data-reader-paper],
+  & [data-game-subtitles]::before,
+  & [data-game-line]::before,
+  & [data-game-line] .w {
     transition: none;
   }
 
-  [data-game-line]::before {
+  & [data-game-line]::before {
     opacity: 0.9;
     transform: none;
   }
 
-  [data-game-line] .w {
+  & [data-game-line] .w {
     opacity: 1;
     filter: none;
     transform: none;
   }
 
-  [data-game-veil],
-  [data-game-examine],
-  [data-game-reader][open] {
+  & [data-game-veil],
+  & [data-game-examine],
+  & [data-game-reader][open],
+  & [data-game-pickup] {
     animation: none;
   }
 }
@@ -717,6 +719,7 @@
   position: absolute;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   box-sizing: border-box;
   overflow: hidden;
   transform: rotate(var(--lcd-rot, 0rad));
@@ -968,11 +971,11 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  [data-phone-lcd],
-  [data-phone-lcd][data-returning],
-  [data-game-reader][data-variant="phone"][open],
-  [data-game-reader][data-variant="phone"][open]::backdrop {
+[data-game-shell][data-motion="reduced"] {
+  & [data-phone-lcd],
+  & [data-phone-lcd][data-returning],
+  & [data-game-reader][data-variant="phone"][open],
+  & [data-game-reader][data-variant="phone"][open]::backdrop {
     animation: none;
   }
 }
@@ -1076,4 +1079,142 @@
   margin-bottom: var(--space-tick);
   border: var(--frame-w) solid var(--linha);
   text-align: center;
+}
+
+/* Guardou no bolso (controles §3.3): ícone e nome descem do topo por 2,4 s, abaixo dos botões do alto. */
+[data-game-pickup] {
+  position: absolute;
+  z-index: var(--z-game-ui);
+  left: 50%;
+  top: calc(max(var(--space-sm), env(safe-area-inset-top)) + var(--tap-close) + var(--space-xl));
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  max-width: calc(100% - 2 * var(--space-sm));
+  padding: var(--space-tick) var(--space-sm);
+  transform: translateX(-50%);
+  border: var(--frame-w) solid var(--linha);
+  background: color-mix(in srgb, var(--poco) 82%, transparent);
+  color: var(--osso);
+  font-family: var(--font-jetbrains), monospace;
+  font-size: var(--text-game-label);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: game-pickup-in var(--motion-base) var(--ease-out) both;
+}
+
+[data-game-pickup] svg {
+  width: var(--space-md);
+  height: var(--space-md);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+@keyframes game-pickup-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-1 * var(--space-sm)));
+  }
+}
+
+/* ---------- Toque (controles §5.3; `data-touch` segue o último ponteiro, R26): botões de 48 px a 12 px do canto, somados
+   à área segura; LCD com letra de 14 a 20 px e linhas de 44 px ---------- */
+[data-game-shell][data-touch] {
+  & [data-game-exit],
+  & [data-phone-exit] {
+    top: calc(var(--space-xs) + env(safe-area-inset-top));
+    right: calc(var(--space-xs) + env(safe-area-inset-right));
+    min-width: var(--tap-close);
+    min-height: var(--tap-close);
+  }
+
+  & [data-phone-close] {
+    top: calc(var(--space-xs) + env(safe-area-inset-top));
+    left: calc(var(--space-xs) + env(safe-area-inset-left));
+  }
+
+  & [data-game-touch-tools] {
+    inset: auto calc(var(--space-xs) + env(safe-area-inset-right)) calc(var(--space-xs) + env(safe-area-inset-bottom))
+      calc(var(--space-xs) + env(safe-area-inset-left));
+  }
+
+  & [data-game-touch-tools] button {
+    width: var(--tap-close);
+    height: var(--tap-close);
+  }
+
+  & [data-game-focus-close],
+  & [data-game-stand] {
+    bottom: calc(var(--space-xs) + env(safe-area-inset-bottom));
+  }
+
+  & [data-game-rotate] {
+    top: calc(var(--space-xs) + env(safe-area-inset-top) + var(--tap-close) + var(--space-tick));
+    right: calc(var(--space-xs) + env(safe-area-inset-right));
+  }
+
+  /* a lista de lugares cabe na tela deitada: quem rola é a lista, e o topo do painel continua fechando por arrasto */
+  & [data-game-places] {
+    top: calc(var(--space-xs) + env(safe-area-inset-top));
+    left: calc(var(--space-xs) + env(safe-area-inset-left));
+    bottom: auto;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100% - 2 * var(--space-xs) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+
+  & [data-game-places] ul {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+  }
+
+  & [data-game-places] button {
+    min-height: var(--tap-close);
+  }
+
+  & [data-game-reader][data-variant="phone"] {
+    padding-bottom: calc(var(--space-xs) + env(safe-area-inset-bottom));
+  }
+
+  & [data-game-reader][data-variant="phone"] [data-lcd-bar] {
+    font-size: 0.875rem;
+  }
+
+  & [data-lcd-bar],
+  & [data-lcd-from],
+  & [data-lcd-soft] {
+    font-size: 1em;
+  }
+
+  & [data-lcd-bar] {
+    overflow: hidden;
+  }
+
+  & [data-lcd-body] button {
+    min-height: var(--tap-min);
+  }
+
+  & [data-lcd-soft] {
+    align-items: center;
+    gap: var(--space-3xs);
+    padding: 0 var(--space-3xs);
+  }
+
+  & [data-lcd-soft] button {
+    min-width: var(--tap-min);
+    min-height: var(--tap-close);
+  }
+
+  & [data-lcd-step] button {
+    min-width: var(--tap-close);
+    border: var(--frame-w) solid var(--lcd-line);
+  }
+
+  & [data-lcd-hint] {
+    display: none;
+  }
 }

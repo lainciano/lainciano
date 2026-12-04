@@ -70,6 +70,8 @@ export type Manifest = {
  * descarta apenas o que ela mesma criou.
  */
 export type GameCtx = {
+  /** V0.3.6b (aditivo): movimento reduzido em vigor (ajuste do jogo ou sistema), ao vivo. Ausente = o sistema. */
+  reducedMotion?(): boolean;
   three: typeof THREE;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;

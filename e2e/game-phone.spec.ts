@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { DEFAULT_SETTINGS } from "../src/game/save/schema";
 import { BASELINE_FOV, lightGame } from "./helpers/light";
 import { bigEnough, swipeDown } from "./helpers/touch";
@@ -70,14 +70,19 @@ async function openPhone(page: Page) {
  * cada seta espera o item marcado mudar antes da próxima.
  */
 async function choose(page: Page, id: string) {
-  for (let i = 0; i < 12; i++) {
+  await mark(page, id);
+  await page.keyboard.press("Enter");
+}
+
+/** Desce pelas setas até a linha `id` ficar marcada. */
+async function mark(page: Page, id: string) {
+  for (let i = 0; i < 20; i++) {
     const now = await selected(page).getAttribute("data-row-id");
     if (now === id) break;
     await page.keyboard.press("ArrowDown");
     await expect(selected(page)).not.toHaveAttribute("data-row-id", now ?? "", { timeout: 10_000 });
   }
   await expect(selected(page)).toHaveAttribute("data-row-id", id);
-  await page.keyboard.press("Enter");
 }
 
 /** Simula o travamento do ponteiro (conta pedidos e solturas) antes da página carregar. */
@@ -244,10 +249,7 @@ test.describe("celular de 2005", () => {
     await openPhone(page);
     await choose(page, "ajustes");
     await expect(page.locator("[data-lcd-title]")).toHaveText("ajustes");
-    for (const id of ["exit", "sensitivity"]) {
-      await page.keyboard.press("ArrowUp");
-      await expect(selected(page)).toHaveAttribute("data-row-id", id, { timeout: 10_000 });
-    }
+    await mark(page, "sensitivity");
     const sensitivity = () => page.evaluate(() => (window as unknown as { __cripta: { save: { settings: { sensitivity: number } } } }).__cripta.save.settings.sensitivity);
     for (const [key, value] of [["ArrowLeft", 0.9], ["ArrowRight", 1]] as const) {
       await page.keyboard.press(key);
@@ -258,6 +260,39 @@ test.describe("celular de 2005", () => {
       await expect.poll(sensitivity, { timeout: 10_000 }).toBe(value);
     }
     await expect(selected(page)).toHaveAttribute("data-row-id", "sensitivity");
+  });
+
+  test("V0.3.6b: ajustes voltam e avançam; movimento reduzido no jogo; restaurar; modo leitura sai do jogo", async ({ page }, testInfo) => {
+    await lightGame(page, testInfo, { place: "mesa" });
+    await openGame(page);
+    const shell = page.locator("[data-game-shell]");
+    const settings = () => page.evaluate(() => (window as unknown as { __cripta: { save: { settings: Record<string, unknown> } } }).__cripta.save.settings);
+    await expect(shell).toHaveAttribute("data-motion", "full");
+    await openPhone(page);
+    await choose(page, "ajustes");
+    await mark(page, "motion");
+    await page.keyboard.press("ArrowLeft");
+    await expect(shell).toHaveAttribute("data-motion", "reduced", { timeout: 10_000 });
+    await expect(selected(page)).toContainText("reduzido");
+    expect(await lcd(page).evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+    // a lista rola dentro do LCD: a linha marcada fica inteira à vista
+    await mark(page, "keyPreset");
+    await page.keyboard.press("ArrowRight");
+    await expect(selected(page)).toContainText("setas, uma mão", { timeout: 10_000 });
+    expect(
+      await selected(page).evaluate((row) => {
+        const body = row.closest("[data-lcd-body]") as HTMLElement;
+        const top = (row as HTMLElement).offsetTop - body.offsetTop;
+        return top >= body.scrollTop && top + (row as HTMLElement).offsetHeight <= body.scrollTop + body.clientHeight + 1;
+      }),
+    ).toBe(true);
+    await choose(page, "restore");
+    await expect.poll(async () => (await settings()).keyPreset, { timeout: 10_000 }).toBe("wasd");
+    expect(await settings()).toEqual(DEFAULT_SETTINGS);
+    await expect(shell).toHaveAttribute("data-motion", "full");
+    await choose(page, "reading");
+    await expect(shell).toHaveCount(0, { timeout: 20_000 });
+    await expect(page.locator("html")).toHaveAttribute("data-reading", "on");
   });
 
   test("botão direito volta; Tab fecha de qualquer tela; ok num lugar do mapa (com o item mapa) leva até ele", async ({ page }, testInfo) => {
@@ -571,4 +606,90 @@ test.describe("celular: fechar e sair (V0.3.5), toque", () => {
     await exit.tap();
     await expect(page.locator("[data-game-shell]")).toHaveCount(0, { timeout: 20_000 });
   });
+});
+
+test.describe("celular: área segura e alvos no toque (V0.3.6b)", () => {
+  test.skip(({ isMobile }) => !isMobile, "toque: projeto mobile");
+  test.describe.configure({ timeout: 240_000 });
+
+  /** Canto dos botões fixos (controles §5.3); a área segura do emulador é zero, então sobra a margem. */
+  const CORNER = 11.9;
+
+  /** Todos os botões de uma vez (um por um estoura o tempo no SwiftShader): tamanho do layout (sem o giro do LCD) e
+   * caixa dentro da área visível menos a margem; com `scroll`, cada um é trazido à vista na sua lista. */
+  async function targets(buttons: Locator, min: number, margin: number, scroll = false) {
+    const all = await buttons.evaluateAll(
+      (els, scroll) =>
+        els.map((el) => {
+          if (scroll) el.scrollIntoView({ block: "nearest", inline: "nearest" });
+          const b = el.getBoundingClientRect();
+          const view = window.visualViewport!;
+          const e = el as HTMLElement;
+          return { name: e.getAttribute("aria-label") ?? e.innerText, w: e.offsetWidth, h: e.offsetHeight, left: b.left, top: b.top, right: view.width - b.right, bottom: view.height - b.bottom };
+        }),
+      scroll,
+    );
+    expect(all.length).toBeGreaterThan(0);
+    for (const b of all) {
+      expect(b.w, `largura de ${b.name}`).toBeGreaterThanOrEqual(min);
+      expect(b.h, `altura de ${b.name}`).toBeGreaterThanOrEqual(min);
+      for (const side of ["left", "top", "right", "bottom"] as const) expect(b[side], `${side} de ${b.name}`).toBeGreaterThanOrEqual(margin);
+    }
+  }
+  /** Menor letra entre os textos do LCD, em px. */
+  const smallest = (page: Page) =>
+    lcd(page).evaluate((el) => Math.min(...[el, ...el.querySelectorAll<HTMLElement>("*")].filter((n) => (n as HTMLElement).offsetParent && [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent!.trim())).map((n) => parseFloat(getComputedStyle(n).fontSize))));
+  /** Nada cortado de lado: barra, lista e rodapé têm a largura do LCD e o conteúdo cabe neles. */
+  const fits = (page: Page) =>
+    lcd(page).evaluate((el) =>
+      [...el.querySelectorAll<HTMLElement>("[data-lcd-bar], [data-lcd-body], [data-lcd-soft]")].every((n) => n.offsetWidth <= el.clientWidth && n.scrollWidth <= n.clientWidth + 1),
+    );
+  /** "fechar" e "sair do jogo" não cobrem o LCD. */
+  const uncovered = (page: Page) =>
+    phoneDialog(page).evaluate((el) => {
+      const a = el.querySelector("[data-phone-lcd]")!.getBoundingClientRect();
+      return [...el.querySelectorAll("[data-phone-close], [data-phone-exit]")].every((n) => {
+        const b = n.getBoundingClientRect();
+        return b.right <= a.left || b.left >= a.right || b.bottom <= a.top || b.top >= a.bottom;
+      });
+    });
+
+  for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+    test(`${viewport.width}×${viewport.height}: botões na área segura e ≥ 44 px; LCD ≥ 14 px; − e + ≥ 48 px`, async ({ page }, testInfo) => {
+      await page.setViewportSize(viewport);
+      await lightGame(page, testInfo, { place: "entrada" });
+      await openGame(page);
+      await targets(page.locator("[data-game-shell] > [data-game-exit], [data-game-touch-tools] button"), 48, CORNER);
+
+      await page.getByRole("button", { name: "abrir o celular" }).tap();
+      await expect(lcd(page)).toBeVisible({ timeout: 40_000 });
+      await page.waitForTimeout(1500);
+      await targets(page.locator("[data-phone-close], [data-phone-exit]"), 48, CORNER);
+      await targets(page.locator("[data-lcd-soft] button"), 44, 0);
+      expect(await smallest(page)).toBeGreaterThanOrEqual(14);
+
+      await page.locator('[data-row-id="ajustes"]').tap();
+      await expect(page.locator("[data-lcd-title]")).toHaveText("ajustes", { timeout: 20_000 });
+      await targets(page.locator("[data-lcd-body] button"), 44, 0, true);
+      await page.locator('[data-row-id="touchSensitivity"]').tap();
+      const less = lcd(page).getByRole("button", { name: "diminuir" });
+      await expect(less).toBeVisible({ timeout: 20_000 });
+      await targets(page.locator("[data-lcd-step] button"), 48, 0);
+      await targets(page.locator("[data-lcd-soft] button"), 44, 0);
+      expect(await fits(page)).toBe(true);
+      expect(await uncovered(page)).toBe(true);
+      expect(await smallest(page)).toBeGreaterThanOrEqual(14);
+      const touch = () => page.evaluate(() => (window as unknown as { __cripta: { save: { settings: { touchSensitivity: number } } } }).__cripta.save.settings.touchSensitivity);
+      await expect.poll(touch, { timeout: 20_000 }).toBe(1.1);
+      await less.tap();
+      await expect.poll(touch, { timeout: 20_000 }).toBe(1);
+      await page.screenshot({ path: testInfo.outputPath("ajustes.png") });
+      await page.locator("[data-phone-close]").tap();
+      await expect(phoneDialog(page)).toHaveCount(0, { timeout: 20_000 });
+
+      await page.getByRole("button", { name: "abrir os lugares" }).tap();
+      await expect(page.locator("[data-game-places]")).toBeVisible({ timeout: 20_000 });
+      await targets(page.locator("[data-game-places] button"), 44, CORNER, true);
+    });
+  }
 });

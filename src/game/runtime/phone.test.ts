@@ -47,6 +47,7 @@ function setup(o: { pressOk?: boolean; flags?: Record<string, boolean>; items?: 
     phoneRect: vi.fn(),
     settings: vi.fn(),
     exit: vi.fn(),
+    reading: vi.fn(),
     places: vi.fn(),
     examine: vi.fn(),
     focus: vi.fn(),

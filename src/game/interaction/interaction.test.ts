@@ -20,7 +20,9 @@ async function setup(opts: { coarse?: boolean; save?: Partial<SaveV1> } = {}) {
   const prompts: (PromptModel | null)[] = [];
   const reticles: string[] = [];
   const notices: unknown[] = [];
+  const picked: string[] = [];
   const ui: InteractionUi = {
+    picked: (name) => picked.push(name),
     prompt: (p) => prompts.push(p),
     reticle: (s) => reticles.push(s),
     notice: (n) => notices.push(n),
@@ -57,7 +59,7 @@ async function setup(opts: { coarse?: boolean; save?: Partial<SaveV1> } = {}) {
     });
     return max;
   };
-  return { ...w, player, it, step, prompts, reticles, notices, announced, acted, act, lastPrompt, emissive };
+  return { ...w, player, it, step, prompts, reticles, notices, announced, picked, acted, act, lastPrompt, emissive };
 }
 
 /** Do lugar da mesa, olhando para o ponto médio do objeto. */
@@ -609,6 +611,7 @@ describe("interação · anúncio do alvo (R22)", () => {
     w.act.mockImplementationOnce(() => void (there = false));
     w.it.activate(radio);
     expect(w.announced).toEqual(["event|guardado: rádio"]);
+    expect(w.picked).toEqual(["rádio"]);
   });
 
   it("item que entra no bolso sem verbo \"pegar\" é anunciado pelo nome, nunca pelo id", async () => {
@@ -617,6 +620,7 @@ describe("interação · anúncio do alvo (R22)", () => {
     w.act.mockImplementationOnce(() => void w.save.patch({ items: ["cartao"] }));
     w.it.activate(coat);
     expect(w.announced).toEqual(["event|guardado: cartão"]);
+    expect(w.picked).toEqual(["cartão"]);
   });
 
   it("mira maior: o ponto fica visível também no toque", async () => {

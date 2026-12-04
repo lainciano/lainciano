@@ -22,8 +22,9 @@ import { createSaveStore, type SaveApi } from "../save/store";
 import { debugEnabled, installDebug, layerShot, loadShot, phoneKindFrom, standaloneShot } from "./debug";
 import { createEngine, type Engine } from "./engine";
 import { ROTATE_FLAG, shouldInviteRotate } from "./fov";
+import { motionReduced } from "./motion";
 import { createPostControl } from "./post";
-import { createHintDriver, HINT_GAP, hintClockRuns, hintGapFrom, type HintDriver } from "./hints";
+import { createHintDriver, HINT_TIMING, hintClockRuns, hintGapFrom, type HintDriver } from "./hints";
 import { announcePanels } from "./announcePanels";
 import { createPauseGate, worldFreeze } from "./pause";
 import { createPanels, type PanelsUi } from "./panels";
@@ -166,6 +167,9 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
   const publishKeys = () => ui.keys(keyNames());
   publishKeys();
   const shot = layerShot(search);
+  /** Movimento reduzido em vigor (ajuste do jogo ou sistema), lido na hora por quem anima. */
+  const systemMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const reducedMotion = () => motionReduced(save.get().settings.motion, systemMotion.matches);
 
   let engine: Engine | null = null;
   let runner: LayerRunner | null = null;
@@ -257,6 +261,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
   const created = await createEngine(host, {
     coarse,
     settings: save.get().settings,
+    reduced: reducedMotion,
     signal,
     // O loop já parou. O mundo é descartado já; o engine perdido só espera o "continuar" (ou a restauração do
     // navegador), que descarta a sessão inteira e cria outra do save, sem reaproveitar nada deste contexto.
@@ -392,6 +397,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     post,
     site,
     memory: () => memoryView(memory.get()),
+    reducedMotion,
   };
 
   const onAction = (a: Action) => {
@@ -497,6 +503,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
         },
         reticle: (r) => ui.reticle(r),
         notice: (n) => ui.notice(n),
+        picked: (name) => ui.picked(name),
         announce: (kind, text) => announcer.push(kind, text),
       },
     });
@@ -514,8 +521,8 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     const mainPuzzle = counted(inst.puzzle);
     const optionalPuzzle = counted(inst.optional);
     const gap = hintGapFrom(search, debugEnabled(search));
-    hints = mainPuzzle ? createHintDriver(mainPuzzle, save.get, gap ?? mainPuzzle.gap ?? HINT_GAP, say) : null;
-    hintsOptional = optionalPuzzle ? createHintDriver(optionalPuzzle, save.get, gap ?? optionalPuzzle.gap ?? HINT_GAP, say) : null;
+    hints = mainPuzzle ? createHintDriver(mainPuzzle, save.get, gap ?? mainPuzzle.gap ?? HINT_TIMING, say) : null;
+    hintsOptional = optionalPuzzle ? createHintDriver(optionalPuzzle, save.get, gap ?? optionalPuzzle.gap ?? HINT_TIMING, say) : null;
     // Debug: erro depois do jogador nascer (prova que nada vaza: engine, contexto, mãos).
     if (debugFailure(search, "jogador")) throw new Error("falha de teste (?falha=jogador)");
     const saved = save.get().place;

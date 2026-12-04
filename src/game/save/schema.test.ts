@@ -18,6 +18,10 @@ describe("save schema", () => {
       volume: 1,
       holdMode: "hold",
       keyPreset: "wasd",
+      motion: "system",
+      inertia: true,
+      invertY: false,
+      sprintMode: "hold",
     });
   });
 
@@ -25,7 +29,7 @@ describe("save schema", () => {
     const old = { ...initialSave(NOW), settings: { fov: 70, bob: false, scares: true, subtitles: true, quality: 360, sensitivity: 1.5 } };
     const { save, broken } = parseSave(JSON.stringify(old), NOW);
     expect(broken).toBeNull();
-    expect(save.settings).toEqual({ fov: 70, bob: false, scares: true, subtitles: true, quality: 360, sensitivity: 1.5, volume: 1, touchSensitivity: 1, bigReticle: false, holdMode: "hold", keyPreset: "wasd" });
+    expect(save.settings).toEqual({ fov: 70, bob: false, scares: true, subtitles: true, quality: 360, sensitivity: 1.5, volume: 1, touchSensitivity: 1, bigReticle: false, holdMode: "hold", keyPreset: "wasd", motion: "system", inertia: true, invertY: false, sprintMode: "hold" });
     const bad = { ...initialSave(NOW), settings: { ...DEFAULT_SETTINGS, volume: 2 } };
     expect(parseSave(JSON.stringify(bad), NOW).broken).not.toBeNull();
   });
@@ -138,5 +142,18 @@ describe("ajustes de segurar e teclas (V0.3.6a)", () => {
     expect(save.settings).toMatchObject({ holdMode: "hold", keyPreset: "wasd" });
     expect(isValidSave({ ...save, settings: { ...save.settings, holdMode: "toggle", keyPreset: "arrows" } })).toBe(true);
     expect(isValidSave({ ...save, settings: { ...save.settings, holdMode: "x" } })).toBe(false);
+  });
+});
+
+describe("save · ajustes de movimento e controles (V0.3.6b, aditivos)", () => {
+  it("save antigo ganha os padrões; valores fora da lista não passam", () => {
+    const old = JSON.parse(JSON.stringify(initialSave(NOW))) as { settings: Record<string, unknown> };
+    for (const key of ["motion", "inertia", "invertY", "sprintMode"]) delete old.settings[key];
+    const { save, broken } = parseSave(JSON.stringify(old), NOW);
+    expect(broken).toBeNull();
+    expect(save.settings).toEqual(DEFAULT_SETTINGS);
+    expect(isValidSave({ ...save, settings: { ...save.settings, motion: "reduced", invertY: true, inertia: false, sprintMode: "toggle" } })).toBe(true);
+    expect(isValidSave({ ...save, settings: { ...save.settings, motion: "x" } })).toBe(false);
+    expect(isValidSave({ ...save, settings: { ...save.settings, sprintMode: "x" } })).toBe(false);
   });
 });

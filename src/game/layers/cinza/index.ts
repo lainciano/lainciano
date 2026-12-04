@@ -5,6 +5,7 @@ import { createMaker, DOOR_HINGE, DOOR_LEAK } from "./models";
 import { CINZA_GRAPH, DOOR_FLAG, FURNITURE_COLLIDERS, RUG, WALL_COLLIDERS } from "./places";
 import { cinzaPatch, cinzaPuzzle, cinzaSteps, doorHold, DOOR_TARGET, KEY_ITEM, readCinza, type CinzaAction } from "./puzzle";
 import { buildCinzaScene } from "./scene";
+import { systemReducedMotion } from "../../runtime/motion";
 
 /**
  * Sala cinza (Fase 1A): 4 × 4 m, pé-direito 2,6 m, porta trancada ao norte, mesa com bilhete e caderno, guarda-
@@ -18,7 +19,6 @@ import { buildCinzaScene } from "./scene";
 
 const yieldFrame = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
 /** Linhas da camada (conteúdo da sala, como os nós do protótipo). As do puzzle moram em `puzzle.ts` (rascunho). */
 const LINES = {
@@ -94,7 +94,7 @@ export const cinzaLayer: Layer = {
       const to = forced ? DOOR_SWING_FORCED : DOOR_SWING;
       beyond.visible = true;
       leak.visible = false;
-      if (animate && !prefersReducedMotion()) swing = { from: hinge.rotation.y, to, t: 0 };
+      if (animate && !(ctx.reducedMotion?.() ?? systemReducedMotion())) swing = { from: hinge.rotation.y, to, t: 0 };
       else {
         hinge.rotation.y = to;
         hinge.updateMatrixWorld(true);
@@ -165,7 +165,8 @@ export const cinzaLayer: Layer = {
       },
     ];
 
-    const reduced = prefersReducedMotion();
+    // ajuste do jogo ou sistema, ao vivo (a sessão manda; sem ela, o sistema)
+    const reduced = () => ctx.reducedMotion?.() ?? systemReducedMotion();
     const { lampPivot, lamp } = built;
     const baseIntensity = lamp.intensity;
     const puzzle: LayerPuzzle = {
@@ -200,7 +201,7 @@ export const cinzaLayer: Layer = {
           hinge.updateMatrixWorld(true);
           if (swing.t >= 1) swing = null;
         }
-        const amp = reduced ? 0.2 : 1;
+        const amp = reduced() ? 0.2 : 1;
         lampPivot.rotation.z = Math.sin(t * 0.8) * 0.035 * amp;
         lampPivot.rotation.x = Math.sin(t * 0.55 + 1) * 0.025 * amp;
         // respiração da lâmpada (sem Math.random: a foto com o tempo preso é reproduzível)

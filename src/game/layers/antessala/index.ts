@@ -35,6 +35,7 @@ import {
 } from "./texts";
 import { ANTESSALA_GRAPH, FURNITURE_COLLIDERS, SOFA_FRONT, SOFA_SEATED_LOOK, SURFACES, WALL_COLLIDERS, windowLightAt, type WindowLight } from "./places";
 import { buildAntessalaScene } from "./scene";
+import { systemReducedMotion } from "../../runtime/motion";
 
 /**
  * Camada 01 · Antessala (Fase 1B), a antiga recepção do Sanatório do Descoberto que o lainciano virou sala de estar.
@@ -52,7 +53,6 @@ import { buildAntessalaScene } from "./scene";
 
 const yieldFrame = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
 /** Quanto o ranking tem para responder antes de o livro ficar com a página em branco (s). */
 const BOOK_TIMEOUT_MS = 3000;
@@ -73,8 +73,6 @@ const HATCH_OPEN = 1.9;
 const HATCH_S = 1.0;
 const PENDULUM_AMP = 0.1;
 const PENDULUM_PERIOD = 2;
-/** Escada do opcional (rádio): mais lenta que a do principal (s). */
-const OPTIONAL_GAP_S = 90;
 /** "Viu o relógio ou a gaveta": a mira dentro deste cone e alcance por este tempo (s). */
 const SEEN_COS = 0.9;
 const SEEN_REACH = 4.5;
@@ -134,7 +132,8 @@ export const antessalaLayer: Layer = {
     const built = await buildAntessalaScene(maker, root, step, { light: windowLightFor(search, new Date()), placeholders: placeholdersRequested(search), blockout: blockoutRequested(search) });
     signal.throwIfAborted();
 
-    const reduced = prefersReducedMotion();
+    // ajuste do jogo ou sistema, ao vivo (a sessão manda; sem ela, o sistema)
+    const reduced = () => ctx.reducedMotion?.() ?? systemReducedMotion();
     const { lampPivot, lamp, mist } = built;
     const baseIntensity = lamp.intensity;
     const { parts, props, walls, living, fixtures, northLeaves } = built;
@@ -164,9 +163,9 @@ export const antessalaLayer: Layer = {
       if (doorShown) return;
       doorShown = true;
       walls.reader.setLed("verde");
-      if (api && !reduced) swing = { t: 0 };
+      if (api && !reduced()) swing = { t: 0 };
       else setSwing(1);
-      if (api) pendingEnd = { api, wait: (reduced ? 0 : NORTH_OPEN_S) + END_CARD_DELAY_S };
+      if (api) pendingEnd = { api, wait: (reduced() ? 0 : NORTH_OPEN_S) + END_CARD_DELAY_S };
     };
     const dispatch = (api: ActApi, a: MainAction) => {
       const save = api.save.get();
@@ -204,13 +203,13 @@ export const antessalaLayer: Layer = {
     const openDrawer = (animate: boolean) => {
       padlock.root.visible = false;
       anim.drawer.to = 1;
-      if (!animate || reduced) anim.drawer.k = 1;
+      if (!animate || reduced()) anim.drawer.k = 1;
       applyDrawer();
     };
     const openHatch = (animate: boolean, s: ReturnType<typeof readClock>) => {
       anim.hatch.to = 1;
-      if (!animate || reduced) anim.hatch.k = 1;
-      anim.swing = animate && !reduced ? 0 : 1;
+      if (!animate || reduced()) anim.hatch.k = 1;
+      anim.swing = animate && !reduced() ? 0 : 1;
       relic.root.visible = !s.relicTaken;
       applyHatch();
     };
@@ -458,7 +457,7 @@ export const antessalaLayer: Layer = {
         act: (api) => {
           if (tap.tap(clock) === "double") {
             pendingFlip = null;
-            flip = reduced ? null : { t: 0 };
+            flip = reduced() ? null : { t: 0 };
             api.sfx("knock");
             return;
           }
@@ -551,7 +550,6 @@ export const antessalaLayer: Layer = {
         solved: (s) => clockPuzzle.solved(readClock(s)),
         forced: (s) => readClock(s).forced,
         ready: clockSeen,
-        gap: OPTIONAL_GAP_S,
         voice: RADIO_LABEL,
         hint: () => dispatchClock({ save: ctx.save, say: ctx.say, sfx: (n) => ctx.audio.sfx(n) }, { type: "hint" }),
       },
@@ -589,7 +587,7 @@ export const antessalaLayer: Layer = {
         }
         if (buzzT >= 0) {
           buzzT += dt;
-          parts.seat.position.x = seatRest.x + (reduced ? 0 : Math.sin(buzzT * 90) * 0.0012 * Math.max(0, 1 - buzzT / 0.9));
+          parts.seat.position.x = seatRest.x + (reduced() ? 0 : Math.sin(buzzT * 90) * 0.0012 * Math.max(0, 1 - buzzT / 0.9));
           if (buzzT > 0.9) {
             buzzT = -1;
             parts.seat.position.x = seatRest.x;
@@ -600,7 +598,7 @@ export const antessalaLayer: Layer = {
         for (let i = 0; i < wheelAngle.length; i++) {
           const d = wheelTarget[i] - wheelAngle[i];
           if (Math.abs(d) > 1e-4) {
-            wheelAngle[i] = reduced || Math.abs(d) < 1e-3 ? wheelTarget[i] : wheelAngle[i] + d * Math.min(1, dt * 18);
+            wheelAngle[i] = reduced() || Math.abs(d) < 1e-3 ? wheelTarget[i] : wheelAngle[i] + d * Math.min(1, dt * 18);
             turning = true;
           }
         }
@@ -616,7 +614,7 @@ export const antessalaLayer: Layer = {
         // pêndulo: depois da corda balança para sempre (a amplitude sobe em 1,5 s)
         if (anim.hatch.to === 1) {
           anim.swing = Math.min(1, anim.swing + dt / 1.5);
-          clockParts.pendulum.rotation.z = Math.sin((t / PENDULUM_PERIOD) * Math.PI * 2) * PENDULUM_AMP * anim.swing * (reduced ? 0.4 : 1);
+          clockParts.pendulum.rotation.z = Math.sin((t / PENDULUM_PERIOD) * Math.PI * 2) * PENDULUM_AMP * anim.swing * (reduced() ? 0.4 : 1);
         }
         // viu o relógio ou a gaveta (de frente, perto, por um tempo): a escada do rádio passa a correr
         if (seenFor >= 0 && !clockSeen(ctx.save.get())) {
@@ -647,7 +645,7 @@ export const antessalaLayer: Layer = {
             showEnd(api);
           }
         }
-        const amp = reduced ? 0.2 : 1;
+        const amp = reduced() ? 0.2 : 1;
         // a lâmpada que ele pendurou balança devagar (sombras que respiram)
         lampPivot.rotation.z = Math.sin(t * 0.7) * 0.04 * amp;
         lampPivot.rotation.x = Math.sin(t * 0.5 + 1) * 0.028 * amp;

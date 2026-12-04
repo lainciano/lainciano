@@ -9,6 +9,7 @@ import type { PhoneRect, PhoneView } from "../runtime/phone";
 import type { Settings } from "../save/schema";
 import { hudRequested, labRequested } from "../runtime/debug";
 import { pauseNotice } from "../runtime/pause";
+import { motionReduced, systemReducedMotion } from "../runtime/motion";
 import { createRecoveryLimiter } from "../runtime/recovery";
 import { keyLabels, withKey } from "../input/keyLabels";
 import ExamineCard from "./ExamineCard";
@@ -20,10 +21,12 @@ import Subtitles from "./Subtitles";
 import { STRINGS } from "./strings";
 import { lineDuration } from "./subtitles";
 import { createLineQueue, tierOf, TIER } from "./lineQueue";
+import { createPickup, type Pickup } from "./pickup";
 import "./shell.css";
 import { useGameSession } from "./useGameSession";
 import { useSwipeClose } from "./useSwipeClose";
 import { useConsoleData } from "@/interaction/console/data";
+import { readingStore } from "@/interaction/reading-mode/store";
 
 /**
  * Pré-carga ociosa do pincel do papel (o primeiro `E` no bilhete já pinta sem esperar a rede). O leitor em si mora no
@@ -41,9 +44,9 @@ const LabPanel = lazy(() => import("../lab/LabPanel"));
 /** Painel de números (V0.1.3): chunk próprio, só pedido com `?debug=1&hud=1` (ver `hudRequested`). */
 const DebugHud = lazy(() => import("../lab/DebugHud"));
 
-/** Movimento reduzido ao vivo: a legenda aparece direta, sem palavra a palavra. */
-function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true);
+/** Preferência de movimento do sistema, ao vivo (o ajuste do jogo decide por cima dela, ver runtime/motion.ts). */
+function useSystemReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(systemReducedMotion);
   useEffect(() => {
     const query = window.matchMedia?.("(prefers-reduced-motion: reduce)");
     if (!query) return;
@@ -105,7 +108,11 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
   });
   // Legendas desligadas nos ajustes do celular: some a fala e o som; as dicas do jogo (sistema) ficam.
   const subtitlesRef = useRef(true);
-  const reduced = useReducedMotion();
+  // Movimento reduzido: a legenda aparece direta, sem palavra a palavra, e o CSS da casca não anima.
+  const [motion, setMotion] = useState<Settings["motion"]>("system");
+  const reduced = motionReduced(motion, useSystemReducedMotion());
+  const [pickup, setPickup] = useState<Pickup | null>(null);
+  const [pocket] = useState(() => createPickup(setPickup));
   const [prompt, setPrompt] = useState<PromptModel | null>(null);
   const [reticle, setReticle] = useState<"off" | "idle" | "hot">("off");
   const [bigReticle, setBigReticle] = useState(false);
@@ -210,6 +217,7 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
           setHeld(false);
           setSeated(false);
           setRotate(false);
+          pocket.clear();
         }
       },
       restored: () => {
@@ -235,6 +243,9 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
         // O tempo na tela cresce com o texto (bíblia 12b.2); a fila decide se entra agora ou espera.
         const now = queue.offer(l, clock());
         if (now) show(now);
+      },
+      picked: (name: string) => {
+        if (!signal.aborted) pocket.show(name);
       },
       prompt: (p: PromptModel | null) => {
         if (!signal.aborted) setPrompt(p);
@@ -281,6 +292,7 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
         if (signal.aborted) return;
         subtitlesRef.current = s.subtitles;
         setBigReticle(s.bigReticle);
+        setMotion(s.motion);
         const cur = queue.current();
         // só a fala de história sai; as pistas (na tela ou na fila) ficam
         if (!s.subtitles && cur && tierOf(cur) === TIER.story) {
@@ -290,6 +302,9 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
       },
       exit: () => {
         if (!signal.aborted) onExit();
+      },
+      reading: () => {
+        if (!signal.aborted) readingStore.set("on");
       },
       notice: (n: { kind: "nothing" } | { kind: "hold"; verb: string }) => {
         const hold = coarseRef.current ? labels.holdHintTouch : withKey(labels.holdHint, "E", keysRef.current.interact);
@@ -314,6 +329,7 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
     return () => {
       controller.abort();
       window.clearTimeout(lineTimer);
+      pocket.clear();
       sessionRef.current?.dispose();
       sessionRef.current = null;
     };
@@ -380,7 +396,7 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
   };
 
   return (
-    <div ref={shellRef} data-game-shell role="region" aria-label={labels.region} tabIndex={-1}>
+    <div ref={shellRef} data-game-shell data-motion={reduced ? "reduced" : "full"} data-touch={coarse ? "" : undefined} role="region" aria-label={labels.region} tabIndex={-1}>
       <div ref={stageRef} data-game-stage />
       {lab && (
         <Suspense fallback={null}>
@@ -476,6 +492,16 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
         <p data-game-rotate role="status">
           {STRINGS.rotatePhone}
         </p>
+      )}
+      {pickup && status === "live" && (
+        // o leitor de tela já ouve "guardado: …" pela região viva
+        <div key={pickup.seq} data-game-pickup aria-hidden="true">
+          <svg viewBox="0 0 24 24" focusable="false">
+            <path d="M5 9h14l-1 11H6L5 9z" />
+            <path d="M9 9V7a3 3 0 0 1 6 0v2" />
+          </svg>
+          <span>{pickup.name}</span>
+        </div>
       )}
       <Prompt
         text={prompt?.text ?? null}

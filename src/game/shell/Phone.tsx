@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 
 import type { GameLabels } from "../labels";
 import type { PhoneRect, PhoneView } from "../runtime/phone";
 import { phoneRows, type PhoneAction, type PhoneRow, type PhoneState } from "./phone-menu";
-import { STRINGS } from "./strings";
+import { SETTING_NAMES, SETTING_VALUES, STRINGS } from "./strings";
 import { horizontalSetting } from "../runtime/fov";
 import { useSwipeClose } from "./useSwipeClose";
 
@@ -56,18 +56,24 @@ export default function Phone({
   const lcdRef = useRef<HTMLDivElement>(null);
   const rows = phoneRows(state);
   const hasRect = lcd;
+  // o valor marcado pode quebrar em duas linhas e a linha crescer: a lista rola de novo
+  const marked = rows[state.index];
+  const markedValue = marked?.kind === "setting" ? marked.value : null;
+
+  // "−" e "+" no lugar do rótulo das teclas, com um ajuste marcado
+  const stepping = !state.detail && rows[state.index]?.kind === "setting";
 
   // posição do LCD: escrita no elemento (estilo e variáveis), fora do React, antes da pintura (o LCD nasce escondido
   // e só aparece posicionado: nada de um quadro no canto da tela)
   useLayoutEffect(() => {
     const write = (r: PhoneRect | null) => {
       const el = lcdRef.current;
-      if (el && r) placeLcd(el, r);
+      if (el && r) placeLcd(el, r, coarse);
     };
     onRect(write);
     write(rect());
     return () => onRect(null);
-  }, [onRect, rect, lcd]);
+  }, [onRect, rect, lcd, coarse]);
 
   // Abre modal (o resto fica inerte); ao desmontar, fecha.
   useEffect(() => {
@@ -100,7 +106,10 @@ export default function Phone({
     const lcd = lcdRef.current;
     const target = lcd?.querySelector<HTMLElement>(`[data-lcd-row="${state.index}"]`) ?? lcd?.querySelector<HTMLElement>("[data-lcd-soft] button");
     (target ?? dialogRef.current)?.focus({ preventScroll: true });
-  }, [state.index, state.screen, state.detail, covered, hasRect]);
+    // a lista rola dentro do LCD, sem mexer em mais nada (`scrollIntoView` rolaria o diálogo também)
+    const body = lcd?.querySelector<HTMLElement>("[data-lcd-body]");
+    if (body && target && body.contains(target)) keepInView(body, target, state.index === 0);
+  }, [state.index, state.screen, state.detail, markedValue, covered, hasRect]);
 
   // Setas, WASD e Enter chegam como ações do adaptador de entrada (keymap → `nav`/`interact`), não por keydown aqui.
 
@@ -138,11 +147,14 @@ export default function Phone({
             <Screen state={state} rows={rows} labels={labels} onNav={onNav} />
           </div>
           <div data-lcd-soft>
-            <button type="button" className="focus-ring" onClick={() => onNav({ type: "ok" })} disabled={rows.length === 0}>
-              {labels.ok}
-            </button>
-            {/* na sensibilidade, um degrau para cada lado também por clique ou toque (a linha só avança) */}
-            {!state.detail && rows[state.index]?.id === "sensitivity" ? (
+            {/* no toque, num ajuste, a própria linha é o ok: sobra lugar para o "−" e o "+" */}
+            {!(coarse && stepping) && (
+              <button type="button" className="focus-ring" onClick={() => onNav({ type: "ok" })} disabled={rows.length === 0}>
+                {labels.ok}
+              </button>
+            )}
+            {/* num ajuste, um degrau para cada lado também por clique ou toque (a linha só avança) */}
+            {stepping ? (
               <span data-lcd-step>
                 <button type="button" className="focus-ring" aria-label={STRINGS.less} onClick={() => onNav({ type: "left" })}>
                   −
@@ -179,21 +191,29 @@ const clock = () => {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 };
 
+/** Menor LCD no toque, em px: cabem a linha mais longa em duas e a barra com "−", "+" e "voltar". */
+const TOUCH_LCD = { w: 184, h: 232 };
+
 /** Onde o LCD fica (a tela do aparelho) e de onde ele volta (a tela cheia girada): estilo e variáveis do CSS. */
-function placeLcd(el: HTMLElement, rect: PhoneRect) {
+function placeLcd(el: HTMLElement, rect: PhoneRect, touch: boolean) {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   // tela cheia girada: o lado comprido do LCD ocupa a largura da janela
-  const zoom = Math.max(vw / rect.h, vh / rect.w);
+  // no toque o LCD tem um tamanho mínimo (celular deitado: a tela do aparelho é pequena demais para 14 px e
+  // botões de 48), crescendo do centro dela sem sair da janela
+  const w = touch ? Math.max(rect.w, TOUCH_LCD.w) : rect.w;
+  const h = touch ? Math.max(rect.h, TOUCH_LCD.h) : rect.h;
+  const zoom = Math.max(vw / h, vh / w);
   const st = el.style;
   el.dataset.placed = "";
-  st.left = `${rect.x - rect.w / 2}px`;
-  st.top = `${rect.y - rect.h / 2}px`;
-  st.width = `${rect.w}px`;
-  st.height = `${rect.h}px`;
+  st.left = `${rect.x - w / 2}px`;
+  st.top = `${Math.max(0, Math.min(vh - h, rect.y - h / 2))}px`;
+  st.width = `${w}px`;
+  st.height = `${h}px`;
   st.setProperty("--lcd-rot", `${rect.angle}rad`);
-  // piso de 12 px: o LCD lê mesmo em janela baixa (a tela também sobe no quadro, ver runtime/phone.ts)
-  st.setProperty("--lcd-fs", `${Math.min(18, Math.max(12, rect.h / 15))}px`);
+  // piso de 12 px (14 a 20 no toque): o LCD lê mesmo em janela baixa (a tela também sobe no quadro, ver runtime/phone.ts)
+  const [min, max] = touch ? [14, 20] : [12, 18];
+  st.setProperty("--lcd-fs", `${Math.min(max, Math.max(min, h / 15))}px`);
   st.setProperty("--lcd-from-x", `${vw / 2 - rect.x}px`);
   st.setProperty("--lcd-from-y", `${vh / 2 - rect.y}px`);
   st.setProperty("--lcd-from-zoom", `${zoom}`);
@@ -204,9 +224,18 @@ function settingValue(row: Extract<PhoneRow, { kind: "setting" }>, labels: Label
   if (typeof v === "boolean") return v ? labels.yes : labels.no;
   if (row.id === "volume") return `${Math.round(Number(v) * 100)}%`;
   if (row.id === "fov") return `${horizontalSetting(Number(v))}°`;
-  if (row.id === "sensitivity") return `${v}×`;
+  if (row.id === "sensitivity" || row.id === "touchSensitivity") return `${v}×`;
+  if (Object.hasOwn(SETTING_VALUES, row.id)) return (SETTING_VALUES[row.id as keyof typeof SETTING_VALUES] as Record<string, string>)[String(v)];
   if (v === "auto") return labels.auto;
   return String(v);
+}
+
+/** Rola só a lista do LCD até a linha marcada (na 1ª, até o título). */
+function keepInView(body: HTMLElement, row: HTMLElement, first: boolean) {
+  const top = row.offsetTop - body.offsetTop;
+  if (first) body.scrollTop = 0;
+  else if (top < body.scrollTop) body.scrollTop = top;
+  else if (top + row.offsetHeight > body.scrollTop + body.clientHeight) body.scrollTop = top + row.offsetHeight - body.clientHeight;
 }
 
 function rowText(row: PhoneRow, state: PhoneState, labels: Labels): { label: string; right?: string } {
@@ -226,7 +255,10 @@ function rowText(row: PhoneRow, state: PhoneState, labels: Labels): { label: str
     case "place":
       return { label: labels.goTo.replace("{name}", d.places.find((x) => x.id === row.target)?.name ?? row.target) };
     case "setting":
-      return { label: labels[row.id], right: settingValue(row, labels) };
+      return { label: { ...labels, ...SETTING_NAMES }[row.id], right: settingValue(row, labels) };
+    case "restore":
+    case "reading":
+      return { label: SETTING_NAMES[row.id] };
     case "exit":
       return { label: labels.exit };
   }

@@ -8,6 +8,7 @@ import { createClock } from "./clock";
 import { cameraFov } from "./fov";
 import { createFailureStreak, createFrameMetrics, MAX_FAILED_FRAMES } from "./metrics";
 import { createQualityControl, initialQuality, targetSize, type QualityLines } from "./quality";
+import { systemReducedMotion } from "./motion";
 
 export type PostMode = 0 | 1 | 2;
 
@@ -88,6 +89,8 @@ export type Engine = {
 export type EngineOptions = {
   coarse: boolean;
   settings: Settings;
+  /** Movimento reduzido em vigor (ajuste do jogo ou sistema). Sem ele, o sistema. */
+  reduced?(): boolean;
   /**
    * Contexto perdido: o loop já parou. Quem chamou oferece "continuar" e descarta o engine (`dispose`) quando
    * recriar; nada do contexto perdido é reaproveitado. O engine segue de pé (canvas e slot) até lá, para ouvir
@@ -117,8 +120,6 @@ const CAMERA_FAR = 60;
 const PAUSE_MS = 250;
 /** Os primeiros erros de quadro vão ao console com a pilha; os demais só contam (info/debug). */
 const LOGGED_ERRORS = 3;
-
-const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
  * Cria o runtime do jogo dentro de `host` (o `[data-game-stage]`). Este módulo (e com ele o `three`) só chega
@@ -539,7 +540,7 @@ export async function createEngine(host: HTMLElement, opts: EngineOptions): Prom
         post.setFade(Number.isFinite(v) ? v : 1);
       },
       glitch(seconds, strength) {
-        if (prefersReducedMotion() || !(seconds > 0)) return;
+        if ((opts.reduced ?? systemReducedMotion)() || !(seconds > 0)) return;
         glitchLeft = Math.max(glitchLeft, seconds);
         post.setGlitch(strength);
       },
