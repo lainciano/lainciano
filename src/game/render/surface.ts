@@ -165,14 +165,20 @@ export function createSurface(three: typeof THREE, p: SurfaceParams, light: Ligh
     m.roughnessMap = ormMap;
     m.metalnessMap = ormMap;
   }
-  const key = `surface:${lit ? 1 : 0}:${baked ? 1 : 0}`;
-  m.customProgramCacheKey = () => key;
-  if (lit) {
-    m.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, light);
-      patchShader(shader, baked);
-    };
-  }
-  m.userData.surface = { lit, baked };
+  attachPatch(m, light, { lit, baked });
   return m;
+}
+
+/** Liga (ou troca) o remendo num material padrão já existente; também usado pelo gêmeo assado do kit. */
+export function attachPatch(m: THREE.MeshStandardMaterial, light: LightUniforms, o: { lit: boolean; baked: boolean }): void {
+  const key = `surface:${o.lit ? 1 : 0}:${o.baked ? 1 : 0}`;
+  m.customProgramCacheKey = () => key;
+  m.onBeforeCompile = o.lit
+    ? (shader) => {
+        Object.assign(shader.uniforms, light);
+        patchShader(shader, o.baked);
+      }
+    : () => {};
+  m.userData.surface = { lit: o.lit, baked: o.baked };
+  m.needsUpdate = true;
 }

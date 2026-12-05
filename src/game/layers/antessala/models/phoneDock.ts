@@ -1,3 +1,4 @@
+import type { KitLit } from "../../../render/materials";
 import type * as THREE from "three";
 import type { Maker } from "../../../render/kit";
 import { chamferBox } from "../../../render/shapes";
@@ -51,7 +52,7 @@ export type PhoneDockParts = {
   root: THREE.Group;
   mesh: THREE.Mesh;
   /** A emissão do LED (o material que está de fato na malha). */
-  glow: THREE.MeshPhongMaterial;
+  glow: KitLit;
 };
 
 export function buildPhoneDock(m: Maker, o: PhoneDockOptions = {}): PhoneDockParts {

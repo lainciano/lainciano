@@ -1,4 +1,4 @@
-import type * as THREE from "three";
+import type { KitLit } from "../../../render/materials";
 import { buildRug, type Maker, type RugParts, type RugVariantId } from "../../../render/kit";
 import { HEATER, RUG, SIDE_TABLE, SOFA } from "../places";
 import { drawLivingWood } from "./living.textures";
@@ -63,13 +63,13 @@ export type LivingFootprint = { id: string; x0: number; x1: number; z0: number; 
 
 /* ------------------------------------------------------------------ material de madeira compartilhado (sofá + mesinha) */
 
-const woods = new WeakMap<object, THREE.MeshPhongMaterial>();
+const woods = new WeakMap<object, KitLit>();
 
 /**
  * A madeira do estar (os pés do sofá, a estrutura dele e a mesinha): UM material por kit, então o lote junta as peças
  * numa chamada de desenho só. Nogueira que amarelou (`living.textures.ts`), mais clara que a do Porão.
  */
-export function livingWood(m: Maker): THREE.MeshPhongMaterial {
+export function livingWood(m: Maker): KitLit {
   const cached = woods.get(m.kit);
   if (cached) return cached;
   const mat = m.kit.phong({ map: m.tex("madeira-estar", drawLivingWood, 128), shininess: 30, specular: 0x1a120a });

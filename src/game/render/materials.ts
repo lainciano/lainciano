@@ -14,9 +14,18 @@ import { applyPsx, type PsxUniforms } from "./psx";
  * uma cor sem luz sai na tela igual ao protótipo; o que muda com a luz física do 0.186 se recalibra nas
  * intensidades (ver a cena de referência `psx-ref`).
  */
+/**
+ * O que `phong` e `basic` devolvem, visto de fora: um material com cor e mapa. O kit PSX devolve Phong e Basic; o
+ * kit de alta fidelidade (`render/hdKit.ts`) devolve o material físico remendado. Quem precisar de Phong de verdade
+ * confere o tipo.
+ */
+export type KitMaterial = THREE.Material & { color: THREE.Color; map: THREE.Texture | null };
+/** O que `phong` devolve: o de `basic` mais emissivo (Phong e o material físico têm). */
+export type KitLit = KitMaterial & { emissive: THREE.Color; emissiveIntensity: number };
+
 export type MaterialKit = {
-  phong(o: THREE.MeshPhongMaterialParameters): THREE.MeshPhongMaterial;
-  basic(o: THREE.MeshBasicMaterialParameters): THREE.MeshBasicMaterial;
+  phong(o: THREE.MeshPhongMaterialParameters): KitLit;
+  basic(o: THREE.MeshBasicMaterialParameters): KitMaterial;
   /**
    * Gêmeo de luz assada de um material (B3, lote estático): o mesmo Phong com `userData.bakedLight` (o `uBaked` do
    * patch em `psx.ts` liga: o atributo `color` do vértice é a irradiância fixa, ver `render/bake.ts`). Mesmo programa

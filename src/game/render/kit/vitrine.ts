@@ -1,3 +1,4 @@
+import type { KitLit } from "../materials";
 import type * as THREE from "three";
 import { createAssembly, type Cell } from "../assemble";
 import { chamferBox } from "../shapes";
@@ -44,7 +45,7 @@ export type VitrineParts = {
 export const VITRINE_T = { side: 0.026, back: 0.014, shelf: 0.014, cornice: 0.05, plinth: 0.05, frame: 0.034, door: 0.022, gap: 0.004 } as const;
 
 /** Material do caixilho por textura (a textura é do kit, então o material também): vitrines iguais se fundem no lote. */
-const frameMaterials = new WeakMap<THREE.Texture, THREE.MeshPhongMaterial>();
+const frameMaterials = new WeakMap<THREE.Texture, KitLit>();
 
 export function buildVitrine(m: Maker, root: THREE.Object3D, o: VitrineOptions): VitrineParts {
   const { T, kit } = m;

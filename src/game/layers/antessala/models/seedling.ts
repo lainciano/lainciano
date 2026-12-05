@@ -1,3 +1,4 @@
+import type { KitLit } from "../../../render/materials";
 import type * as THREE from "three";
 import type { Maker } from "../../../render/kit";
 import { ellipseRing, loftGeometry, type V3 } from "../../../render/loft";
@@ -34,9 +35,9 @@ export function stage(relicCount: number): SeedlingStage {
 
 export const POT = { rimR: 0.05, baseR: 0.033, h: 0.088, soilY: 0.078, sides: 9 } as const;
 
-const materials = new WeakMap<object, THREE.MeshPhongMaterial>();
+const materials = new WeakMap<object, KitLit>();
 /** O material único do atlas (muda e regador): um por kit, para o lote juntar o vaso e o regador numa chamada só. */
-export function seedlingMaterial(m: Maker): THREE.MeshPhongMaterial {
+export function seedlingMaterial(m: Maker): KitLit {
   const hit = materials.get(m.kit);
   if (hit) return hit;
   const mat = m.kit.phong({ map: m.tex("muda-atlas", drawSeedlingAtlas, 256), shininess: 18, specular: 0x1c1a16 });

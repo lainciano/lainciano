@@ -15,8 +15,8 @@ describe("convenção de cor do protótipo (hex e texto lidos como lineares)", (
 
   it("phong e basic tratam color/emissive/specular em número e em texto da mesma forma", () => {
     const k = kit();
-    const a = k.phong({ color: 0xb5a788, emissive: 0x101010, specular: 0x222222 });
-    const b = k.phong({ color: "#b5a788", emissive: "#101010", specular: "#222222" });
+    const a = k.phong({ color: 0xb5a788, emissive: 0x101010, specular: 0x222222 }) as THREE.MeshPhongMaterial;
+    const b = k.phong({ color: "#b5a788", emissive: "#101010", specular: "#222222" }) as THREE.MeshPhongMaterial;
     expect(rgb(b.color)).toEqual(rgb(a.color));
     expect(rgb(b.emissive)).toEqual(rgb(a.emissive));
     expect(rgb(b.specular)).toEqual(rgb(a.specular));
@@ -28,7 +28,7 @@ describe("convenção de cor do protótipo (hex e texto lidos como lineares)", (
 
   it("o especular padrão do protótipo também é linear; uma THREE.Color pronta passa como está", () => {
     const k = kit();
-    expect(rgb(k.phong({}).specular)).toEqual(rgb(protoColor(THREE, PHONG_DEFAULTS.specular)));
+    expect(rgb((k.phong({}) as THREE.MeshPhongMaterial).specular)).toEqual(rgb(protoColor(THREE, PHONG_DEFAULTS.specular)));
     const ready = new THREE.Color(0.25, 0.5, 0.75);
     expect(rgb(k.phong({ color: ready }).color)).toEqual([0.25, 0.5, 0.75]);
   });

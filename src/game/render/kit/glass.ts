@@ -1,5 +1,4 @@
-import type * as THREE from "three";
-import type { MaterialKit } from "../materials";
+import type { KitMaterial, MaterialKit } from "../materials";
 import { blotches, grain, jagged, mulberry, type Draw } from "../paint";
 
 /**
@@ -77,7 +76,7 @@ export type GlassOptions = {
   dirt?: number;
 };
 
-const cache = new WeakMap<MaterialKit, Map<string, THREE.MeshBasicMaterial>>();
+const cache = new WeakMap<MaterialKit, Map<string, KitMaterial>>();
 
 /**
  * Vidro do kit (B13): `Basic` transparente com a sujeira e o reflexo PINTADOS (sem `envMap`, sem luz), `depthWrite` desligado,
@@ -86,7 +85,7 @@ const cache = new WeakMap<MaterialKit, Map<string, THREE.MeshBasicMaterial>>();
  * `userData.noPick = true` (o vidro nunca é o alvo da mira). É uma função (e não um método de `MaterialKit`) para não mexer
  * nos kits falsos dos testes.
  */
-export function kitGlass(kit: MaterialKit, o: GlassOptions = {}): THREE.MeshBasicMaterial {
+export function kitGlass(kit: MaterialKit, o: GlassOptions = {}): KitMaterial {
   const tint = o.tint ?? 0xc6d4cc;
   const opacity = o.opacity ?? 1;
   const band = o.band ?? 0;
