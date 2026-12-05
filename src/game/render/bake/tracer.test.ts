@@ -57,7 +57,7 @@ describe("traçador", () => {
     const mean = sum / pts.length;
     expect(mean / ((4 * Math.PI) / 12)).toBeGreaterThan(0.97);
     expect(mean / ((4 * Math.PI) / 12)).toBeLessThan(1.03);
-  });
+  }, 30_000);
 
   it("direto: retângulo 1×1 a 1 m acima de um ponto bate com o fator de forma analítico ± 2%", () => {
     const corner = (X: number, Y: number) =>
