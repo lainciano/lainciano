@@ -19,7 +19,9 @@ import { createPlayer, type Player } from "../player/controller";
 import type { PhoneKey } from "../player/phone";
 import { disconnectGame } from "../save/disconnect";
 import { createSaveStore, type SaveApi } from "../save/store";
-import { debugEnabled, installDebug, layerShot, loadShot, phoneKindFrom, standaloneShot } from "./debug";
+import { debugEnabled, hdRequested, installDebug, layerShot, loadShot, phoneKindFrom, standaloneShot } from "./debug";
+import { levelFromSearch } from "./level";
+import { loadLight } from "../render/light/load";
 import { createEngine, type Engine } from "./engine";
 import { ROTATE_FLAG, shouldInviteRotate } from "./fov";
 import { motionReduced } from "./motion";
@@ -263,6 +265,8 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     settings: save.get().settings,
     reduced: reducedMotion,
     signal,
+    pipeline: hdRequested(search) ? "hd" : "psx",
+    level: levelFromSearch(search, debugEnabled(search)),
     // O loop já parou. O mundo é descartado já; o engine perdido só espera o "continuar" (ou a restauração do
     // navegador), que descarta a sessão inteira e cria outra do save, sem reaproveitar nada deste contexto.
     onLost: () => {
@@ -398,6 +402,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     site,
     memory: () => memoryView(memory.get()),
     reducedMotion,
+    hd: eng.hd ? { kit: eng.hd.kit, light: eng.hd.light, loadLight: (url, sig) => loadLight(url, sig) } : undefined,
   };
 
   const onAction = (a: Action) => {

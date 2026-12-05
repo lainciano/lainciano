@@ -1,5 +1,6 @@
 import type * as THREE from "three";
 import { applyPsx, createPsxUniforms } from "../render/psx";
+import { attachPatch, type LightUniforms } from "../render/surface";
 import type { Engine } from "../runtime/engine";
 
 /**
@@ -87,9 +88,18 @@ export type Examine = {
   dispose(): void;
 };
 
-type ExamineEngine = Pick<Engine, "three" | "camera">;
+/** `hd` presente = caminho de alta fidelidade: a cópia na mão não leva PSX e usa a luz plana (não a assada). */
+type ExamineEngine = Pick<Engine, "three" | "camera"> & { hd?: { light: LightUniforms } | null };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** Cópia de um material da alta fidelidade para a mão: o `clone` do three não leva o remendo; religa sem a luz assada. */
+function heldHd(m: THREE.Material, light: LightUniforms): THREE.Material {
+  const c = m.clone();
+  const s = m.userData.surface as { lit: boolean; baked: boolean } | undefined;
+  if (s && (c as THREE.MeshStandardMaterial).isMeshStandardMaterial) attachPatch(c as THREE.MeshStandardMaterial, light, { lit: s.lit, baked: false });
+  return c;
+}
 
 export function createExamine(engine: ExamineEngine, opts: { reduced?: () => boolean } = {}): Examine {
   const { three: T, camera } = engine;
@@ -145,7 +155,7 @@ export function createExamine(engine: ExamineEngine, opts: { reduced?: () => boo
     const copy = (m: THREE.Material) => {
       let c = made.get(m);
       if (!c) {
-        c = applyPsx(m.clone(), psxHeld);
+        c = engine.hd ? heldHd(m, engine.hd.light) : applyPsx(m.clone(), psxHeld);
         const lit = c as THREE.Material & { color?: THREE.Color; emissive?: THREE.Color };
         if (lit.color?.isColor && lit.emissive?.isColor) {
           const [wr, wg, wb] = EXAMINE.warm;

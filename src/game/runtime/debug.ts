@@ -189,6 +189,11 @@ export function phoneKindFrom(search: string): "slider" | "flip" {
   return debugEnabled(search) && new URLSearchParams(search).get("celular") === "flip" ? "flip" : "slider";
 }
 
+/** Caminho de render de alta fidelidade (`?hd=1`), só onde o debug vale (T0: prova na sala cinza). */
+export function hdRequested(search: string): boolean {
+  return debugEnabled(search) && new URLSearchParams(search).get("hd") === "1";
+}
+
 /** Só em dev ou com `?debug=1` na URL de quando o jogo abriu. */
 export function debugEnabled(search: string): boolean {
   return process.env.NODE_ENV !== "production" || new URLSearchParams(search).get("debug") === "1";

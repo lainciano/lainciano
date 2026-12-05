@@ -1,5 +1,8 @@
 import type * as THREE from "three";
 import type { GameAudio } from "../audio/types";
+import type { HdKit } from "../render/hdKit";
+import type { LightFile } from "../render/light/format";
+import type { LightUniforms } from "../render/surface";
 import type { MaterialKit } from "../render/materials";
 import type { LayerId, SaveV1 } from "../save/schema";
 import type { SaveApi } from "../save/store";
@@ -91,6 +94,11 @@ export type GameCtx = {
    * estranheza do livro usa. Em modo leitura a memória não muda (a contagem fica onde estava). Ausente em testes.
    */
   memory?(): { visits: number };
+  /**
+   * Alta fidelidade (T0, atrás de `?hd=1`): o kit novo, os pesos da luz assada e o carregador do `.light.bin`. Ausente no
+   * caminho PSX; a camada que não sabe usar simplesmente ignora.
+   */
+  hd?: { kit: HdKit; light: LightUniforms; loadLight(url: string, signal: AbortSignal): Promise<LightFile | null> };
 };
 
 export type SiteInfo = { projects: { slug: string; title: string; year: number; kind?: string }[]; email: string; availability: string };

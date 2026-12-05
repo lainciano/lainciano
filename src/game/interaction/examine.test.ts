@@ -461,3 +461,23 @@ describe("exame · girar e ampliar", () => {
     ex.close();
   });
 });
+
+describe("exame · alta fidelidade", () => {
+  it("no caminho hd a cópia não recebe o PSX e perde a luz assada (luz plana de objeto na mão)", async () => {
+    const { createLightUniforms, createSurface } = await import("../render/surface");
+    const light = createLightUniforms(THREE);
+    const camera = new THREE.PerspectiveCamera();
+    const ex = createExamine({ three: THREE, camera, hd: { light } } as unknown as Parameters<typeof createExamine>[0]);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), createSurface(THREE, {}, light));
+    new THREE.Group().add(mesh);
+    ex.open(mesh, OPEN);
+    let held: THREE.Material | null = null;
+    camera.traverse((n) => {
+      const m = n as THREE.Mesh;
+      if (m.isMesh) held = m.material as THREE.Material;
+    });
+    expect(held).not.toBeNull();
+    expect((held as unknown as THREE.Material).customProgramCacheKey()).toBe("surface:1:0");
+    ex.close();
+  });
+});
