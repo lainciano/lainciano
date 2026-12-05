@@ -60,3 +60,23 @@ it("o GLSL usa o mesmo alcance e declara as duas funções", () => {
   expect(GLSL_DECODE).toContain("vec3 decodeRgbm(");
   expect(GLSL_DECODE).toContain("vec3 decodeOct(");
 });
+
+describe("secundário (1 byte, curva de raiz)", () => {
+  it("ida e volta: erro ≤ 3% de 0,07 a 4 e ≤ 0,002 absoluto abaixo", async () => {
+    const { encodeSec, decodeSec, SEC_RANGE } = await import("./codec");
+    expect(SEC_RANGE).toBe(4);
+    for (let x = 0.0; x <= 4.0001; x += 0.01) {
+      const y = decodeSec(encodeSec(x));
+      if (x >= 0.07) expect(Math.abs(y - x) / x).toBeLessThanOrEqual(0.03);
+      else expect(Math.abs(y - x)).toBeLessThanOrEqual(0.002);
+    }
+    expect(decodeSec(encodeSec(99))).toBeCloseTo(4, 6);
+    expect(encodeSec(NaN)).toBe(0);
+    expect(encodeSec(-2)).toBe(0);
+  });
+  it("o GLSL decodifica o secundário com o mesmo alcance", async () => {
+    const { GLSL_DECODE: g } = await import("./codec");
+    expect(g).toContain("decodeSec(");
+    expect(g).toContain("4.0");
+  });
+});

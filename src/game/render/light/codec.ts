@@ -67,9 +67,23 @@ export function decodeOct(src: Uint8Array, at: number): [number, number, number]
   return [x / len, y / len, z / len];
 }
 
-/** As mesmas duas funções em GLSL (entrada já normalizada de 0 a 1, como chega de um atributo Uint8 normalizado). */
+/** Secundários: 1 byte por grupo, alcance 0…`SEC_RANGE`, curva de raiz (mais degraus no escuro). */
+export const SEC_RANGE = 4;
+
+export function encodeSec(x: number): number {
+  const v = Number.isFinite(x) && x > 0 ? Math.min(x, SEC_RANGE) : 0;
+  return Math.round(Math.sqrt(v / SEC_RANGE) * 255);
+}
+
+export function decodeSec(byte: number): number {
+  const s = byte / 255;
+  return s * s * SEC_RANGE;
+}
+
+/** As mesmas duas funções em GLSL e o secundário (entrada já normalizada de 0 a 1, como chega de um atributo Uint8 normalizado). */
 export const GLSL_DECODE = /* glsl */ `
 vec3 decodeRgbm(vec4 c) { return c.rgb * (c.a * ${RGBM_RANGE.toFixed(1)}); }
+vec4 decodeSec(vec4 s) { return s * s * ${SEC_RANGE.toFixed(1)}; }
 vec3 decodeOct(vec2 e) {
   vec2 f = e * 2.0 - 1.0;
   vec3 n = vec3(f.x, 1.0 - abs(f.x) - abs(f.y), f.y);
