@@ -455,6 +455,14 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
       return false;
     }
     const inst = result.instance;
+    // Assador (só desenvolvimento, `?assar=rascunho|final`): o import some do build de produção.
+    if (process.env.NODE_ENV !== "production") {
+      const quality = new URLSearchParams(search).get("assar");
+      const light = inst.light;
+      if ((quality === "rascunho" || quality === "final") && light) {
+        (window as unknown as { __criptaBake?: Promise<unknown> }).__criptaBake = import("../render/bake/run").then(({ runBake }) => runBake(light, quality));
+      }
+    }
     player = createPlayer(eng, inst, save.get().settings, {
       save: save.get,
       audio: ctx.audio,

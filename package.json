@@ -9,7 +9,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "game:bake": "node scripts/game-bake.mjs"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",

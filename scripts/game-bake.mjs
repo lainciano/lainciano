@@ -1,0 +1,79 @@
+#!/usr/bin/env node
+// Assa a luz de uma camada do jogo (spec do transplante §3.3).
+// Uso: pnpm game:bake <camada> [rascunho|final]
+// Sobe `next dev` na porta 3210, abre a camada com ?hd=1&assar=<qualidade> num Chromium sem cabeça (Playwright),
+// espera o assador e grava public/game/<camada>/sala.light.bin e sala.light.json. Sai com 1 se houver pedaço
+// sem nome ou se o arquivo passar de 3 MB.
+import { spawn, execSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { chromium } from "@playwright/test";
+
+const [layer, quality = "rascunho"] = process.argv.slice(2);
+if (!layer || !["rascunho", "final"].includes(quality)) {
+  console.error("uso: pnpm game:bake <camada> [rascunho|final]");
+  process.exit(2);
+}
+const PORT = 3210;
+const MAX_BYTES = 3 * 1024 * 1024;
+try {
+  if (execSync(`ss -ltn 'sport = :${PORT}'`).toString().split("\n").length > 2) {
+    console.error(`a porta ${PORT} está ocupada`);
+    process.exit(2);
+  }
+} catch {
+  /* sem `ss`: segue */
+}
+
+const server = spawn("pnpm", ["exec", "next", "dev", "-p", String(PORT)], { stdio: ["ignore", "pipe", "inherit"], detached: true });
+const stop = () => {
+  try {
+    process.kill(-server.pid, "SIGTERM");
+  } catch {
+    /* já saiu */
+  }
+};
+process.on("exit", stop);
+
+const base = `http://localhost:${PORT}`;
+for (let i = 0; i < 240; i++) {
+  try {
+    if ((await fetch(base)).ok) break;
+  } catch {
+    /* ainda subindo */
+  }
+  await new Promise((r) => setTimeout(r, 500));
+}
+
+const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
+try {
+  const page = await browser.newPage({ viewport: { width: 800, height: 500 } });
+  page.on("console", (m) => {
+    if (m.type() === "error") console.error("[página]", m.text());
+  });
+  await page.goto(`${base}/?jogo=1&debug=1&camada=${layer}&hd=1&nivel=baixo&assar=${quality}`);
+  await page.waitForFunction(() => !!window.__criptaBake, null, { timeout: 180_000 });
+  const out = await page.evaluate(async () => {
+    const { bytes, report } = await window.__criptaBake;
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return { b64: btoa(bin), report };
+  });
+  // O assado final pode levar dezenas de minutos: o evaluate acima não tem prazo próprio.
+  const bytes = Buffer.from(out.b64, "base64");
+  const dir = `public/game/${layer}`;
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(`${dir}/sala.light.bin`, bytes);
+  writeFileSync(`${dir}/sala.light.json`, JSON.stringify(out.report, null, 2) + "\n");
+  console.log(JSON.stringify(out.report, null, 2));
+  if (out.report.flatChunks > 0) {
+    console.error(`${out.report.flatChunks} malha(s) sem nome`);
+    process.exitCode = 1;
+  }
+  if (bytes.length > MAX_BYTES) {
+    console.error(`luz com ${bytes.length} bytes passa do teto de ${MAX_BYTES}`);
+    process.exitCode = 1;
+  }
+} finally {
+  await browser.close();
+  stop();
+}

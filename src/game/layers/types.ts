@@ -2,6 +2,7 @@ import type * as THREE from "three";
 import type { GameAudio } from "../audio/types";
 import type { HdKit } from "../render/hdKit";
 import type { LightFile } from "../render/light/format";
+import type { RoomLight } from "../render/light/spec";
 import type { LightUniforms } from "../render/surface";
 import type { MaterialKit } from "../render/materials";
 import type { LayerId, SaveV1 } from "../save/schema";
@@ -257,6 +258,11 @@ export type LayerInstance = {
   /** Provas de aparência (só debug): os dígitos que o cadeado mostra de frente, lidos da cena. */
   debug?: { lockDigits(): number[] | null; oddities?(): OdditiesDebug; oddity?(cmd: OddityDebugCommand): void };
   objects: InteractiveObject[];
+  /**
+   * Alta fidelidade (T0): a luz da sala e as malhas estáticas (com `name` único e estável) que recebem luz assada; o
+   * assador (`?assar=`) lê daqui. `occluders` = o que só faz sombra. Ausente no PSX.
+   */
+  light?: { spec: RoomLight; meshes(): THREE.Mesh[]; occluders?(): THREE.Mesh[] };
   /** Aplica o estado salvo (portas abertas, itens pegos). */
   enter(save: SaveV1): void;
   update(dt: number, t: number): void;
