@@ -57,3 +57,5 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+Também da mesma obra: a curva de tom de Uchimura com a mistura por luminância e por canal (`render/tone.ts`), a oclusão de contato com borrão que respeita profundidade e o brilho em pirâmide (`render/look.glsl.ts`).
