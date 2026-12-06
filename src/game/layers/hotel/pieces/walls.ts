@@ -61,8 +61,25 @@ const drawDial: Draw = (g, w, h) => {
   g.stroke();
 };
 
-/** Madeira do quadro de chaves: pó em toda parte, menos nos ganchos de uso (o 12 limpo, porque a chave saiu há pouco). */
-function drawKeyBoard(clean: readonly [number, number][]): Draw {
+/**
+ * Onde fica cada gancho do quadro (u, v na face, 0..1 a partir do alto à esquerda) e se tem chave. O 12 é o único vazio:
+ * a chave dele está no pêndulo do relógio (achado do dono, 06/12: não pode haver outra chave 12 no quadro). O número de
+ * cada gancho fica À ESQUERDA dele, na altura do gancho (as chaves penduradas descem e cobriam o número da fileira de
+ * baixo: a chave 6 parecia ser a "12"); cada chave também leva o número na etiqueta.
+ */
+export const KEY_HOOKS: readonly { n: number; u: number; v: number; key: boolean; label: readonly [number, number] }[] = Array.from({ length: 18 }, (_, i) => {
+  const n = i + 1;
+  const row = Math.floor(i / 6);
+  const col = i % 6;
+  const u = ((col + 0.5) / 6) * 0.82 + 0.06;
+  const v = 0.2 + row * 0.3;
+  return { n, u, v, key: n !== 12, label: [u - 0.055, v + 0.012] as const };
+});
+/** O gancho da mestra (sem chave: o cartão no lugar dela). */
+const MASTER_HOOK = { u: 0.93, v: 0.2 } as const;
+
+/** Madeira do quadro de chaves: pó em toda parte, menos onde as mãos pegam; no 12, a marca limpa da chave que saiu. */
+function drawKeyBoard(): Draw {
   return (g, w, h) => {
     const r = mulberry(1212);
     g.fillStyle = "#5a3a22";
@@ -71,21 +88,74 @@ function drawKeyBoard(clean: readonly [number, number][]): Draw {
       g.fillStyle = `rgba(${r() < 0.5 ? "30,18,10" : "120,80,50"},${0.08 + r() * 0.1})`;
       g.fillRect(0, r() * h, w, 1 + r() * 3);
     }
+    // moldura em baixo-relevo pintada e o pó por cima
+    g.strokeStyle = "rgba(20,12,6,0.55)";
+    g.lineWidth = w * 0.006;
+    g.strokeRect(w * 0.015, h * 0.02, w * 0.97, h * 0.96);
     g.fillStyle = "rgba(190,180,160,0.22)";
     g.fillRect(0, 0, w, h);
-    for (const [u, v] of clean) {
-      g.fillStyle = "#5a3a22";
+    // o pó assenta menos onde as mãos pegam as chaves (manchas mais escuras sob cada gancho com chave)
+    for (const k of KEY_HOOKS) {
+      if (!k.key) continue;
+      g.fillStyle = `rgba(90,58,34,${0.25 + r() * 0.2})`;
       g.beginPath();
-      g.ellipse(u * w, v * h, w * 0.045, h * 0.07, 0, 0, TAU);
+      g.ellipse(k.u * w, (k.v + 0.08) * h, w * 0.025, h * 0.08, 0, 0, TAU);
       g.fill();
     }
-    g.fillStyle = "#e8dcb8";
-    g.font = `bold ${h * 0.05}px Georgia, serif`;
+    // o 12: a silhueta limpa da chave (argola, haste, etiqueta) no pó em volta: saiu há pouco
+    const h12 = KEY_HOOKS[11];
+    g.fillStyle = "#5a3a22";
+    g.beginPath();
+    g.ellipse(h12.u * w, (h12.v + 0.03) * h, w * 0.022, h * 0.03, 0, 0, TAU);
+    g.ellipse(h12.u * w, (h12.v + 0.085) * h, w * 0.04, h * 0.07, 0, 0, TAU);
+    g.fill();
+    g.fillRect(h12.u * w - w * 0.005, (h12.v + 0.03) * h, w * 0.01, h * 0.15);
+    // números: placas de latão gastas ao lado de cada gancho
     g.textAlign = "center";
-    for (let row = 0; row < 3; row++)
-      for (let col = 0; col < 6; col++) g.fillText(String(row * 6 + col + 1), ((col + 0.5) / 6) * w * 0.82 + w * 0.02, (0.12 + row * 0.3) * h);
-    g.fillText("MESTRA", w * 0.91, 0.12 * h);
+    g.textBaseline = "middle";
+    const plate = (text: string, u: number, v: number, pw: number) => {
+      g.fillStyle = "rgba(150,118,60,0.9)";
+      g.fillRect((u - pw / 2) * w, (v - 0.035) * h, pw * w, 0.07 * h);
+      g.strokeStyle = "rgba(40,26,10,0.6)";
+      g.lineWidth = 1;
+      g.strokeRect((u - pw / 2) * w, (v - 0.035) * h, pw * w, 0.07 * h);
+      g.fillStyle = "#24170c";
+      g.fillText(text, u * w, v * h + 1);
+    };
+    g.font = `bold ${h * 0.05}px Georgia, serif`;
+    for (const k of KEY_HOOKS) plate(String(k.n), k.label[0], k.label[1], 0.05);
+    g.font = `bold ${h * 0.034}px Georgia, serif`;
+    plate("MESTRA", MASTER_HOOK.u - 0.002, MASTER_HOOK.v - 0.09, 0.085);
   };
+}
+
+/** Etiquetas das chaves: um atlas 6 × 3 com os números de 1 a 18, latão com o número gravado em preto. */
+const drawTagAtlas: Draw = (g, w, h) => {
+  const cw = w / 6;
+  const ch = h / 3;
+  g.fillStyle = "#a8853f";
+  g.fillRect(0, 0, w, h);
+  const r = mulberry(4512);
+  for (let i = 0; i < 400; i++) {
+    g.fillStyle = r() < 0.5 ? "rgba(60,40,10,0.18)" : "rgba(240,210,140,0.15)";
+    g.fillRect(r() * w, r() * h, 2, 1);
+  }
+  g.fillStyle = "#1b1206";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.font = `bold ${ch * 0.42}px Georgia, serif`;
+  for (let n = 1; n <= 18; n++) {
+    const col = (n - 1) % 6;
+    const row = Math.floor((n - 1) / 6);
+    g.fillText(String(n), (col + 0.5) * cw, (row + 0.52) * ch);
+  }
+};
+
+/** UV da célula do número `n` no atlas das etiquetas (o v do three cresce para cima). */
+export function tagCell(n: number): { u0: number; v0: number; u1: number; v1: number } {
+  const col = (n - 1) % 6;
+  const row = Math.floor((n - 1) / 6);
+  return { u0: col / 6, u1: (col + 1) / 6, v0: 1 - (row + 1) / 3, v1: 1 - row / 3 };
 }
 
 /** Cartão no gancho da mestra, à mão: "fica com o Vigia". */
@@ -125,6 +195,18 @@ export function buildRoomKey(m: Maker, kit: HdKit, label: string): THREE.Group {
   m.box(0.006, 0.012, 0.003, brass, k, 0.004, -0.08, 0, {});
   const tag = m.mesh(new T.CylinderGeometry(0.022, 0.022, 0.003, 18).rotateX(Math.PI / 2).scale(1, 1.5, 1), brass, k, 0, -0.04, 0.006, {});
   tag.name = `etiqueta-${label}`;
+  const n = Number(label);
+  if (n >= 1 && n <= 18) {
+    // o número gravado na frente da etiqueta (atlas compartilhado: um material só para todas as chaves)
+    const face = new T.CircleGeometry(0.02, 18);
+    const c = tagCell(n);
+    const uv = face.getAttribute("uv");
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, c.u0 + uv.getX(i) * (c.u1 - c.u0), c.v0 + uv.getY(i) * (c.v1 - c.v0));
+    face.scale(1, 1.5, 1);
+    const ink = kit.surface("hotel:etiquetas-chaves", { roughness: 0.4, metalness: 0.7 });
+    ink.map = kit.paint("hotel:etiquetas-chaves", drawTagAtlas, 512, "color");
+    m.mesh(face, ink, k, 0, -0.04, 0.0078, { cast: false });
+  }
   return k;
 }
 
@@ -134,23 +216,17 @@ export function buildKeyBoard(m: Maker, kit: HdKit): KeyBoardParts {
   root.name = "quadro-chaves";
   const W = KEY_BOARD.w;
   const H = KEY_BOARD.h;
-  const hookAt = (n: number): [number, number] => {
-    const row = Math.floor((n - 1) / 6);
-    const col = (n - 1) % 6;
-    return [((col + 0.5) / 6) * 0.82 + 0.02, 0.2 + row * 0.3];
-  };
   const boardMat = kit.surface("hotel:quadro-chaves", { roughness: 0.7 });
-  boardMat.map = kit.paint("hotel:quadro-chaves", drawKeyBoard([hookAt(12)]), 512, "color");
+  boardMat.map = kit.paint("hotel:quadro-chaves", drawKeyBoard(), 1024, "color");
   m.box(W, H, 0.02, boardMat, root, 0, 0, 0.01, { chamfer: 0.004, uv: { mode: "face" } });
   const brass = kit.surface("hotel:latao-gancho", { color: 0x9a7a3a, roughness: 0.35, metalness: 0.9 });
   let hook12: THREE.Object3D = root;
   const rnd = mulberry(1213);
-  for (let n = 1; n <= 18; n++) {
-    const [u, v] = hookAt(n);
+  for (const { n, u, v, key: hasKey } of KEY_HOOKS) {
     const x = (u - 0.5) * W;
     const y = (0.5 - v) * H;
     const hook = m.mesh(new T.CylinderGeometry(0.0022, 0.0022, 0.03, 6).rotateX(Math.PI / 2), brass, root, x, y, 0.035, {});
-    if (n === 12) {
+    if (!hasKey) {
       hook12 = hook;
       continue;
     }
@@ -161,8 +237,8 @@ export function buildKeyBoard(m: Maker, kit: HdKit): KeyBoardParts {
     root.add(key);
   }
   // a mestra: no lugar da chave, um cartão à mão
-  const mx = (0.91 - 0.5) * W;
-  const my = (0.5 - 0.2) * H;
+  const mx = (MASTER_HOOK.u - 0.5) * W;
+  const my = (0.5 - MASTER_HOOK.v) * H;
   m.mesh(new T.CylinderGeometry(0.0022, 0.0022, 0.03, 6).rotateX(Math.PI / 2), brass, root, mx, my, 0.035, {});
   const cardMat = kit.surface("hotel:cartao-mestra", { roughness: 0.9 });
   cardMat.map = kit.paint("hotel:cartao-mestra", drawMasterCard, 256, "color");

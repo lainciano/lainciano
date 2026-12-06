@@ -43,7 +43,7 @@ export type Doc = {
   /** Aspecto do papel (nível 1). Tudo opcional: o padrão é uma folha de caderno dobrada. */
   look?: DocLook;
   /** A linha do livro de hóspedes (T5f): o leitor mostra o campo do nome e o quadrado do retrato; `sign` volta à camada. */
-  form?: { kind: "guestbook"; name: string | null; sign(name: string, face: string | null): void };
+  form?: { kind: "guestbook"; name: string | null; face?: string | null; sign(name: string, face: string | null): void };
   /** Botões do documento (Episódio 2, E3: "continuar" no cartão do fim leva à noite seguinte). Fecham o leitor e agem. */
   actions?: { label: string; run(): void }[];
 };
@@ -106,6 +106,8 @@ export type GameCtx = {
   hd?: { kit: HdKit; light: LightUniforms; loadLight(url: string, signal: AbortSignal): Promise<LightFile | null> };
   /** Leva o jogador a um lugar na hora, sem andar (cortes de cena: o ônibus do prólogo, a chegada). Ausente em testes. */
   travel?(place: string): void;
+  /** Leva o jogador ANDANDO a um lugar pelo grafo (descer do ônibus); resolve `false` se mexer-se cancelou. */
+  walk?(place: string): Promise<boolean>;
   /** Abre um documento no leitor fora de um gesto (o cartão do fim do episódio). Ausente em testes. */
   read?(doc: Doc): void;
   /**

@@ -27,6 +27,7 @@ export const STRINGS = {
   guestFace: "retrato",
   guestSign: "assinar",
   guestSigned: "assinado",
+  guestErase: "apagar o retrato",
   doorTitle: "grande hotel das águas · reservas",
   doorLine1: "hóspede 0451 · quarto 12",
   doorLine2: "chegada: esta noite",

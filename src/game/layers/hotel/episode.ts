@@ -7,7 +7,8 @@ import { FALAS, MENSAGENS } from "./texts";
  * Nada aqui toca three, DOM ou relógio.
  *
  * Regras que não quebram: sem pistas (só "chamar", que aponta o próximo fato não visto); ordem livre (emenda 4);
- * a confiança completa só com o relógio andando e a chuva (emenda 1); acender o cigarro não tem volta (D11).
+ * a confiança completa só com o relógio andando e a chuva (emenda 1); acender o cigarro não tem volta (D11). O fogo
+ * é o isqueiro (achado na copa; 06/12 trocou os fósforos): o fogareiro e o cigarro pedem ele.
  */
 
 export type Coffee = "nada" | "chaleira" | "fosforo" | "fogo" | "cantou" | "po" | "coado" | "caneca" | "bebido";
@@ -38,6 +39,8 @@ export type Ep1State = {
   face: boolean;
   coffee: Coffee;
   pack: "casaco" | "mao" | "aceso";
+  /** O isqueiro (na copa, no lugar dos fósforos): acende o fogareiro e o último cigarro. */
+  lighter: boolean;
   /** Mensagens da fita já tocadas (0..3). */
   tape: number;
   /** A noite do ciclo (Episódio 2): da 2ª em diante a porta norte não fecha o episódio, leva à ala. */
@@ -63,6 +66,7 @@ export const EP1_INITIAL: Ep1State = {
   face: false,
   coffee: "nada",
   pack: "casaco",
+  lighter: false,
   tape: 0,
   night: 1,
 };
@@ -96,9 +100,11 @@ export type Ep1Action =
   | { type: "take-master" }
   | { type: "write-name"; name: string }
   | { type: "draw-face" }
+  | { type: "erase-face" }
   | { type: "coffee"; step: CoffeeStep }
   | { type: "take-pack" }
-  | { type: "light"; where: "portaria" | "copa" | "varanda"; fire?: boolean }
+  | { type: "take-lighter" }
+  | { type: "light"; where: "portaria" | "copa" | "varanda" }
   | { type: "tape" }
   | { type: "rewind" };
 
@@ -120,9 +126,6 @@ export type Ep1Effect =
 type R = { state: Ep1State; effects: Ep1Effect[] };
 const same = (state: Ep1State): R => ({ state, effects: [] });
 const see = (s: Ep1State, fact: string): Ep1State => (s.seen.includes(fact) ? s : { ...s, seen: [...s.seen, fact] });
-
-/** Há fogo por perto: o fósforo riscado (ou o fogareiro aceso) do café. */
-const hasFire = (s: Ep1State) => COFFEE_ORDER.indexOf(s.coffee) >= COFFEE_ORDER.indexOf("fosforo");
 
 export function reduceEp1(s: Ep1State, a: Ep1Action): R {
   switch (a.type) {
@@ -199,17 +202,23 @@ export function reduceEp1(s: Ep1State, a: Ep1Action): R {
       return { state: { ...s, name }, effects: [{ type: "screen", name }] };
     }
     case "draw-face":
-      return same({ ...s, face: true });
+      return s.face ? same(s) : same({ ...s, face: true });
+    case "erase-face":
+      return s.face ? same({ ...s, face: false }) : same(s);
     case "coffee": {
       const to = COFFEE_STEP[a.step];
       if (COFFEE_ORDER.indexOf(to) !== COFFEE_ORDER.indexOf(s.coffee) + 1) return same(s);
+      // o fogareiro acende com o isqueiro (troca dos fósforos, ideia do dono de 06/12)
+      if (a.step === "match" && !s.lighter) return { state: s, effects: [{ type: "say", text: FALAS.semFogo }] };
       return { state: { ...s, coffee: to }, effects: [{ type: "sfx", name: `cafe-${a.step}` }] };
     }
     case "take-pack":
       return s.pack === "casaco" ? { state: { ...s, pack: "mao" }, effects: [{ type: "item", add: "cigarro" }] } : same(s);
+    case "take-lighter":
+      return s.lighter ? same(s) : { state: { ...s, lighter: true }, effects: [{ type: "item", add: "isqueiro" }, { type: "sfx", name: "isqueiro-pega" }] };
     case "light": {
       if (s.pack !== "mao") return same(s);
-      if (!a.fire && !hasFire(s)) return { state: s, effects: [{ type: "say", text: FALAS.semFogo }] };
+      if (!s.lighter) return { state: s, effects: [{ type: "say", text: FALAS.semFogo }] };
       return {
         state: { ...s, pack: "aceso" },
         effects: [{ type: "item", remove: "cigarro" }, { type: "cigarette", where: a.where, rain: s.rain, coffee: s.coffee === "caneca", dog: s.trust === 3 }],

@@ -1,4 +1,8 @@
+import type * as THREE from "three";
 import { rotationForDigit, STEP, WHEELS } from "../antessala/models/padlock";
+import { drawGuestbookSpread, type GuestRow } from "../antessala/models/guestbook.textures";
+import { createBeacon } from "../../interaction/beacon";
+import { createLighterQte, type QtePhase } from "../../puzzles/lighterQte";
 import { COUNTER_DRAWER, PADLOCK_AT } from "../antessala/models/counter";
 import type { ActApi, Doc, FocusApi, FocusPanel, FocusPiece, GameCtx, InteractiveObject, Line } from "../types";
 import type { SaveV1 } from "../../save/schema";
@@ -6,6 +10,7 @@ import { nightOf } from "../../save/nights";
 import { seeFact } from "../ala/deduce";
 import { canTravel, enterTrip } from "../ala/trip";
 import { nextUnseen, readEp1, reduceEp1, type CoffeeStep, type Ep1Action, type Ep1Effect, type Ep1State } from "./episode";
+import { CALLED_FACT, GUIDE, guideBeat, type Beat } from "./guide";
 import { FACT_PLACE } from "./dog";
 import { HOTEL_PLACES } from "./places";
 import { reservationDraw } from "./pieces/desk";
@@ -47,6 +52,10 @@ const SFX_OF: Record<string, string> = {
   "cafe-stove": "fosforo",
   "cafe-sing": "chaleira",
   "cafe-pour": "agua",
+  // o isqueiro (F6 troca pelos sons dele; até lá, as receitas mais próximas)
+  "isqueiro-pega": "key",
+  "isqueiro-pedra": "roda",
+  "isqueiro-chama": "fosforo",
 };
 
 export type HotelHooks = {
@@ -60,6 +69,11 @@ export type HotelHooks = {
   end?(): void;
   /** O nome escrito apareceu na tela (o Observador). */
   screen?(name: string): void;
+  /**
+   * O isqueiro nas mãos (gancho da F4, que desenha as mãos e a pedra): "pronto" ao sentar com o maço e o isqueiro,
+   * "faisca" a cada riscada, "aceso" quando pega, "guardado" ao levantar sem acender.
+   */
+  lighter?(phase: QtePhase | "guardado", o: { streak: number; inRhythm: boolean }): void;
 };
 
 /** O cachorro visto pelo jogo (o rig do T5c, `dogRig.ts`): onde está, o corpo para mirar, chamar e a chave na coleira. */
@@ -114,8 +128,76 @@ function saveFace(dataUrl: string) {
   }
 }
 
+function loadFace(): string | null {
+  try {
+    return localStorage.getItem(FACE_KEY);
+  } catch {
+    return null;
+  }
+}
+function dropFace() {
+  try {
+    localStorage.removeItem(FACE_KEY);
+  } catch {
+    // nada a apagar
+  }
+}
+
+/** As linhas antigas do livro (as mesmas do leitor) e a da pessoa, com o quarto. */
+const OLD_GUESTS: readonly GuestRow[] = [
+  { name: "Sr. e Sra. Avelar", time: "7" },
+  { name: "Dr. Nonato", time: "3" },
+  { name: "(ilegível)", time: "9" },
+  { name: "hóspede 0451", time: "12" },
+];
+export const GUESTBOOK_HEAD: GuestRow = { name: "Nome", time: "Quarto" };
+/** Tinta da caneta do balcão: a mesma da linha da hóspede 0451 (a pessoa escreve com a letra dela). */
+const PEN_INK = "#1d2b4f";
+
+/**
+ * As linhas da página do livro na cena (achado do dono, 06/12: a assinatura e o retrato não apareciam): as antigas, as
+ * da noite 1 e 3 na mesma letra (da noite 2 em diante) e a da pessoa, quando assinou, com o retrato.
+ */
+export function guestRows(s: Ep1State, past: string | null, face: CanvasImageSource | null = null): GuestRow[] {
+  const rows: GuestRow[] = [...OLD_GUESTS];
+  if (s.night >= 2) rows.push({ name: past ?? "hóspede 0451", time: "12", ink: PEN_INK }, { name: past ?? "hóspede 0451", time: "12", ink: PEN_INK });
+  if (s.name) rows.push({ name: s.name, time: "12", ink: PEN_INK, face: s.face ? face : null });
+  return rows;
+}
+
+/** Leitura em close (achado do dono, 06/12; a prova B2, `FOCUS`): a câmera sobe acima da página e olha para baixo. */
+export const CLOSE = { lift: 0.34, back: 0.13 } as const;
+
+/** Pose da câmera para ler de perto: acima do centro da página, um pouco para o lado de quem olha. Pura. */
+export function closePose(center: { x: number; y: number; z: number }, eye: { x: number; z: number }, lift: number = CLOSE.lift, back: number = CLOSE.back): FocusPanel["pose"] {
+  const dx = eye.x - center.x;
+  const dz = eye.z - center.z;
+  const l = Math.hypot(dx, dz) || 1;
+  return { position: [center.x + (dx / l) * back, center.y + lift, center.z + (dz / l) * back], target: [center.x, center.y, center.z] };
+}
+
+/**
+ * Painel de foco de leitura: a câmera vai à página pintada (o emissivo do foco a deixa legível) e E (ou R) abre o leitor
+ * DOM, a versão limpa e acessível. Sem painel de foco (testes), abre o leitor direto.
+ */
+export function readClose(api: Pick<ActApi, "focus" | "read">, T: typeof THREE, camera: THREE.Camera, o: { id: string; root: THREE.Object3D; fill?: THREE.Object3D[]; label: string; lift?: number; back?: number; doc: () => Doc }) {
+  if (!api.focus) return api.read(o.doc());
+  o.root.updateWorldMatrix(true, true);
+  const center = new T.Box3().setFromObject(o.root).getCenter(new T.Vector3());
+  const eye = camera.getWorldPosition(new T.Vector3());
+  api.focus({
+    id: `ler-${o.id}`,
+    pose: closePose(center, eye, o.lift, o.back),
+    pieces: [{ id: "pagina", root: o.root, label: o.label, tap: true }],
+    start: "pagina",
+    fill: o.fill ?? [o.root],
+    act: () => api.read(o.doc()),
+    announce: () => o.label,
+  });
+}
+
 /** O livro de hóspedes aberto na linha da pessoa: as linhas antigas e o campo do nome com o retrato. */
-function guestbookDoc(s: Ep1State, sign: (name: string, face: string | null) => void, past: string | null = null, remember?: () => void): Doc {
+function guestbookDoc(s: Ep1State, sign: (name: string, face: string | null) => void, past: string | null = null, remember?: () => void, face: string | null = null): Doc {
   // da noite 2 em diante (Episódio 2 §3): duas linhas antigas na letra dela, com noites diferentes (a 3 vem "antes")
   const old = s.night >= 2 ? [`noite 1 · ${past ?? "hóspede 0451"} · 12 · (a mesma letra)`, `noite 3 · ${past ?? "hóspede 0451"} · 12 · (a mesma letra)`] : [];
   return {
@@ -123,13 +205,13 @@ function guestbookDoc(s: Ep1State, sign: (name: string, face: string | null) => 
     title: "livro de hóspedes",
     text: ["noite · nome · quarto · retrato", "", "— · Sr. e Sra. Avelar · 7 · (rabiscado)", "— · Dr. Nonato · 3 · (uma foto 3×4 arrancada)", "— · ilegível · 9 · —", "— · hóspede 0451 · 12 · (a letra é a mesma desta caneta)", ...old, "", s.name ? `esta noite · ${s.name} · 12` : "esta noite · ______ · 12"].join("\n"),
     look: { tone: "#e3d9c1", seed: 451, ruled: true },
-    form: { kind: "guestbook", name: s.name, sign },
+    form: { kind: "guestbook", name: s.name, face: s.face ? face : null, sign },
     // a linha da noite 3 leva a ela (a viagem pelo diário, Episódio 2 §6)
     ...(remember ? { actions: [{ label: VERBOS.lembrar, run: remember }] } : {}),
   };
 }
 
-export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHooks = {}, dog: PlayDog | null = null) {
+export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHooks = {}, dog: PlayDog | null = null, layer: { root: THREE.Object3D } | null = null) {
   const remember = () => startTrip(ctx);
   let endHook: (() => void) | null = null;
   const { padlock, drawer, drawerContents, clock, keyBoard, desk, copa, porch, pack, lockPieces, lockShackle } = scene;
@@ -188,6 +270,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
     drawerContents.key.visible = !s.clockKey;
     copa.flame.visible = s.coffee !== "nada" && ["fogo", "cantou", "po", "coado", "caneca", "bebido"].includes(s.coffee);
     pack.root.visible = s.pack === "mao";
+    copa.matches.visible = !s.lighter;
     dog?.setKey(!s.master);
     keyBoard.masterCard.visible = true;
     desk.printerCard.visible = !s.seen.includes("cartao");
@@ -202,6 +285,51 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
     if (!g) return;
     reservationDraw(name)(g, canvas.width, canvas.height);
     mat.emissiveMap.needsUpdate = true;
+  };
+
+  /**
+   * A página do livro na cena, em alta (1024 px: legível de perto) com as linhas do hotel, o nome escrito à mão e o
+   * retrato. Repintada ao entrar e na hora em que a pessoa assina (achado do dono, 06/12).
+   */
+  const book = (() => {
+    if (typeof document === "undefined") return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1024;
+    const texture = new ctx.three.CanvasTexture(canvas);
+    texture.colorSpace = ctx.three.SRGBColorSpace;
+    texture.anisotropy = 8;
+    const mat = scene.guestbook.pages.material as THREE.Material & { map?: THREE.Texture | null };
+    mat.map = texture;
+    mat.needsUpdate = true;
+    return { canvas, texture };
+  })();
+  let faceImg: HTMLImageElement | null = null;
+  /** Só debug/testes: a última linha pintada na página do livro e se levou o retrato. */
+  let bookLine: { name: string; face: boolean } | null = null;
+  const pastName = () => ((ctx.save.get().puzzles.hospede ?? {}) as { name?: string | null }).name ?? null;
+  const repaintBook = (s: Ep1State) => {
+    if (!book) return;
+    const g = book.canvas.getContext("2d");
+    if (!g) return;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, book.canvas.width, book.canvas.height);
+    const rows = guestRows(s, pastName(), faceImg?.complete ? faceImg : null);
+    drawGuestbookSpread(GUESTBOOK_HEAD, rows)(g, book.canvas.width, book.canvas.height);
+    const last = rows.at(-1);
+    bookLine = last ? { name: last.name, face: !!last.face } : null;
+    book.texture.needsUpdate = true;
+  };
+  const setFace = (dataUrl: string | null) => {
+    if (!dataUrl || typeof Image === "undefined") {
+      faceImg = null;
+      return repaintBook(readEp1Save(ctx.save.get()));
+    }
+    const img = new Image();
+    img.onload = () => {
+      if (faceImg === img) repaintBook(readEp1Save(ctx.save.get()));
+    };
+    faceImg = img;
+    img.src = dataUrl;
   };
 
   // --- despacho
@@ -312,6 +440,38 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
     },
   };
 
+  // --- o isqueiro na cadeira da varanda (o QTE de ritmo; as mãos são da F4, pelo gancho `lighter`)
+  const canLight = (e: Ep1State) => e.pack === "mao" && e.lighter;
+  const lighterQte = createLighterQte({ reduced });
+  // o ritmo é da mão da pessoa: tempo de relógio de parede (o quadro lento não muda o compasso)
+  const wall = () => (typeof performance !== "undefined" ? performance.now() : Date.now()) / 1000;
+  const qte = { armed: false, at: 0 };
+  const armLighter = () => {
+    lighterQte.reset();
+    qte.armed = true;
+    qte.at = wall();
+    say({ text: FALAS.isqueiroNaMao, kind: "sound" });
+    hooks.lighter?.("pronto", { streak: 0, inRhythm: true });
+  };
+  const disarmLighter = () => {
+    if (!qte.armed) return;
+    qte.armed = false;
+    if (lighterQte.phase !== "aceso") hooks.lighter?.("guardado", { streak: lighterQte.streak, inRhythm: true });
+  };
+  /** Uma riscada da pedra (E em compasso, sentado). Errar só solta faísca. */
+  const strike = () => {
+    // o mesmo E que sentou não risca (o aviso e a tecla chegam no mesmo quadro)
+    const now = wall();
+    if (!qte.armed || now - qte.at < 0.15) return;
+    const r = lighterQte.strike(now);
+    ctx.audio.sfx(SFX_OF[r.phase === "aceso" ? "isqueiro-chama" : "isqueiro-pedra"]);
+    hooks.lighter?.(r.phase, { streak: r.streak, inRhythm: r.inRhythm });
+    if (r.phase === "aceso") {
+      qte.armed = false;
+      dispatch(world(), { type: "light", where: "varanda" });
+    } else if (!r.inRhythm) say({ text: FALAS.faisca, kind: "sound" });
+  };
+
   // --- objetos
   const ep = (s: SaveV1) => readEp1Save(s);
   const obj = (o: Omit<InteractiveObject, "enabled"> & { enabled?: InteractiveObject["enabled"] }): InteractiveObject => ({ enabled: () => true, ...o });
@@ -366,13 +526,20 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
       act: (api) => {
         dispatch(api, { type: "look", fact: "livro" });
         if (nightOf(api.save.get()) >= 2) seeEp2(api.save, "livro");
-        api.read(guestbookDoc(ep(api.save.get()), (name, face) => {
+        const sign = (name: string, face: string | null) => {
           dispatch(api, { type: "write-name", name });
           if (face) {
             dispatch(api, { type: "draw-face" });
             saveFace(face);
+          } else if (ep(api.save.get()).face) {
+            dispatch(api, { type: "erase-face" });
+            dropFace();
           }
-        }, ((api.save.get().puzzles.hospede ?? {}) as { name?: string | null }).name ?? null, canTravel(api.save.get()) ? () => remember() : undefined));
+          // o livro da cena muda na hora (o nome à mão e o retrato na linha)
+          setFace(face);
+        };
+        const doc = () => guestbookDoc(ep(api.save.get()), sign, pastName(), canTravel(api.save.get()) ? () => remember() : undefined, loadFace());
+        readClose(api, ctx.three, ctx.camera, { id: "livro", root: scene.guestbook.root, fill: [scene.guestbook.pages], label: "livro de hóspedes", lift: 0.36, back: 0.16, doc });
       },
     }),
     obj({
@@ -385,7 +552,8 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
         dispatch(api, { type: "look", fact: "rondas" });
         const night2 = nightOf(api.save.get()) >= 2;
         if (night2) seeEp2(api.save, "rondas");
-        api.read(night2 ? { ...docs.rondas, text: `${docs.rondas.text}\n\n${RONDAS_ALA.join("\n")}` } : docs.rondas);
+        const doc = () => (night2 ? { ...docs.rondas, text: `${docs.rondas.text}\n\n${RONDAS_ALA.join("\n")}` } : docs.rondas);
+        readClose(api, ctx.three, ctx.camera, { id: "rondas", root: desk.logbook, label: docs.rondas.title, doc });
       },
     }),
     obj({
@@ -403,8 +571,11 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
       material: "madeira",
       verb: () => `${VERBOS.olhar} o quadro de chaves`,
       act: (api) => {
+        const first = !ep(api.save.get()).seen.includes("gancho12");
         dispatch(api, { type: "look", fact: "gancho12" });
         dispatch(api, { type: "look", fact: "mestra" });
+        // o gancho 12 vazio (a chave dele está no pêndulo): dito uma vez, de perto
+        if (first) speak(api, FALAS.ganchoLimpo);
         api.read(docs.mestra);
       },
     }),
@@ -430,7 +601,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
       enabled: (s) => ep(s).drawer,
       act: (api) => {
         if (!ep(api.save.get()).clockKey) dispatch(api, { type: "take-clock-key" });
-        else api.read(docs.bilhete);
+        else readClose(api, ctx.three, ctx.camera, { id: "bilhete", root: drawerContents.note, label: docs.bilhete.title, lift: 0.3, back: 0.08, doc: () => docs.bilhete });
       },
     }),
     obj({
@@ -482,7 +653,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
       verb: (s) => {
         const e = ep(s);
         return (
-          ({ nada: "olhar o fogareiro", chaleira: "riscar o fósforo", fosforo: "acender o fogareiro", fogo: "esperar a água", cantou: "pôr o pó", po: VERBOS.coar, coado: `${VERBOS.pegar} a caneca`, caneca: VERBOS.beber, bebido: "olhar o fogareiro" } as const)[e.coffee]
+          ({ nada: "olhar o fogareiro", chaleira: e.lighter ? "riscar o isqueiro" : "olhar o fogareiro", fosforo: "acender o fogareiro", fogo: "esperar a água", cantou: "pôr o pó", po: VERBOS.coar, coado: `${VERBOS.pegar} a caneca`, caneca: VERBOS.beber, bebido: "olhar o fogareiro" } as const)[e.coffee]
         );
       },
       hold: (s) => (ep(s).coffee === "po" ? { seconds: 2.5, verb: VERBOS.coar } : undefined),
@@ -497,18 +668,15 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
       },
     }),
     obj({
-      // o último cigarro na copa: os fósforos ao lado do fogareiro (separado do café, que não trava com o maço na mão)
-      id: "fosforos",
+      // o isqueiro (ideia do dono, 06/12: no lugar dos fósforos): na copa, ao lado do fogareiro; acende o fogo do café e
+      // o último cigarro (sentado na cadeira da varanda). O modelo ainda é a caixa de fósforos (pedido à F3).
+      id: "isqueiro",
       place: "copa-fogareiro",
       roots: [copa.matches],
-      material: "papel",
-      verb: (s) => (ep(s).pack === "mao" ? FALAS.acenderAgora : "olhar os fósforos"),
-      hold: (s) => (ep(s).pack === "mao" ? { seconds: 1.2, verb: FALAS.acenderAgora } : undefined),
-      act: (api) => {
-        if (ep(api.save.get()).pack !== "mao") return;
-        // o fósforo é o fogo: risca na hora, mesmo sem o café
-        dispatch(api, { type: "light", where: "copa", fire: true });
-      },
+      material: "metal",
+      verb: () => `${VERBOS.pegar} o isqueiro`,
+      enabled: (s) => !ep(s).lighter,
+      act: (api) => void dispatch(api, { type: "take-lighter" }),
     }),
     obj({
       id: "tigela",
@@ -531,11 +699,12 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
       place: "varanda-cadeira",
       roots: [porch.chair],
       material: "madeira",
-      verb: (s) => (ep(s).pack === "mao" ? FALAS.acenderAgora : VERBOS.sentar),
-      hold: (s) => (ep(s).pack === "mao" ? { seconds: 1.2, verb: FALAS.acenderAgora } : undefined),
+      verb: (s) => (canLight(ep(s)) ? FALAS.sentarAcender : VERBOS.sentar),
       act: (api) => {
-        if (ep(api.save.get()).pack === "mao") return void dispatch(api, { type: "light", where: "varanda" });
+        if (qte.armed) return;
         api.sit?.(true);
+        // sentado com o maço e o isqueiro: a pedra pede ritmo (E em compasso; o gancho da F4 desenha as mãos)
+        if (canLight(ep(api.save.get()))) armLighter();
       },
     }),
   ];
@@ -561,6 +730,8 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
         return { seconds: e.trust === 3 && !e.master ? 1.4 : 1.0, verb: e.trust === 3 ? (e.master ? VERBOS.carinho : VERBOS.soltar) : VERBOS.chamar };
       },
       act: (api) => {
+        // chamar ficou ensinado (a 1ª vez o mundo para de chamar para ele)
+        dispatch(api, { type: "look", fact: CALLED_FACT });
         const e = ep(api.save.get());
         if (e.trust >= 2) dispatch(api, { type: "look", fact: "coleira" });
         if (e.trust === 3 && !e.master) {
@@ -575,9 +746,78 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
     });
   }
 
+  // --- condução por sinais (06/12): a luz chama o próximo ponto, o Vigia olha (e anda, se confia), um som vem de lá
+  const beacon = createBeacon(ctx.three, reduced);
+  layer?.root.add(beacon.root);
+  const guide: { on: boolean; target: THREE.Object3D | null | undefined; beat: string | null | undefined; idle: number; cueIn: number; cue: Beat | null } = { on: false, target: undefined, beat: undefined, idle: 0, cueIn: -1, cue: null };
+  const rootOf = (id: string) => objects.find((o) => o.id === id)?.roots[0] ?? null;
+  const placeOf = (fact: string) => {
+    const p = HOTEL_PLACES.places[FACT_PLACE[fact] ?? ""];
+    return p ? { x: p.x, z: p.z } : null;
+  };
+  const cue = (b: Beat) => {
+    if (b.sound) say({ text: b.sound, kind: "sound" });
+    if (b.sfx) ctx.audio.sfx(b.sfx);
+  };
+  /** O Vigia olha (e, se confia ou se é a tigela dele, anda) para o fato do ponto. */
+  const pointDog = (b: Beat) => {
+    if (!dog || !b.fact) return;
+    dog.call(b.fact, readEp1Save(ctx.save.get()).trust, placeOf(b.fact));
+  };
+  const eyeNow = new ctx.three.Vector3();
+  const updateGuide = (dt: number, t: number) => {
+    ctx.camera.getWorldPosition(eyeNow);
+    if (guide.target !== undefined) beacon.set(guide.target);
+    else if (!guide.on) beacon.set(null);
+    else {
+      const beat = guideBeat(readEp1Save(ctx.save.get()));
+      if ((beat?.id ?? null) !== guide.beat) {
+        const first = guide.beat === undefined;
+        guide.beat = beat?.id ?? null;
+        guide.idle = 0;
+        guide.cue = beat;
+        // o som de lá chega um pouco depois (na 1ª vez, depois da chegada assentar)
+        guide.cueIn = beat ? (first ? 5 : 1.2) : -1;
+        // depois da chuva o Vigia vai até a varanda, à tigela dele (a próxima coisa)
+        if (beat && (beat.id === "agua" || beat.id === "tigela")) pointDog(beat);
+      }
+      if (guide.cueIn >= 0) {
+        guide.cueIn -= dt;
+        if (guide.cueIn < 0 && guide.cue) cue(guide.cue);
+      }
+      if (beat) {
+        guide.idle += dt;
+        if (guide.idle >= GUIDE.idle) {
+          guide.idle = GUIDE.idle - GUIDE.again;
+          cue(beat);
+          pointDog(beat);
+        }
+      }
+      beacon.set(beat ? rootOf(beat.object) : null);
+    }
+    beacon.update(dt, t, eyeNow);
+    // o QTE do isqueiro vale só sentado (levantar guarda o isqueiro)
+    if (qte.armed && eyeNow.y > 1.25) disarmLighter();
+  };
+
   return {
     objects,
     lockPanel,
+    /**
+     * A condução: `on` liga os sinais do episódio (fora do prólogo e da chegada); `target` força o halo num objeto (o
+     * ônibus chama a carta, o mapa e a cordinha) ou apaga (`null`).
+     */
+    guide(o: { on: boolean; target?: THREE.Object3D | null }) {
+      guide.on = o.on;
+      guide.target = o.target;
+    },
+    /** O isqueiro armado (sentado com o maço): a camada manda o E para cá. */
+    lighterArmed: () => qte.armed,
+    strike,
+    dispose() {
+      beacon.dispose();
+      book?.texture.dispose();
+    },
     dispatch: (a: Ep1Action) => dispatch(world(), a),
     state: () => readEp1Save(ctx.save.get()),
     enter(save: SaveV1) {
@@ -588,6 +828,8 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
       if (s.clock) startClock(false);
       if (s.north) openNorth();
       if (s.name) repaintScreen(s.name);
+      if (s.face) setFace(loadFace());
+      else repaintBook(s);
       if (s.clock && !s.rain) anim.rainIn = 8;
       // o tempo lá fora: cigarras até o relógio voltar; silêncio; chuva
       ctx.audio.weather(s.rain ? "chuva" : s.clock ? "silencio" : "cigarras");
@@ -596,6 +838,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
     /** A fila de legendas (o prólogo e a camada também falam por ela). */
     say,
     update(dt: number, t: number) {
+      updateGuide(dt, t);
       captionWait -= dt;
       if (captionWait <= 0 && captions.length > 0) {
         const next = captions.shift()!;
@@ -680,7 +923,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
     /** Minutos depois das 04:00 no relógio alto (44 parado; anda depois da chave). */
     minutes: () => (anim.clock ? 45 + anim.clockT / 60 : 44),
     /** Só debug/testes: o estado do relógio visual. */
-    debug: () => ({ wheels: [...wheelAngle], drawer: anim.drawer.k, hatch: anim.hatch.k, clock: anim.clock, rainIn: anim.rainIn }),
+    debug: () => ({ wheels: [...wheelAngle], drawer: anim.drawer.k, hatch: anim.hatch.k, clock: anim.clock, rainIn: anim.rainIn, guide: { beat: guide.beat ?? null, ...beacon.state() }, book: bookLine, lighter: { armed: qte.armed, phase: lighterQte.phase, streak: lighterQte.streak } }),
   };
 }
 

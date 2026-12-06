@@ -407,6 +407,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     reducedMotion,
     hd: eng.hd ? { kit: eng.hd.kit, light: eng.hd.light, loadLight: (url, sig) => loadLight(url, sig) } : undefined,
     travel: (place) => player?.placeAt(place),
+    walk: (place) => player?.goTo(place) ?? Promise.resolve(false),
     read: (doc) => panels.openReader(doc),
     newNight: () => {
       if (switching || disposed) return;

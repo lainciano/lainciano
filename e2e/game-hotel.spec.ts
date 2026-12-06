@@ -56,6 +56,20 @@ async function readAndClose(page: Page, text: string) {
   await page.keyboard.press("KeyE");
   await expect(reader(page)).toHaveCount(0, { timeout: 20_000 });
 }
+const focusOpen = (page: Page) => cripta(page).then((c) => c?.focus?.open ?? false);
+/**
+ * Leitura em close (06/12): o E leva a câmera até a página (painel de foco); o R abre o leitor limpo; fechar o leitor
+ * volta à página; ⌫ volta a andar.
+ */
+async function readClose(page: Page, text: string) {
+  await expect.poll(() => focusOpen(page), { timeout: 30_000 }).toBe(true);
+  await expect(reader(page)).toHaveCount(0);
+  await page.keyboard.press("KeyR");
+  await readAndClose(page, text);
+  expect(await focusOpen(page)).toBe(true);
+  await page.keyboard.press("Backspace");
+  await expect.poll(() => focusOpen(page), { timeout: 20_000 }).toBe(false);
+}
 
 test("balcão: a tela mostra a reserva 0451, o livro de rondas termina em 04:44 e a secretária toca a 1ª mensagem", async ({ page }, testInfo) => {
   await lightGame(page, testInfo, { place: "balcao" });
@@ -63,7 +77,7 @@ test("balcão: a tela mostra a reserva 0451, o livro de rondas termina em 04:44 
   await use(page, "monitor", "ler a tela");
   await readAndClose(page, "hóspede: 0451");
   await use(page, "rondas", "ler o livro de rondas");
-  await readAndClose(page, "04:44.");
+  await readClose(page, "04:44.");
   await use(page, "secretaria", "ouvir");
   await expect(page.locator("[data-game-line]")).toContainText("Grande Hotel das Águas", { timeout: 30_000 });
   const g = await game(page);
@@ -90,7 +104,7 @@ test("o relógio: portinhola trancada; 0444 no cadeado (painel de foco pelo tecl
   await expect.poll(async () => (await game(page))?.clockKey, { timeout: 30_000 }).toBe(true);
   expect((await cripta(page))?.items).toContain("chave-relogio");
   await use(page, "gaveta", "ler o bilhete");
-  await readAndClose(page, "Era a hora de ir.");
+  await readClose(page, "Era a hora de ir.");
 
   // o relógio fica do outro lado da sala: a lista de lugares leva até ele
   await page.evaluate(() => (window as unknown as { __cripta: { gameAct(a: unknown): void } }).__cripta.gameAct({ type: "look", fact: "relogio" }));
@@ -157,7 +171,7 @@ test("prólogo, horas antes: no ônibus a carta abre; depois da ponte a cordinha
   await page.waitForLoadState("networkidle");
   await expect.poll(() => cripta(page).then((c) => c?.place ?? null), { timeout: 90_000 }).toBe("onibus-banco");
   await use(page, "carta", "ler a carta");
-  await readAndClose(page, "chegada: esta noite");
+  await readClose(page, "chegada: esta noite");
   await expect.poll(lines, { timeout: 120_000 }).toContain("ponte");
   // a cordinha é de segurar: mira, espera o aviso e segura E até o motorista falar
   expect(await page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.aimAt("cordinha") ?? false)).toBe(true);
@@ -189,6 +203,9 @@ test("livro de hóspedes: escrever o nome e assinar; a tela de reservas passa a 
   await lightGame(page, testInfo, { place: "balcao" });
   await openAt(page, "balcao");
   await use(page, "livro", "escrever no livro de hóspedes");
+  // de perto: a página pintada; o E abre a versão limpa com o campo do nome
+  await expect.poll(() => focusOpen(page), { timeout: 30_000 }).toBe(true);
+  await page.keyboard.press("KeyE");
   await expect(reader(page)).toBeVisible({ timeout: 30_000 });
   const name = reader(page).locator("[data-guestbook-name]");
   await name.fill("Lain");
@@ -200,6 +217,8 @@ test("livro de hóspedes: escrever o nome e assinar; a tela de reservas passa a 
   await expect.poll(async () => ((await game(page)) as unknown as { name: string | null })?.name, { timeout: 20_000 }).toBe("Lain");
   await page.locator("[data-reader-close]").click();
   await expect(reader(page)).toHaveCount(0, { timeout: 20_000 });
+  await page.keyboard.press("Backspace");
+  await expect.poll(() => focusOpen(page), { timeout: 20_000 }).toBe(false);
   await use(page, "monitor", "ler a tela");
   await readAndClose(page, "nome: Lain");
   await use(page, "computador", "sentar ao computador");
@@ -252,4 +271,78 @@ test("beta: o prólogo começa na portaria (não na varanda) e segurar Enter pul
   await expect.poll(() => cripta(page).then((c) => c?.place ?? null), { timeout: 60_000 }).toBe("varanda");
   await page.keyboard.up("Enter");
   await expect.poll(async () => ((await game(page)) as unknown as { prologue: string })?.prologue, { timeout: 20_000 }).toBe("jogo");
+});
+
+type Visual = { guide: { beat: string | null; target: string | null; opacity: number }; book: { name: string; face: boolean } | null; lighter: { armed: boolean; phase: string } };
+const visual = (page: Page) => page.evaluate(() => ((window as unknown as { __cripta?: { game: { visual: Visual } | null } }).__cripta?.game?.visual ?? null));
+const act = (page: Page, actions: unknown[]) =>
+  page.evaluate((list) => {
+    const c = (window as unknown as { __cripta: { gameAct(a: unknown): void } }).__cripta;
+    for (const a of list) c.gameAct(a);
+  }, actions);
+
+test("livro de hóspedes (06/12): o retrato e o nome entram na página da cena na hora; apagar o retrato e assinar de novo o tira", async ({ page }, testInfo) => {
+  await lightGame(page, testInfo, { place: "balcao" });
+  await openAt(page, "balcao");
+  await use(page, "livro", "escrever no livro de hóspedes");
+  await expect.poll(() => focusOpen(page), { timeout: 30_000 }).toBe(true);
+  await page.keyboard.press("KeyR");
+  await expect(reader(page)).toBeVisible({ timeout: 30_000 });
+  await reader(page).locator("[data-guestbook-name]").fill("Lain");
+  const box = (await reader(page).locator("[data-guestbook-face]").boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.3);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.6, { steps: 6 });
+  await page.mouse.up();
+  await reader(page).locator("[data-guestbook-sign]").click();
+  await expect.poll(async () => (await visual(page))?.book, { timeout: 20_000 }).toEqual({ name: "Lain", face: true });
+  expect(((await game(page)) as unknown as { face: boolean }).face).toBe(true);
+  // riscou errado: apaga o retrato e assina de novo (o botão reabre)
+  await reader(page).locator("[data-guestbook-erase]").click();
+  await expect(reader(page).locator("[data-guestbook-sign]")).toBeEnabled();
+  await reader(page).locator("[data-guestbook-sign]").click();
+  await expect.poll(async () => (await visual(page))?.book, { timeout: 20_000 }).toEqual({ name: "Lain", face: false });
+  expect(((await game(page)) as unknown as { face: boolean }).face).toBe(false);
+});
+
+test("o isqueiro (06/12): na copa, no lugar dos fósforos; sentado na cadeira da varanda com o maço, E em compasso acende", async ({ page }, testInfo) => {
+  await lightGame(page, testInfo, { place: "copa-fogareiro" });
+  await openAt(page, "copa-fogareiro");
+  await use(page, "isqueiro", "pegar o isqueiro");
+  await expect.poll(async () => ((await game(page)) as unknown as { lighter: boolean })?.lighter, { timeout: 30_000 }).toBe(true);
+  expect((await cripta(page))?.items).toContain("isqueiro");
+  // o maço do casaco (o gesto está provado no teste do beta)
+  await act(page, [{ type: "take-pack" }]);
+  await page.keyboard.press("KeyL");
+  await page.locator("[data-game-places]").getByRole("button", { name: "a cadeira" }).click();
+  await expect.poll(() => cripta(page).then((c) => c?.place ?? null), { timeout: 90_000 }).toBe("varanda-cadeira");
+  await use(page, "cadeira", "sentar e acender");
+  await expect.poll(async () => (await visual(page))?.lighter.armed, { timeout: 30_000 }).toBe(true);
+  await page.waitForTimeout(400);
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press("KeyE");
+    await page.waitForTimeout(500);
+  }
+  await expect.poll(async () => ((await game(page)) as unknown as { pack: string })?.pack, { timeout: 30_000 }).toBe("aceso");
+});
+
+test("condução (06/12): na varanda o mundo chama o Vigia; chamado, o ponto passa à tela; depois da chave 12 e da chuva, o Vigia vai à tigela", async ({ page }, testInfo) => {
+  await lightGame(page, testInfo, { place: "varanda" });
+  await openAt(page, "varanda");
+  await expect.poll(async () => (await visual(page))?.guide.beat, { timeout: 30_000 }).toBe("vigia");
+  await act(page, [{ type: "look", fact: "vigia" }]);
+  await expect.poll(async () => (await visual(page))?.guide.beat, { timeout: 20_000 }).toBe("reserva");
+  await act(page, [
+    ...[1, 2, 3].flatMap((i) => Array.from({ length: 4 }, () => ({ type: "wheel", index: i, dir: 1 }))),
+    { type: "open-drawer" },
+    { type: "take-clock-key" },
+    { type: "open-hatch" },
+    { type: "take-key12" },
+    { type: "rain" },
+  ]);
+  await expect.poll(async () => (await visual(page))?.guide.beat, { timeout: 20_000 }).toBe("agua");
+  await expect.poll(async () => (await visual(page))?.guide.target, { timeout: 20_000 }).not.toBeNull();
+  const dog = () => page.evaluate(() => ((window as unknown as { __cripta?: { game: { dog: { goal: string; look: string } | null } | null } }).__cripta?.game?.dog ?? null));
+  await expect.poll(async () => (await dog())?.look, { timeout: 20_000 }).toBe("fact");
+  await expect.poll(async () => (await dog())?.goal, { timeout: 20_000 }).toBe("varanda");
 });
