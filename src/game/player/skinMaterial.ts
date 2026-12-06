@@ -68,6 +68,8 @@ float skinNoise(vec3 x) {
 /** Altura da pele em metros: poros (~0,35 mm, cavados) e microvincos cruzados (~1 mm), com o desvanecer por pixel. */
 float skinHeight(vec3 p) {
   float px = length(fwidth(p));
+  // o detalhe fino some abaixo do pixel: na distância de jogo não vale calcular (renderizador por software agradece)
+  if (px > 0.0008) return 0.00002 * skinNoise(p * 380.0);
   float pores = 1.0 - smoothstep(0.22, 0.42, skinNoise(p * 2900.0));
   float fadeP = 1.0 - smoothstep(0.00012, 0.00028, px);
   float lines = abs(skinNoise(p * vec3(900.0, 1300.0, 1100.0)) - 0.5) * 2.0;
@@ -148,9 +150,6 @@ export function createSkinMaterial(T: typeof THREE, kit: MaterialKit): SkinMater
     vertexColors: true,
     roughness: 0.52,
     metalness: 0,
-    sheen: 0.35,
-    sheenColor: new T.Color(0.9, 0.55, 0.45),
-    sheenRoughness: 0.6,
     specularIntensity: 0.55,
   });
   material.name = "jogador:pele";

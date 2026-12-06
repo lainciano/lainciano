@@ -51,7 +51,10 @@ export function createDog(T: typeof THREE, kit: HdKit, own: Own, degree: DogDegr
   body.name = "vigia-corpo";
   body.castShadow = true;
   body.receiveShadow = true;
-  body.frustumCulled = false;
+  // recorte por campo de visão com uma esfera fixa que cobre qualquer pose (sem isso os 27 mil triângulos com ossos
+  // eram desenhados mesmo fora da tela; a esfera calculada pelo three seria a da pose de ligação, não a atual)
+  body.frustumCulled = true;
+  body.boundingSphere = new T.Sphere(new T.Vector3(0, 0.38, 0), 0.75);
   // anda e respira: fica fora do lote estático
   body.userData.dynamic = true;
   body.add(bones[0]);
