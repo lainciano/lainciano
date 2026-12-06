@@ -250,6 +250,7 @@ export const hotelLayer: Layer = {
           if (before < 1.5 && ending >= 1.5) ctx.post.fade(0, 2);
           if (before < 4 && ending >= 4) {
             ctx.read?.(fechoDoc(play.state(), clockTime(play), ctx.newNight ? () => ctx.newNight?.() : undefined));
+            play.endShown();
             ctx.post.fade(1, 2);
             ending = -1;
           }

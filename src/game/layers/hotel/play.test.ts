@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EP1_INITIAL, nightStart } from "./episode";
-import { closePose, CLOSE, guestRows } from "./play";
+import { closePose, CLOSE, guestRows, northDoorAction } from "./play";
 
 describe("livro de hóspedes na cena", () => {
   it("antes de assinar, só as linhas antigas; assinado, a linha da pessoa no quarto 12", () => {
@@ -39,5 +39,13 @@ describe("leitura em close", () => {
   it("de cima, sem direção, não quebra", () => {
     const pose = closePose({ x: 0, y: 0.9, z: 0 }, { x: 0, z: 0 }, 0.3, 0.1);
     expect(pose.position.every(Number.isFinite)).toBe(true);
+  });
+});
+
+describe("porta norte depois da mestra", () => {
+  it("enquanto o cartão do fim não apareceu, atravessar não leva à ala (o dono pulou o fim apertando E de novo)", () => {
+    expect(northDoorAction({ north: false }, false)).toBe("tentar");
+    expect(northDoorAction({ north: true }, true)).toBe("esperar");
+    expect(northDoorAction({ north: true }, false)).toBe("entrar");
   });
 });

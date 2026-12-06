@@ -165,6 +165,15 @@ export function guestRows(s: Ep1State, past: string | null, face: CanvasImageSou
   return rows;
 }
 
+/**
+ * A porta norte (achado do dono, 06/12: "não vi esse cartão, fui direto pra ala"): entre a mestra girar e o cartão do fim
+ * aparecer (4 s de escuro) a porta já está aberta; um E a mais trocava de camada e pulava o fim. Pura.
+ */
+export function northDoorAction(s: { north: boolean }, endPending: boolean): "tentar" | "esperar" | "entrar" {
+  if (!s.north) return "tentar";
+  return endPending ? "esperar" : "entrar";
+}
+
 /** Leitura em close (achado do dono, 06/12; a prova B2, `FOCUS`): a câmera sobe acima da página e olha para baixo. */
 /** `exposure`: a página clara pede menos (prova B2: livro 0,72 contra 1,28 andando; o close já acende o papel). */
 export const CLOSE = { lift: 0.34, back: 0.13, exposure: 0.7 } as const;
@@ -215,6 +224,8 @@ function guestbookDoc(s: Ep1State, sign: (name: string, face: string | null) => 
 export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHooks = {}, dog: PlayDog | null = null, layer: { root: THREE.Object3D } | null = null) {
   const remember = () => startTrip(ctx);
   let endHook: (() => void) | null = null;
+  // o fim pedido e o cartão ainda não aberto: a porta norte não atravessa (a camada solta em `endShown`)
+  let endPending = false;
   const { padlock, drawer, drawerContents, clock, keyBoard, desk, copa, porch, pack, lockPieces, lockShackle } = scene;
   const reduced = () => ctx.reducedMotion?.() ?? false;
   // Legendas do episódio em fila (achado do beta tester: o relógio voltando soltava tique, latido e cigarras no mesmo
@@ -394,6 +405,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
         return hooks.cigarette?.(e);
       case "end":
         void s;
+        endPending = true;
         hooks.end?.();
         endHook?.();
         return;
@@ -637,8 +649,14 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
       roots: [scene.northHit, ...scene.northLeaves],
       material: "madeira",
       verb: (s) => (ep(s).north ? `${VERBOS.entrar} no saguão` : VERBOS.tentar),
+      // enquanto o cartão do fim não abriu, a porta aberta não atravessa (senão o E seguinte pula o fim)
+      enabled: (s) => northDoorAction(ep(s), endPending) !== "esperar",
       // aberta (o fim do Episódio 1 já passou): atravessar troca de camada para a ala dos quartos (Episódio 2, E1)
-      act: (api) => (ep(api.save.get()).north ? ctx.switchLayer?.("ala", "saguao-entrada") : void dispatch(api, { type: "try-north" })),
+      act: (api) => {
+        const what = northDoorAction(ep(api.save.get()), endPending);
+        if (what === "entrar") ctx.switchLayer?.("ala", "saguao-entrada");
+        else if (what === "tentar") void dispatch(api, { type: "try-north" });
+      },
     }),
     obj({
       id: "filtro",
@@ -929,6 +947,10 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
     /** O fecho do episódio (a camada mostra o cartão). */
     setEnd(fn: () => void) {
       endHook = fn;
+    },
+    /** O cartão do fim abriu: a porta norte volta a atravessar (para quem escolher continuar andando). */
+    endShown() {
+      endPending = false;
     },
     /** Minutos depois das 04:00 no relógio alto (44 parado; anda depois da chave). */
     minutes: () => (anim.clock ? 45 + anim.clockT / 60 : 44),
