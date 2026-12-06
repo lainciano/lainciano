@@ -59,6 +59,8 @@ test("sem debug=1 o lab=1 é ignorado: o jogo abre normal e o código do laborat
     if (r.url().endsWith(".js") || r.url().includes(".js?")) scripts.push(r.text().catch(() => ""));
   });
   await page.goto("/?jogo=1&lab=1");
+  // sem debug=1 a porta do site vem antes (P7): "jogar" carrega o 3D
+  await page.locator("[data-game-door]").getByRole("button", { name: "jogar" }).click({ timeout: 30_000 });
   await expect(page.locator("[data-game-stage] canvas")).toBeVisible({ timeout: 40_000 });
   await expect(page.locator("[data-lab-panel]")).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as LabWindow).__criptaLab)).toBeUndefined();
