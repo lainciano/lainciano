@@ -62,11 +62,13 @@ function drawBrick(seed: number): Draw {
   };
 }
 
-export type AnnexParts = { copa: THREE.Group; varanda: THREE.Group; statics: THREE.Object3D[] };
+/** As peças estáticas de cada sala vão para o lote DA SALA: o corte por campo de visão do three vale por sala. */
+export type AnnexParts = { copa: THREE.Group; varanda: THREE.Group; copaStatics: THREE.Object3D[]; varandaStatics: THREE.Object3D[] };
 
 export function buildAnnex(m: Maker, root: THREE.Group, mats: ShellMaterials): AnnexParts {
   const { T, kit } = m;
-  const statics: THREE.Object3D[] = [];
+  let statics: THREE.Object3D[] = [];
+  const copaStatics = statics;
 
   // --- copa
   const copa = new T.Group();
@@ -87,6 +89,8 @@ export function buildAnnex(m: Maker, root: THREE.Group, mats: ShellMaterials): A
   statics.push(m.box(0.25, 3.2, 4, brick, copa, CW / 2 + 1.3, 1.6, wz, { cast: false }));
 
   // --- varanda
+  statics = [];
+  const varandaStatics = statics;
   const varanda = new T.Group();
   varanda.name = "varanda";
   root.add(varanda);
@@ -139,5 +143,5 @@ export function buildAnnex(m: Maker, root: THREE.Group, mats: ShellMaterials): A
   const ground = kit.phong({ color: 0x0e110c, shininess: 2, specular: 0x000000 });
   statics.push(m.mesh(new T.PlaneGeometry(40, 30, 20, 15).rotateX(-Math.PI / 2), ground, varanda, 0, -0.51, VARANDA.maxZ + 15, { cast: false }));
 
-  return { copa, varanda, statics };
+  return { copa, varanda, copaStatics, varandaStatics };
 }

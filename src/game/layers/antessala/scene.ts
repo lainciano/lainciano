@@ -416,7 +416,12 @@ export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () 
   const south = buildSouthDoor(m, mats, o.light, true);
   root.add(south);
   toLot(south);
-  for (const piece of buildAnnex(m, root, mats).statics) batch.add(piece);
+  const annex = buildAnnex(m, root, mats);
+  const roomBatch = (room: string) => createStaticBatch(m.T, m.own, { material: (mat) => m.kit.baked(mat), bake, name: `antessala-${room}`, nameOf: o.hd ? (key) => `antessala:lote:${room}:${key}` : undefined });
+  const copaBatch = roomBatch("copa");
+  const varandaBatch = roomBatch("varanda");
+  for (const piece of annex.copaStatics) copaBatch.add(piece);
+  for (const piece of annex.varandaStatics) varandaBatch.add(piece);
   await step();
   const win = buildWindow(m, mats, o.light);
   root.add(win.root);
@@ -595,6 +600,8 @@ export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () 
     chapeu: { mesh: coatRack.body, range: coatRack.ranges.hat },
   });
   batch.build(root);
+  copaBatch.build(root);
+  varandaBatch.build(root);
   glowOnAim();
   const lot = new Set<THREE.Object3D>();
   if (o.blockout) root.traverse((n) => !before.has(n) && lot.add(n));
