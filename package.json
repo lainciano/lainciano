@@ -10,7 +10,8 @@
     "lint": "eslint",
     "test": "vitest run",
     "e2e": "playwright test",
-    "game:bake": "node scripts/game-bake.mjs"
+    "game:bake": "node scripts/game-bake.mjs",
+    "game:shot": "node scripts/game-shot.mjs"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",
