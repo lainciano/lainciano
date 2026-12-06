@@ -23,7 +23,7 @@ const drawables = (root: THREE.Object3D) => {
 describe("o Vigia montado", () => {
   it("degrau A: corpo e córnea (o pelo em cartões saiu); dentro do orçamento", () => {
     const dog = createDog(THREE, kit(), own, "A");
-    expect(dog.triangles).toBeLessThanOrEqual(12_600 + 200);
+    expect(dog.triangles).toBeLessThanOrEqual(30_000);
     expect(drawables(dog.root)).toBeLessThanOrEqual(3);
     dog.update(INPUT, 1 / 60, 0);
     dog.dispose();

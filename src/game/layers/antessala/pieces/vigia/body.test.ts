@@ -9,8 +9,9 @@ const IDLE: DogInput = { pose: "em-pe", speed: 0, turn: 0, lookAt: null, wag: 0,
 
 describe("corpo do Vigia", () => {
   it("orçamento de triângulos e nenhuma face degenerada", () => {
-    expect(body.triangles).toBeGreaterThanOrEqual(3500);
-    expect(body.triangles).toBeLessThanOrEqual(6600);
+    // F4: corpo esculpido e simplificado (26 mil) mais olhos, coleira e chave
+    expect(body.triangles).toBeGreaterThanOrEqual(20000);
+    expect(body.triangles).toBeLessThanOrEqual(30000);
     const idx = body.geometry.index!;
     expect(idx.count / 3).toBe(body.triangles);
     const a = new THREE.Vector3();
@@ -33,23 +34,44 @@ describe("corpo do Vigia", () => {
       expect(s.getX(i)).toBeLessThan(32);
     }
   });
-  it("a parte do corpo é simétrica em x", () => {
-    const key = (x: number, y: number, z: number) => `${Math.round(x * 1000)},${Math.round(y * 1000)},${Math.round(z * 1000)}`;
-    const set = new Set<string>();
-    for (let i = 0; i < body.symmetric; i++) set.add(key(pos.getX(i), pos.getY(i), pos.getZ(i)));
-    let missing = 0;
-    for (let i = 0; i < body.symmetric; i++) if (!set.has(key(-pos.getX(i), pos.getY(i), pos.getZ(i)))) missing++;
-    expect(missing).toBe(0);
+  it("o corpo é simétrico em x na forma (a malha simplificada não espelha vértice a vértice: até 1 cm)", () => {
+    const cell = 0.02;
+    const grid = new Map<string, number[]>();
+    const k = (x: number, y: number, z: number) => `${Math.floor(x / cell)},${Math.floor(y / cell)},${Math.floor(z / cell)}`;
+    for (let i = 0; i < body.symmetric; i++) {
+      const key = k(pos.getX(i), pos.getY(i), pos.getZ(i));
+      const list = grid.get(key) ?? [];
+      list.push(i);
+      grid.set(key, list);
+    }
+    let far = 0;
+    let n = 0;
+    for (let i = 0; i < body.symmetric; i += 7) {
+      n++;
+      const x = -pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      let best = Infinity;
+      for (let dx = -1; dx <= 1; dx++)
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dz = -1; dz <= 1; dz++)
+            for (const j of grid.get(`${Math.floor(x / cell) + dx},${Math.floor(y / cell) + dy},${Math.floor(z / cell) + dz}`) ?? [])
+              best = Math.min(best, Math.hypot(pos.getX(j) - x, pos.getY(j) - y, pos.getZ(j) - z));
+      if (best > 0.01) far++;
+    }
+    // a simplificação tira vértices de um lado e não do outro em uns poucos pontos (orelha, trufa)
+    expect(far / n).toBeLessThan(0.01);
   });
   it("tamanho: altura, comprimento e largura de um cachorro médio para grande", () => {
     body.geometry.computeBoundingBox();
     const b = body.geometry.boundingBox!;
     expect(b.max.y - b.min.y).toBeGreaterThan(0.6);
-    expect(b.max.y - b.min.y).toBeLessThan(0.72);
+    // F4: as orelhas semicaídas sobem acima do crânio
+    expect(b.max.y - b.min.y).toBeLessThan(0.8);
     expect(b.max.z - b.min.z).toBeGreaterThan(0.98);
     expect(b.max.z - b.min.z).toBeLessThan(1.12);
     expect(b.max.x - b.min.x).toBeGreaterThan(0.2);
-    expect(b.max.x - b.min.x).toBeLessThan(0.28);
+    expect(b.max.x - b.min.x).toBeLessThan(0.32);
     expect(b.min.y).toBeGreaterThanOrEqual(-0.001);
   });
   it("a chave fica no fim do índice (some com o alcance de desenho)", () => {

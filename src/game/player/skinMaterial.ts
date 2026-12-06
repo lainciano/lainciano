@@ -72,15 +72,17 @@ const FRAGMENT_ROUGH = /* glsl */ `
 const FRAGMENT_NORMAL = /* glsl */ `
 {
   float h = skinHeight(vSkinPos) * (1.0 - vSkin.x) * uPore;
-  vec3 dpx = dFdx(-vViewPosition);
-  vec3 dpy = dFdy(-vViewPosition);
-  float dhx = dFdx(h);
-  float dhy = dFdy(h);
+  // em milímetros: em metros o determinante some (subfluxo) e a normal vira NaN (clarão no bloom)
+  vec3 dpx = dFdx(-vViewPosition) * 1000.0;
+  vec3 dpy = dFdy(-vViewPosition) * 1000.0;
+  float dhx = dFdx(h) * 1000.0;
+  float dhy = dFdy(h) * 1000.0;
   vec3 r1 = cross(dpy, normal);
   vec3 r2 = cross(normal, dpx);
   float det = dot(dpx, r1);
   vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
-  normal = normalize(abs(det) * normal - grad);
+  vec3 bent = abs(det) * normal - grad;
+  if (dot(bent, bent) > 1e-12) normal = normalize(bent);
 }
 `;
 

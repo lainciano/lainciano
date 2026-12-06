@@ -4,6 +4,7 @@ import type { Own } from "../../../types";
 import { createDogAnimator, type DogAnimator, type DogInput } from "./animator";
 import { applyFrame, buildDogBody, buildSkeleton } from "./body";
 import { buildFur, drawFurStrands } from "./fur";
+import { createFurMaterial } from "./furMaterial";
 import { BONE_INDEX, BONES } from "./skeleton";
 
 /**
@@ -48,7 +49,7 @@ export function createDog(T: typeof THREE, kit: HdKit, own: Own, degree: DogDegr
 
   const skin = presence
     ? kit.surface("vigia:silhueta", { color: 0x050505, roughness: 1, baked: false })
-    : kit.surface("vigia:pele", { vertexColors: true, roughness: 0.78, baked: false });
+    : createFurMaterial(T, kit);
   const body = new T.SkinnedMesh(built.geometry, skin);
   body.name = "vigia-corpo";
   body.castShadow = true;
@@ -132,6 +133,7 @@ export function createDog(T: typeof THREE, kit: HdKit, own: Own, degree: DogDegr
       root.removeFromParent();
       skeleton.dispose();
       built.geometry.dispose();
+      if (!presence) skin.dispose();
       eyeGeo.dispose();
       lens.dispose();
     },

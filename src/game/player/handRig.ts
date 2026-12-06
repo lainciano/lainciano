@@ -51,9 +51,16 @@ function toGeometry(T: typeof THREE, spec: HandSpec, name: string): SculptResult
   return { geometry: g, skin: { index: s.skinIndex, weight: s.skinWeight }, classes: s.classes, triangles: s.indices.length / 3 };
 }
 
-/** Matriz de um osso no espaço de `root`: origem e eixos. */
+/**
+ * Matriz de um osso no espaço de `root`, pelas matrizes locais (não pelas do mundo: assim o resultado não depende de
+ * onde a câmera está e a chave da mão assada bate igual no teste e no jogo).
+ */
 function boneFrame(T: typeof THREE, root: THREE.Object3D, b: THREE.Object3D) {
-  const m = new T.Matrix4().copy(root.matrixWorld).invert().multiply(b.matrixWorld);
+  const m = new T.Matrix4();
+  for (let o: THREE.Object3D | null = b; o && o !== root; o = o.parent) {
+    o.updateMatrix();
+    m.premultiply(o.matrix);
+  }
   const e = m.elements;
   return { o: [e[12], e[13], e[14]] as Vec3, x: v3.norm([e[0], e[1], e[2]]), y: v3.norm([e[4], e[5], e[6]]), z: v3.norm([e[8], e[9], e[10]]) };
 }

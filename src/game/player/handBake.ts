@@ -41,9 +41,9 @@ export function specKey(spec: HandSpec): string {
   push(spec.back, spec.min, spec.max);
   if (spec.carve) push(spec.carve.x, spec.carve.y, spec.carve.r);
   for (const b of [...bones].sort((x, y) => x - y)) push(b, spec.parent(b));
-  // FNV-1a sobre os números arredondados a 1 µm
+  // FNV-1a sobre os números arredondados a 10 µm (o ruído de ponto flutuante fica bem abaixo)
   let h = 0x811c9dc5;
-  const text = nums.map((n) => Math.round(n * 1e6)).join(",");
+  const text = nums.map((n) => Math.round(n * 1e5)).join(",");
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
   return `${SCULPT_VERSION}-${(h >>> 0).toString(16)}-${nums.length}`;
 }
