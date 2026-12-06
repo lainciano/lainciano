@@ -11,7 +11,8 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "game:bake": "node scripts/game-bake.mjs",
-    "game:shot": "node scripts/game-shot.mjs"
+    "game:shot": "node scripts/game-shot.mjs",
+    "game:hands": "CRIPTA_ASSAR_MAOS=1 vitest run src/game/player/handBake.test.ts"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",

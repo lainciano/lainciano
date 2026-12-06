@@ -81,11 +81,11 @@ describe("mãos · empunhadura (geometria)", () => {
     expect(Math.hypot(rig.flash.position.x, rig.flash.position.y)).toBeLessThan(1e-9);
   });
 
-  it("orçamento: poucas centenas de triângulos por mão (sem manga e sem lanterna)", () => {
+  it("orçamento: a mão da lanterna é a malha esculpida e simplificada (F4: sem polígono à vista, até 26 mil triângulos)", () => {
     const { hands } = setup();
     const { right, left } = hands.debug.rig().triangles;
-    expect(right).toBeGreaterThan(200);
-    expect(right).toBeLessThan(1000);
+    expect(right).toBeGreaterThan(12000);
+    expect(right).toBeLessThanOrEqual(26000);
     // as unhas em calota (B14) custam ~6 triângulos a mais cada: a esquerda passa de 980 para ~1000
     expect(left).toBeLessThan(1100);
   });
@@ -180,11 +180,19 @@ describe("mãos · descarte", () => {
 });
 
 describe("mãos · polegar", () => {
-  it("o polegar fica junto do tubo (nenhum vértice a mais de 5,5 cm do eixo; o tenar chega a 4,6): sem falange torta para fora", () => {
+  it("o polegar fica junto do tubo (F4: só a base do tenar, perto do pulso, passa de 5,5 cm do eixo; nada passa de 7): sem falange torta para fora", () => {
     const { hands } = setup();
     let max = 0;
-    forEachVertex(hands, hands.debug.rig().thumb, (v) => (max = Math.max(max, Math.hypot(v.x, v.y))));
-    expect(max).toBeLessThan(0.055);
+    let far = 0;
+    let total = 0;
+    forEachVertex(hands, hands.debug.rig().thumb, (v) => {
+      const d = Math.hypot(v.x, v.y);
+      max = Math.max(max, d);
+      total++;
+      if (d > 0.055) far++;
+    });
+    expect(max).toBeLessThan(0.07);
+    expect(far / total).toBeLessThan(0.25);
   });
 });
 
