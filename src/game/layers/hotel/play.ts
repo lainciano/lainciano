@@ -2,6 +2,7 @@ import { rotationForDigit, STEP, WHEELS } from "../antessala/models/padlock";
 import { COUNTER_DRAWER, PADLOCK_AT } from "../antessala/models/counter";
 import type { ActApi, Doc, FocusApi, FocusPanel, FocusPiece, GameCtx, InteractiveObject, Line } from "../types";
 import type { SaveV1 } from "../../save/schema";
+import { nightOf } from "../../save/nights";
 import { nextUnseen, readEp1, reduceEp1, type CoffeeStep, type Ep1Action, type Ep1Effect, type Ep1State } from "./episode";
 import { FACT_PLACE } from "./dog";
 import { HOTEL_PLACES } from "./places";
@@ -85,7 +86,7 @@ export const docs = {
   bilhete: { id: "bilhete-gaveta", title: "bilhete", text: BILHETE_GAVETA, look: { tone: "#d9cdb0", seed: 58, ruled: false } } satisfies Doc,
 };
 
-export const readEp1Save = (s: SaveV1): Ep1State => readEp1(s.puzzles[EP1_KEY]);
+export const readEp1Save = (s: SaveV1): Ep1State => readEp1(s.puzzles[EP1_KEY], nightOf(s));
 
 /** O retrato desenhado no livro (D9): só neste navegador; `wipeGame` apaga junto (prefixo `lainciano:jogo:`). */
 export const FACE_KEY = "lainciano:jogo:rosto:v1";
@@ -98,11 +99,13 @@ function saveFace(dataUrl: string) {
 }
 
 /** O livro de hóspedes aberto na linha da pessoa: as linhas antigas e o campo do nome com o retrato. */
-function guestbookDoc(s: Ep1State, sign: (name: string, face: string | null) => void): Doc {
+function guestbookDoc(s: Ep1State, sign: (name: string, face: string | null) => void, past: string | null = null): Doc {
+  // da noite 2 em diante (Episódio 2 §3): duas linhas antigas na letra dela, com noites diferentes (a 3 vem "antes")
+  const old = s.night >= 2 ? [`noite 1 · ${past ?? "hóspede 0451"} · 12 · (a mesma letra)`, `noite 3 · ${past ?? "hóspede 0451"} · 12 · (a mesma letra)`] : [];
   return {
     id: "livro-hospedes",
     title: "livro de hóspedes",
-    text: ["noite · nome · quarto · retrato", "", "— · Sr. e Sra. Avelar · 7 · (rabiscado)", "— · Dr. Nonato · 3 · (uma foto 3×4 arrancada)", "— · ilegível · 9 · —", "— · hóspede 0451 · 12 · (a letra é a mesma desta caneta)", "", s.name ? `esta noite · ${s.name} · 12` : "esta noite · ______ · 12"].join("\n"),
+    text: ["noite · nome · quarto · retrato", "", "— · Sr. e Sra. Avelar · 7 · (rabiscado)", "— · Dr. Nonato · 3 · (uma foto 3×4 arrancada)", "— · ilegível · 9 · —", "— · hóspede 0451 · 12 · (a letra é a mesma desta caneta)", ...old, "", s.name ? `esta noite · ${s.name} · 12` : "esta noite · ______ · 12"].join("\n"),
     look: { tone: "#e3d9c1", seed: 451, ruled: true },
     form: { kind: "guestbook", name: s.name, sign },
   };
@@ -349,7 +352,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
             dispatch(api, { type: "draw-face" });
             saveFace(face);
           }
-        }));
+        }, ((api.save.get().puzzles.hospede ?? {}) as { name?: string | null }).name ?? null));
       },
     }),
     obj({

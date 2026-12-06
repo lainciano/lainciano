@@ -177,6 +177,20 @@ export default function Reader({
       </div>
       {doc.form?.kind === "guestbook" && <GuestbookForm name={doc.form.name} sign={doc.form.sign} />}
       <div data-reader-acts>
+        {doc.actions?.map((a) => (
+          <button
+            key={a.label}
+            type="button"
+            className="focus-ring"
+            data-reader-action
+            onClick={() => {
+              onClose();
+              a.run();
+            }}
+          >
+            <span>{a.label}</span>
+          </button>
+        ))}
         <button ref={toggleRef} type="button" className="focus-ring" data-reader-toggle onClick={onToggle}>
           {keys && <kbd>{keys.read}</kbd>}
           <span>{clean ? paperLabel : readLabel}</span>

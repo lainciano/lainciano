@@ -7,6 +7,9 @@ import { FECHO } from "./texts";
  * o prólogo já foi visto. Texto em RASCUNHO.
  */
 
+/** A chegada da noite 2 já vista (não repete ao recarregar). */
+export const ARRIVAL_FLAG = "chegada:vista";
+
 /** Gravada ao chegar à varanda: o prólogo não volta (recarregar cai no episódio). */
 export const PROLOGUE_FLAG = "ep1:inicio";
 
@@ -42,8 +45,9 @@ export function clockTime(play: { minutes(): number }): string {
 }
 
 /** O cartão em gravura do fim (espinha: a noite e a hora, sem jardim alagado). */
-export function fechoDoc(_s: Ep1State, hora: string): Doc {
+export function fechoDoc(_s: Ep1State, hora: string, next?: () => void): Doc {
   return {
+    ...(next ? { actions: [{ label: FECHO.proxima, run: next }] } : {}),
     id: "fim-episodio-1",
     title: FECHO.title,
     text: [FECHO.line.replace("{hora}", hora), "", `${FECHO.continuar} · ${FECHO.site} (menu, sair do jogo)`].join("\n"),

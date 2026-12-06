@@ -12,8 +12,9 @@ import { CLOCK_TALL } from "./pieces/walls";
 import { createHotelPlay, docs } from "./play";
 import { buildBus } from "./pieces/bus";
 import { createPrologue } from "./prologue";
-import { BUS_DOCS, clockTime, fechoDoc, PROLOGUE_FLAG } from "./story";
-import { FALAS } from "./texts";
+import { ARRIVAL_FLAG, BUS_DOCS, clockTime, fechoDoc, PROLOGUE_FLAG } from "./story";
+import { nightOf } from "../../save/nights";
+import { CHEGADA, FALAS } from "./texts";
 import { buildHotelScene } from "./scene";
 
 /**
@@ -122,7 +123,7 @@ export const hotelLayer: Layer = {
     let enterHeld = -1;
     const onKey = (e: KeyboardEvent) => {
       if (e.code !== "Enter" && e.code !== "NumpadEnter") return;
-      if (e.type === "keydown" && !e.repeat && prologue.stage() !== "jogo") enterHeld = 0;
+      if (e.type === "keydown" && !e.repeat && (prologue.stage() !== "jogo" || arrival >= 0)) enterHeld = 0;
       if (e.type === "keyup") enterHeld = -1;
     };
     if (typeof window !== "undefined") {
@@ -136,6 +137,15 @@ export const hotelLayer: Layer = {
     // o fecho (spec §4, espinha: sem jardim alagado): a porta abre, escurece e vem o cartão; depois, continuar andando
     let ending = -1;
     let pendingPrologue: "prologo" | "onibus" | null = null;
+    /** A chegada da noite 2 (segundos desde o começo; −1 = parada). Enter segurado pula, como o prólogo. */
+    let arrival = -1;
+    const ARRIVAL_STEP = 7;
+    const endArrival = () => {
+      arrival = -1;
+      ctx.post.fade(1, 0.8);
+      const s = ctx.save.get();
+      ctx.save.patch({ flags: { ...s.flags, [ARRIVAL_FLAG]: true } });
+    };
     play.setEnd(() => (ending = 0));
     // a pessoa vista pelo cachorro: parada há quanto tempo, sentada (o olho baixo)
     const eye = new ctx.three.Vector3();
@@ -162,6 +172,8 @@ export const hotelLayer: Layer = {
         const forced = debugEnabled(q) ? new URLSearchParams(q).get("prologo") : null;
         // começa no 1º quadro: a sessão põe o jogador no lugar salvo depois do `enter` (o ônibus teleporta)
         if (!save.flags[PROLOGUE_FLAG] && forced !== "0") pendingPrologue = forced === "onibus" ? "onibus" : "prologo";
+        // a noite 2 em diante: a chegada (sem ônibus; o prólogo é só do 1)
+        if (nightOf(save) >= 2 && !save.flags[ARRIVAL_FLAG]) arrival = 0;
         ctx.scene.add(root);
         root.updateMatrixWorld(true);
       },
@@ -180,17 +192,32 @@ export const hotelLayer: Layer = {
           enterHeld += dt;
           if (enterHeld >= 1) {
             enterHeld = -1;
-            prologue.skip();
+            if (arrival >= 0) endArrival();
+            else prologue.skip();
           }
         }
         prologue.update(dt);
+        if (arrival >= 0) {
+          const before = arrival;
+          arrival += dt;
+          if (before === 0) {
+            ctx.post.fade(0, 0.01);
+            ctx.travel?.("varanda");
+            ctx.post.fade(1, ctx.reducedMotion?.() ? 0.3 : 3);
+          }
+          const i = Math.floor(arrival / ARRIVAL_STEP);
+          if (i !== Math.floor(before / ARRIVAL_STEP) || before === 0) {
+            if (i < CHEGADA.length) play.say({ text: CHEGADA[i], kind: "sound" });
+            else endArrival();
+          }
+        }
         bus.road.offset.x = (t * 0.35) % 1;
         if (ending >= 0) {
           const before = ending;
           ending += dt;
           if (before < 1.5 && ending >= 1.5) ctx.post.fade(0, 2);
           if (before < 4 && ending >= 4) {
-            ctx.read?.(fechoDoc(play.state(), clockTime(play)));
+            ctx.read?.(fechoDoc(play.state(), clockTime(play), ctx.newNight ? () => ctx.newNight?.() : undefined));
             ctx.post.fade(1, 2);
             ending = -1;
           }

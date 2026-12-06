@@ -13,6 +13,7 @@ import { createInteraction, type Interaction, type InteractionUi } from "../inte
 import { createAnnouncer, TOUCH_SLOP_PX, type PromptModel } from "../interaction/targeting";
 import { createLayerRunner, type LayerRunner } from "../layers/loader";
 import { layerEntry, layerForPath } from "../layers/route";
+import { nextNight } from "../save/nights";
 import type { ActApi, GameCtx, InteractiveObject, Layer, LayerPuzzle, Line, SiteInfo } from "../layers/types";
 import { createPlayer, type Player } from "../player/controller";
 import type { PhoneKey } from "../player/phone";
@@ -407,6 +408,22 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     hd: eng.hd ? { kit: eng.hd.kit, light: eng.hd.light, loadLight: (url, sig) => loadLight(url, sig) } : undefined,
     travel: (place) => player?.placeAt(place),
     read: (doc) => panels.openReader(doc),
+    newNight: () => {
+      if (switching || disposed) return;
+      switching = true;
+      post.fade(0, reducedMotion() ? 0.15 : 1.2);
+      window.setTimeout(
+        () => {
+          if (signal.aborted) return;
+          // troca o save inteiro (patch funde flags e puzzles; a noite nova não herda os da anterior)
+          const next = nextNight(save.get());
+          save.reset();
+          save.patch(next);
+          ui.relaunch();
+        },
+        reducedMotion() ? 180 : 1300,
+      );
+    },
     switchLayer: (layer, place) => {
       if (switching || disposed) return;
       switching = true;

@@ -87,3 +87,29 @@ test("troca de camada: a porta do saguão volta à portaria (na porta norte); ab
   await use(page, "porta-norte", "entrar no saguão");
   await ready(page, "ala", "saguao-entrada");
 });
+
+test("noite 2 (E3): o cartão do fim leva à noite seguinte; a chegada na varanda; o Vigia confia, a mestra abre a porta norte e ela leva à ala", async ({ page }, testInfo) => {
+  await lightGame(page, testInfo, { layer: "hotel", place: "porta-norte", puzzles: { ep1: { master: true, trust: 3, clock: true, rain: true } } });
+  await page.goto("/?jogo=1&debug=1");
+  await ready(page, "hotel", "porta-norte");
+  await use(page, "porta-norte", "tentar a porta");
+  const card = page.locator("[data-game-reader]");
+  await expect(card).toContainText("noite 1", { timeout: 60_000 });
+  await card.getByRole("button", { name: "a noite seguinte" }).click();
+
+  // a noite 2: nasce na varanda, a chegada fala por legendas e grava que foi vista
+  await ready(page, "hotel", "varanda");
+  expect(await page.evaluate(() => (window as unknown as { __cripta: { save: { night?: number } } }).__cripta.save.night)).toBe(2);
+  await expect(page.locator("[data-game-line]")).toContainText("Vigia", { timeout: 60_000 });
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __cripta: { save: { flags: Record<string, boolean> } } }).__cripta.save.flags["chegada:vista"] ?? false), { timeout: 90_000 })
+    .toBe(true);
+
+  // a rotina: a mestra sai do Vigia (confiança já completa) e a porta norte abre sem cartão; atravessar leva à ala
+  await page.evaluate(() => (window as unknown as { __cripta: { gameAct(a: unknown): void } }).__cripta.gameAct({ type: "take-master" }));
+  await goTo(page, "a porta norte", "porta-norte");
+  await use(page, "porta-norte", "tentar a porta");
+  await expect(page.locator("[data-game-reader]")).toHaveCount(0);
+  await use(page, "porta-norte", "entrar no saguão");
+  await ready(page, "ala", "saguao-entrada");
+});

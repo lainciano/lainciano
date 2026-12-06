@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EP1_INITIAL, nextUnseen, reduceEp1, type Ep1Action, type Ep1State } from "./episode";
+import { EP1_INITIAL, nextUnseen, readEp1, reduceEp1, type Ep1Action, type Ep1State } from "./episode";
 
 const run = (actions: Ep1Action[], from: Ep1State = EP1_INITIAL) => {
   let s = from;
@@ -157,5 +157,24 @@ describe("episódio 1 · chamar (emenda 2)", () => {
       ["reserva", "gancho12", "relogio", "rondas", "gaveta", "chave12-nao-gira", "mestra", "tigela", "coleira"].map((fact) => ({ type: "look", fact }) as Ep1Action),
     ).s;
     expect(nextUnseen(all)).toBeNull();
+  });
+});
+
+describe("noite 2 (Episódio 2, E3): a rotina", () => {
+  it("começa com a chave do relógio no gancho dele, a gaveta já sem papel e o Vigia confiando (lembra)", () => {
+    const s = readEp1(undefined, 2);
+    expect(s).toMatchObject({ night: 2, clockKey: true, trust: 3, master: false, north: false, ended: false });
+    expect(readEp1(undefined)).toMatchObject({ night: 1, clockKey: false, trust: 0 });
+    // o que a noite já gravou vale por cima do começo
+    expect(readEp1({ master: true }, 2)).toMatchObject({ night: 2, master: true, trust: 3 });
+  });
+
+  it("a mestra abre a porta norte sem fim de episódio (a noite segue para a ala)", () => {
+    let s = readEp1(undefined, 2);
+    s = reduceEp1(s, { type: "take-master" }).state;
+    const r = reduceEp1(s, { type: "try-north" });
+    expect(r.state).toMatchObject({ north: true, ended: false });
+    expect(r.effects.some((e) => e.type === "end")).toBe(false);
+    expect(r.effects).toContainEqual({ type: "door", id: "porta-norte" });
   });
 });

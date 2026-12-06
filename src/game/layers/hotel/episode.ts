@@ -40,6 +40,8 @@ export type Ep1State = {
   pack: "casaco" | "mao" | "aceso";
   /** Mensagens da fita já tocadas (0..3). */
   tape: number;
+  /** A noite do ciclo (Episódio 2): da 2ª em diante a porta norte não fecha o episódio, leva à ala. */
+  night: number;
 };
 
 export const EP1_INITIAL: Ep1State = {
@@ -62,7 +64,17 @@ export const EP1_INITIAL: Ep1State = {
   coffee: "nada",
   pack: "casaco",
   tape: 0,
+  night: 1,
 };
+
+/**
+ * Como a noite começa (spec do Episódio 2 §3, Q1/Q2): da 2ª em diante a chave do relógio está no gancho dele (a gaveta
+ * não importa mais) e o Vigia já confia (lembra de todas as noites): a mestra sai quando ela pede.
+ */
+export function nightStart(night: number): Ep1State {
+  if (night < 2) return EP1_INITIAL;
+  return { ...EP1_INITIAL, night, drawer: true, clockKey: true, trust: 3, seen: ["gaveta"] };
+}
 
 export const CODE = [0, 4, 4, 4] as const;
 
@@ -155,6 +167,9 @@ export function reduceEp1(s: Ep1State, a: Ep1Action): R {
       return { state: { ...s, rain: true }, effects: [{ type: "bark", moment: "chuva" }, { type: "say", text: FALAS.chuva }] };
     case "try-north":
       if (s.north) return same(s);
+      if (s.master && s.night >= 2) {
+        return { state: { ...s, north: true }, effects: [{ type: "say", text: FALAS.mestraGira }, { type: "door", id: "porta-norte" }, { type: "bark", moment: "porta" }] };
+      }
       if (s.master) {
         return {
           state: { ...s, north: true, ended: true },
@@ -215,7 +230,8 @@ export function nextUnseen(s: Ep1State): string | null {
 }
 
 /** Lê o estado do save (tolerante: campo faltando vem do inicial). */
-export function readEp1(raw: unknown): Ep1State {
-  if (!raw || typeof raw !== "object") return EP1_INITIAL;
-  return { ...EP1_INITIAL, ...(raw as Partial<Ep1State>) };
+export function readEp1(raw: unknown, night = 1): Ep1State {
+  const base = nightStart(night);
+  if (!raw || typeof raw !== "object") return base;
+  return { ...base, ...(raw as Partial<Ep1State>) };
 }

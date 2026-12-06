@@ -94,4 +94,12 @@ export const VERBOS = {
 } as const;
 
 /** O cartão do fecho (espinha: sem jardim alagado; diz a noite e a hora). */
-export const FECHO = { title: "Fim do Episódio 1", line: "noite 1 · {hora}", continuar: "continuar andando pela portaria", site: "voltar ao site" } as const;
+export const FECHO = { title: "Fim do Episódio 1", line: "noite 1 · {hora}", continuar: "continuar andando pela portaria", site: "voltar ao site", proxima: "a noite seguinte" } as const;
+
+/** A chegada da noite 2 (Episódio 2 §4, ≈ 35 s, pulável): legendas de som; o mundo não explica. RASCUNHO. */
+export const CHEGADA = [
+  "[chuva fina, já parando]",
+  "[a alameda das palmeiras, mais curta que da outra vez]",
+  "[o Vigia sentado na varanda, de frente. Abana o rabo uma vez]",
+  "[o portãozinho não bate: está amarrado com barbante]",
+] as const;

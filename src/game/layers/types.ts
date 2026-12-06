@@ -44,6 +44,8 @@ export type Doc = {
   look?: DocLook;
   /** A linha do livro de hóspedes (T5f): o leitor mostra o campo do nome e o quadrado do retrato; `sign` volta à camada. */
   form?: { kind: "guestbook"; name: string | null; sign(name: string, face: string | null): void };
+  /** Botões do documento (Episódio 2, E3: "continuar" no cartão do fim leva à noite seguinte). Fecham o leitor e agem. */
+  actions?: { label: string; run(): void }[];
 };
 
 export type DocLook = {
@@ -111,6 +113,8 @@ export type GameCtx = {
    * Escurece, grava a camada e o lugar de chegada no save e reabre o mundo do save. Ausente em testes.
    */
   switchLayer?(layer: LayerId, place: string): void;
+  /** O apagão visto pelo save (`save/nights.ts` `nextNight`): a noite seguinte começa na varanda. Ausente em testes. */
+  newNight?(): void;
 };
 
 export type SiteInfo = { projects: { slug: string; title: string; year: number; kind?: string }[]; email: string; availability: string };
