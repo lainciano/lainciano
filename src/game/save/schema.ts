@@ -50,6 +50,8 @@ const saveV1Schema = z.object({
   flags: z.record(z.string(), z.boolean()),
   puzzles: z.record(z.string(), z.unknown()),
   cartaoUsado: z.optional(z.boolean()),
+  /** Aditivo (Episódio 2, E0): a noite do ciclo; ausente = 1. */
+  night: z.optional(z.number().check(z.int(), z.gte(1))),
   relics: z.array(z.object({ id: z.string(), clean: z.boolean(), via: z.optional(z.enum(["puzzle", "forced", "smash"])) })),
   settings: settingsSchema,
   startedAt: z.number(),
@@ -65,6 +67,8 @@ export type SaveV1 = {
   puzzles: Record<string, unknown>;
   /** Aditivo (V0.3): saves antigos não o têm; ausente lê falso. */
   cartaoUsado?: boolean;
+  /** Aditivo (Episódio 2, E0): a noite do ciclo; ausente = 1 (ver `save/nights.ts`). */
+  night?: number;
   relics: { id: string; clean: boolean; via?: "puzzle" | "forced" | "smash" }[];
   settings: Settings;
   startedAt: number;
