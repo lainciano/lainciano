@@ -9,7 +9,7 @@ import { createLightUniforms, type LightUniforms } from "../render/surface";
 import type { Settings } from "../save/schema";
 import { createClock } from "./clock";
 import { cameraFov } from "./fov";
-import type { Level } from "./level";
+import { LEVELS, type Level } from "./level";
 import { createFailureStreak, createFrameMetrics, MAX_FAILED_FRAMES } from "./metrics";
 import { createQualityControl, initialQuality, targetSize, type QualityLines } from "./quality";
 import { systemReducedMotion } from "./motion";
@@ -266,6 +266,8 @@ export async function createEngine(host: HTMLElement, opts: EngineOptions): Prom
     undo.push(() => kit.dispose());
     const look = hdMode ? createLook(three, renderer, { coarse, forced: opts.level ?? null }) : null;
     undo.push(() => look?.dispose());
+    // Nível sem sombra da lanterna (o baixo): o mapa de sombras nem é desenhado (29 chamadas a menos na sala cinza).
+    if (look && LEVELS[look.info().level].lanternShadow === 0) renderer.shadowMap.enabled = false;
 
     // A fonte do atlas ASCII é a JetBrains Mono do site (variável do next/font); sem ela, monospace.
     const post = createPost(three, { font: getComputedStyle(host).getPropertyValue("--font-jetbrains").trim() });

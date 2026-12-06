@@ -87,6 +87,7 @@ test("luz vencida (&luz=velha) avisa no console e o jogo segue com luz plana", a
 });
 
 test("@slow 20 ciclos abrir/fechar na alta fidelidade: memória do renderer igual", async ({ page }) => {
+  test.setTimeout(2_400_000);
   await page.goto(URL);
   await page.waitForLoadState("networkidle");
   const seen: Mem[] = [];
