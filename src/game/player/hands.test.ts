@@ -81,11 +81,11 @@ describe("mãos · empunhadura (geometria)", () => {
     expect(Math.hypot(rig.flash.position.x, rig.flash.position.y)).toBeLessThan(1e-9);
   });
 
-  it("orçamento: a mão da lanterna é a malha esculpida e simplificada (F4: sem polígono à vista, até 26 mil triângulos)", () => {
+  it("orçamento: a mão da lanterna é a malha esculpida e simplificada (F4: sem polígono à vista, até 30 mil triângulos)", () => {
     const { hands } = setup();
     const { right, left } = hands.debug.rig().triangles;
     expect(right).toBeGreaterThan(12000);
-    expect(right).toBeLessThanOrEqual(26000);
+    expect(right).toBeLessThanOrEqual(30000);
     // as unhas em calota (B14) custam ~6 triângulos a mais cada: a esquerda passa de 980 para ~1000
     expect(left).toBeLessThan(1100);
   });

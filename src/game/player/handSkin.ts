@@ -45,8 +45,9 @@ export type MergePiece = {
 
 /** Atributos extras que a fusão carrega quando alguma peça os tem (as outras recebem 1). */
 const EXTRA = [
-  ["color", 3],
-  ["aSkin", 2],
+  ["color", 3, 1],
+  ["aSkin", 2, 1],
+  ["aNail", 2, -9],
 ] as const;
 
 /** Onde cada peça foi parar no buffer de vértices. */
@@ -92,9 +93,9 @@ export function mergePieces(T: typeof THREE, pieces: readonly MergePiece[], skin
           skinIndex.push(w.a, Math.max(0, w.b), 0, 0);
           skinWeight.push(w.wa, w.wb, 0, 0);
         }
-        extras.forEach(([name, size], e) => {
+        extras.forEach(([name, size, fallback], e) => {
           const a = piece.geo.getAttribute(name);
-          for (let k = 0; k < size; k++) extra[e].push(a ? a.getComponent(i, k) : 1);
+          for (let k = 0; k < size; k++) extra[e].push(a ? a.getComponent(i, k) : fallback);
         });
         v.applyMatrix4(piece.matrix);
         n.fromBufferAttribute(nor, i).applyMatrix3(normalMatrix).normalize();

@@ -47,6 +47,8 @@ export type SculptedHand = {
   skin: Float32Array;
   skinIndex: Uint16Array;
   skinWeight: Float32Array;
+  /** Coordenada da unha (u, v) por vértice; (−9, −9) fora dela. */
+  nail: Float32Array;
   indices: Uint32Array;
   /** Vértices de cada classe, contíguos (a malha vem ordenada por classe). */
   classes: Map<number, { start: number; count: number }>;
@@ -113,39 +115,14 @@ function digitDetail(g: DigitGeo, x: number, y: number, z: number): number {
     if (Math.abs(p[1]) > r * 1.6 || Math.abs(p[2]) > r * 1.6) continue;
     const up = p[1] / r;
     const side = p[2] / r;
-    // vinco de flexão na junta de trás (palma): dois riscos na junta do meio, um nas outras
-    if (up < 0.1 && i > 0) {
-      const lines = i === 1 ? [-0.0009, 0.0007] : [0.0002];
-      for (const o of lines) d += 0.00028 * gauss(p[0] - o, 0.00045) * smooth(0.1, -0.5, up) * smooth(1.05, 0.6, Math.abs(side));
-    }
-    // vinco da base do dedo (onde o dedo encontra a palma)
-    if (i === 0 && up < 0.2) d += 0.0003 * gauss(p[0] - 0.006, 0.0007) * smooth(0.2, -0.4, up);
-    // rugas do dorso sobre a junta de trás (curvas, como na pele de verdade)
-    if (up > 0.2 && i > 0) {
-      const sc = p[0] + side * side * 0.0016;
-      const win = gauss(sc - 0.0005, 0.0034) * smooth(0.2, 0.75, up) * smooth(0.95, 0.4, Math.abs(side));
-      d += 0.00009 * Math.sin((sc / 0.0011) * Math.PI * 2) * win;
-    }
+    // vinco de flexão na palma de cada junta e na base do dedo: largos o bastante para a malha segurar (o fino é do shader)
+    if (up < 0.1 && i > 0) d += 0.00032 * gauss(p[0], 0.0011) * smooth(0.1, -0.5, up) * smooth(1.05, 0.6, Math.abs(side));
+    if (i === 0 && up < 0.2) d += 0.00035 * gauss(p[0] - 0.006, 0.0012) * smooth(0.2, -0.4, up);
     if (i !== last) continue;
     // almofada da ponta (palma): estufa um pouco, no terço da frente
     d -= 0.0007 * gauss(p[0] - f.len * 0.62, f.len * 0.32) * smooth(-0.1, -0.7, up) * smooth(1, 0.3, Math.abs(side));
-    // unha: placa do terço de trás até passar um pouco a ponta, no dorso
-    const s0 = f.len * 0.4;
-    const s1 = f.len + s.rb * 0.55;
-    const half = r * 0.62 * (1 - 0.15 * smooth(s0 + 0.004, s0, p[0]));
-    if (up > 0) {
-      const inProx = p[0] - s0;
-      const inSide = half - Math.abs(p[2]);
-      const inFree = s1 - p[0];
-      const bd = Math.min(inProx, inSide, inFree);
-      const plate = smooth(-0.0002, 0.0005, bd) * smooth(0.25, 0.55, up);
-      d -= 0.00032 * plate;
-      // cutícula e dobras laterais: um sulco estreito na borda de trás e dos lados (não na ponta livre)
-      const edge = Math.min(Math.abs(inProx), inProx > -0.001 ? Math.abs(inSide) : 1);
-      if (inFree > 0.0015) d += 0.0002 * gauss(edge, 0.00032) * smooth(0.15, 0.45, up);
-      // dobra de pele sobre a cutícula (eponíquio): levanta logo atrás do sulco
-      d -= 0.00012 * gauss(inProx + 0.0009, 0.0005) * smooth(0, 0.002, inSide + 0.001) * smooth(0.3, 0.6, up);
-    }
+    // unha: só a curvatura larga da placa (borda, cutícula e lúnula são do shader, pela coordenada `aNail`)
+    if (up > 0) d -= 0.00025 * smooth(0.2, 0.6, up) * smooth(f.len * 0.3, f.len * 0.5, p[0]) * smooth(r * 0.85, r * 0.45, Math.abs(p[2]));
   }
   return d;
 }
@@ -157,7 +134,7 @@ function nailMask(g: DigitGeo, x: number, y: number, z: number): number {
   const p = local(f, x, y, z);
   const r = s.ra + (s.rb - s.ra) * Math.min(1, Math.max(0, p[0] / f.len));
   const up = p[1] / r;
-  if (up <= 0) return 0;
+  if (up <= 0 || Math.hypot(p[1], p[2]) > r * 1.25 || p[0] < -0.002) return 0;
   const s0 = f.len * 0.4;
   const s1 = f.len + s.rb * 0.55;
   const half = r * 0.62 * (1 - 0.15 * smooth(s0 + 0.004, s0, p[0]));
@@ -165,13 +142,26 @@ function nailMask(g: DigitGeo, x: number, y: number, z: number): number {
   return smooth(0, 0.0005, bd) * smooth(0.25, 0.55, up);
 }
 
+/**
+ * Coordenada da unha no dedo (o shader desenha a placa com borda limpa): u de 0 (cutícula) a 1 (borda livre), v de
+ * −1 a 1 de um lado ao outro; fora do dorso da ponta, (−9, −9).
+ */
+function nailCoord(g: DigitGeo, x: number, y: number, z: number): [number, number] {
+  const last = g.frames.length - 1;
+  const f = g.frames[last];
+  const s = g.digit.segs[last];
+  const p = local(f, x, y, z);
+  const r = s.ra + (s.rb - s.ra) * Math.min(1, Math.max(0, p[0] / f.len));
+  if (p[1] <= 0 || Math.hypot(p[1], p[2]) > r * 1.3 || p[0] < f.len * 0.15) return [-9, -9];
+  const s0 = f.len * 0.42;
+  const s1 = f.len + s.rb * 0.5;
+  return [(p[0] - s0) / (s1 - s0), p[2] / (r * 0.66)];
+}
+
 /** Pele em sRGB 0..1: base morena clara, rubor nas juntas e pontas, palma mais rosada, unha e lúnula, veias. */
 const SKIN: Vec3 = [0.74, 0.53, 0.42];
 const FLUSH: Vec3 = [0.72, 0.4, 0.34];
 const PALM: Vec3 = [0.8, 0.58, 0.5];
-const NAIL: Vec3 = [0.82, 0.66, 0.6];
-const NAIL_FREE: Vec3 = [0.9, 0.84, 0.76];
-const LUNULA: Vec3 = [0.88, 0.76, 0.7];
 const VEIN: Vec3 = [0.52, 0.48, 0.52];
 const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 
@@ -189,7 +179,7 @@ export function sculptHand(spec: HandSpec): SculptedHand {
     // nós no dorso: a cabeça do osso de trás aparece sob a pele na junta
     const knobs: Field[] = g.digit.segs.map((s, i) => {
       const f = g.frames[i];
-      const big = i === 0 ? g.digit.knuckle : 0.55;
+      const big = i === 0 ? g.digit.knuckle : 0.82;
       const c = at(f, i === 0 ? -s.ra * 0.15 : 0, s.ra * 0.42, 0);
       const r: Vec3 = [s.ra * 0.62 * big, s.ra * 0.42 * big, s.ra * 0.66 * big];
       return (x, y, z) => ellipsoid(x, y, z, c, f.x, f.y, f.z, r);
@@ -252,8 +242,8 @@ export function sculptHand(spec: HandSpec): SculptedHand {
     let d = base(x, y, z);
     if (d > 0.004) return d;
     for (let i = 0; i < digits.length; i++) if (lower(digitBalls[i], x, y, z) < 0.003) d += digitDetail(digits[i], x, y, z);
-    // poros grossos e irregularidade da pele (sub-milímetro, aparece só na luz)
-    d += 0.00004 * noise3(x * 1400 + n, y * 1400, z * 1400);
+    // irregularidade larga da pele (o poro fino é do shader: no campo ele vira normal aleatória por vértice)
+    d += 0.00005 * noise3(x * 180 + n, y * 180, z * 180);
     if (carve) d = smax(d, -(Math.hypot(x - carve.x, y - carve.y) - carve.r), 0.0018);
     return d;
   };
@@ -267,8 +257,8 @@ export function sculptHand(spec: HandSpec): SculptedHand {
       const last = g.frames.length - 1;
       const f = g.frames[last];
       const p = local(f, x, y, z);
-      if (p[0] > f.len * 0.25) k = Math.max(k, 0.6 + 0.4 * nailMask(g, x, y, z));
-      for (let i = 1; i <= last; i++) k = Math.max(k, 0.35 * gauss(v3.len(v3.sub([x, y, z], g.digit.segs[i].a)), 0.006));
+      if (p[0] > f.len * 0.25 && Math.hypot(p[1], p[2]) < g.digit.segs[last].ra * 1.6) k = Math.max(k, 0.7 + 0.9 * nailMask(g, x, y, z));
+      for (let i = 1; i <= last; i++) k = Math.max(k, 0.6 * gauss(v3.len(v3.sub([x, y, z], g.digit.segs[i].a)), 0.006));
     }
     return k;
   };
@@ -286,6 +276,7 @@ export function sculptHand(spec: HandSpec): SculptedHand {
   const sw = new Float32Array(count * 4);
   const col = new Float32Array(count * 3);
   const skin = new Float32Array(count * 2);
+  const nailUV = new Float32Array(count * 2).fill(-9);
   for (let v = 0; v < count; v++) {
     const x = mesh.positions[v * 3];
     const y = mesh.positions[v * 3 + 1];
@@ -304,6 +295,13 @@ export function sculptHand(spec: HandSpec): SculptedHand {
     for (const h of [0.0015, 0.005]) ao *= Math.min(1, Math.max(0.15, base(x + nx * h, y + ny * h, z + nz * h) / h)) ** 0.6;
     let nail = 0;
     let flush = 0;
+    for (const g of digits) {
+      const [u, w] = nailCoord(g, x, y, z);
+      if (u > -9 && (nailUV[v * 2] <= -9 || Math.abs(w) < Math.abs(nailUV[v * 2 + 1]))) {
+        nailUV[v * 2] = u;
+        nailUV[v * 2 + 1] = w;
+      }
+    }
     let volar = 0;
     for (const g of digits) {
       nail = Math.max(nail, nailMask(g, x, y, z));
@@ -315,33 +313,24 @@ export function sculptHand(spec: HandSpec): SculptedHand {
         const f = g.frames[i];
         const s = g.digit.segs[i];
         const p = local(f, x, y, z);
-        if (p[0] < -0.004 || p[0] > f.len + 0.004) continue;
+        // janela suave (sem borda dura): ao longo da falange e em volta dela
         const rr = Math.hypot(p[1], p[2]);
-        if (rr > s.ra * 1.5) continue;
+        const win = smooth(-0.008, -0.002, p[0]) * smooth(f.len + 0.008, f.len + 0.002, p[0]) * smooth(s.ra * 1.9, s.ra * 1.2, rr);
+        if (win <= 0) continue;
         // rubor no dorso das juntas; palma dos dedos mais rosada
-        flush = Math.max(flush, gauss(p[0], 0.0045) * smooth(0.2, 0.8, p[1] / s.ra) * 0.7);
-        volar = Math.max(volar, smooth(0.1, -0.7, p[1] / s.ra));
+        flush = Math.max(flush, gauss(p[0], 0.0045) * smooth(0.2, 0.8, p[1] / s.ra) * 0.7 * win);
+        volar = Math.max(volar, smooth(0.1, -0.7, p[1] / s.ra) * win);
       }
     }
     const back = Math.max(0, nx * spec.back[0] + ny * spec.back[1] + nz * spec.back[2]);
     const mottle = noise3(x * 260 + n, y * 260, z * 260) * 0.5 + noise3(x * 90, y * 90 + n, z * 90) * 0.5;
-    let c: Vec3 = v3.lerp(SKIN, PALM, volar * 0.8 + (1 - back) * 0.25 * (1 - nail));
+    const palmSide = smooth(0.1, -0.6, nx * spec.back[0] + ny * spec.back[1] + nz * spec.back[2]);
+    let c: Vec3 = v3.lerp(SKIN, PALM, Math.max(volar * 0.7, palmSide * 0.6) * (1 - nail));
     c = v3.lerp(c, FLUSH, Math.min(1, flush) * 0.55);
     // veias do dorso: faixas finas e azuladas, bem sutis
     const vein = Math.max(0, 1 - Math.abs(noise3(x * 120 + 7, y * 120, z * 120 - n)) * 9) * back * (1 - volar) * smooth(0.0, 0.5, 1 - flush);
     c = v3.lerp(c, VEIN, vein * 0.22);
     c = v3.scale(c, 1 + mottle * 0.06);
-    if (nail > 0) {
-      const g = digits.reduce((best, d) => (nailMask(d, x, y, z) > nailMask(best, x, y, z) ? d : best), digits[0]);
-      const f = g.frames[g.frames.length - 1];
-      const s = g.digit.segs[g.frames.length - 1];
-      const p = local(f, x, y, z);
-      const u = (p[0] - f.len * 0.4) / (f.len * 0.6 + s.rb * 0.55);
-      let nc = NAIL;
-      nc = v3.lerp(nc, LUNULA, smooth(0.2, 0.05, u) * smooth(0.6, 0.2, Math.abs(p[2]) / (s.rb * 0.62)));
-      nc = v3.lerp(nc, NAIL_FREE, smooth(0.86, 0.95, u));
-      c = v3.lerp(c, nc, nail);
-    }
     c = v3.scale(c, 0.55 + 0.45 * ao);
     col[v * 3] = toLinear(Math.min(1, c[0]));
     col[v * 3 + 1] = toLinear(Math.min(1, c[1]));
@@ -376,6 +365,7 @@ export function sculptHand(spec: HandSpec): SculptedHand {
     skin: take(skin, 2, Float32Array) as Float32Array,
     skinIndex: take(si, 4, Uint16Array) as Uint16Array,
     skinWeight: take(sw, 4, Float32Array) as Float32Array,
+    nail: take(nailUV, 2, Float32Array) as Float32Array,
     indices,
     classes,
   };

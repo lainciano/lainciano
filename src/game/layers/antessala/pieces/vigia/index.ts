@@ -3,12 +3,11 @@ import type { HdKit } from "../../../../render/hdKit";
 import type { Own } from "../../../types";
 import { createDogAnimator, type DogAnimator, type DogInput } from "./animator";
 import { applyFrame, buildDogBody, buildSkeleton } from "./body";
-import { buildFur, drawFurStrands } from "./fur";
 import { createFurMaterial } from "./furMaterial";
 import { BONE_INDEX, BONES } from "./skeleton";
 
 /**
- * O Vigia montado (T1): corpo com pele, pelo em cartões e a córnea, num esqueleto só, movido pelo animador. Três
+ * O Vigia montado (T1, refeito na F4): corpo esculpido com o pelo no shader e a córnea, num esqueleto só, movido pelo animador. Três
  * degraus para o portão do episódio (spec §6): A completo; B igual na imagem, mas só anda de longe; C presença
  * (silhueta escura, sem pelo, olhos que brilham, só as poses). Tudo recebe a luz plana de objeto que se move, até as
  * sondas do T2.
@@ -28,7 +27,6 @@ export type Dog = {
 };
 
 const FAR = 4;
-const FUR_CARDS = false;
 
 /** O que cada degrau aceita. */
 export function clampInput(degree: DogDegree, input: DogInput, distance: number): DogInput {
@@ -60,29 +58,7 @@ export function createDog(T: typeof THREE, kit: HdKit, own: Own, degree: DogDegr
   root.add(body);
   let triangles = built.triangles;
 
-  // Os cartões de pelo saíram (retorno do dono 06/12: "porco-espinho", e custavam o quadro de perto): pelo curto de
-  // pastor preto e caramelo fica na cor do corpo até o remodelado. `FUR_CARDS` volta a ligar para comparar.
-  if (!presence && FUR_CARDS) {
-    const fur = buildFur(T, built);
-    own(fur.geometry);
-    const furMat = kit.surface("vigia:pelo", {
-      map: kit.paint("vigia:fios", drawFurStrands, 512, "color"),
-      vertexColors: true,
-      alphaTest: 0.5,
-      alphaToCoverage: true,
-      side: T.DoubleSide,
-      roughness: 0.88,
-      baked: false,
-    });
-    const coat = new T.SkinnedMesh(fur.geometry, furMat);
-    coat.name = "vigia-pelo";
-    coat.castShadow = false;
-    coat.receiveShadow = true;
-    coat.frustumCulled = false;
-    coat.bind(skeleton, body.bindMatrix);
-    root.add(coat);
-    triangles += fur.triangles;
-  }
+  // O pelo é do shader (`furMaterial.ts`, F4): os cartões saíram ("porco-espinho", 06/12).
 
   // córnea (A e B: brilho molhado; C: dois pontos que acendem no escuro), presa ao osso da cabeça
   const headRest = BONES[BONE_INDEX.head].head;

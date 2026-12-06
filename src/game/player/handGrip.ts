@@ -123,7 +123,8 @@ export function solveGrip(sizes: readonly FingerSize[], tubeR: number, p: GripPa
   // a polpa pousa um pouco para o dorso em relação à base do polegar
   const surfDir = v3.norm(rot(cmcPerp, a, p.thumbRoll ?? -0.55));
   const tip = v3.add(onAxis(sThumb), v3.scale(surfDir, tubeR + 0.0075));
-  const mcpDir = v3.norm(v3.add(v3.scale(v3.norm(v3.sub(tip, CMC)), 0.75), v3.scale(cmcPerp, 0.35)));
+  // o metacarpo do polegar vai rente à palma (não salta para fora): pouco do `cmcPerp`
+  const mcpDir = v3.norm(v3.add(v3.scale(v3.norm(v3.sub(tip, CMC)), 0.9), v3.scale(cmcPerp, 0.12)));
   const mcp = v3.add(CMC, v3.scale(mcpDir, THUMB.meta));
   // dois ossos até a ponta; a junta (IP) dobra para fora do tubo
   const toTip = v3.sub(tip, mcp);

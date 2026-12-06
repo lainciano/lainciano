@@ -23,6 +23,7 @@ describe("mão assada", () => {
       skin: new Float32Array([1, 0.5, 0, 1, 0, 1]),
       skinIndex: new Uint16Array([3, 4, 0, 0, 3, 3, 0, 0, 5, 3, 0, 0]),
       skinWeight: new Float32Array([0.6, 0.4, 0, 0, 1, 0, 0, 0, 0.5, 0.5, 0, 0]),
+      nail: new Float32Array([-9, -9, 0.5, -0.25, 1, 0]),
       indices: new Uint32Array([0, 1, 2]),
       classes: new Map([[1, { start: 0, count: 3 }]]),
     };
@@ -33,6 +34,9 @@ describe("mão assada", () => {
     expect(back.skinIndex[1]).toBe(4);
     expect(back.skinWeight[1]).toBeCloseTo(0.4, 2);
     expect([...back.indices]).toEqual([0, 1, 2]);
+    expect(back.nail[0]).toBe(-9);
+    expect(back.nail[2]).toBeCloseTo(0.5, 2);
+    expect(back.nail[3]).toBeCloseTo(-0.25, 2);
     expect(back.classes.get(1)).toEqual({ start: 0, count: 3 });
   });
 

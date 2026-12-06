@@ -174,6 +174,12 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
   const skin = kit.phong({ map: kit.texture("jogador:pele", drawSkinAtlas, ATLAS), shininess: 16, specular: 0x1a100c, emissive: 0x120a07 });
   const sleeve = kit.phong({ map: kit.texture("jogador:manga", drawSleeveAtlas, ATLAS), shininess: 4, emissive: 0x050505 });
   const torchBody = kit.phong({ map: kit.texture("jogador:lanterna", drawTorchAtlas, ATLAS), shininess: 45, specular: 0x202024 });
+  // alumínio anodizado: metal de verdade (reflete o ambiente), não plástico fosco
+  if ((torchBody as unknown as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
+    const metal = torchBody as unknown as THREE.MeshStandardMaterial;
+    metal.metalness = 0.35;
+    metal.roughness = 0.38;
+  }
   const rubber = kit.phong({ color: 0x0e0e0e, shininess: 4 });
   const lens = kit.basic({ color: 0x4a4740 });
 

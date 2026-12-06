@@ -5,11 +5,11 @@ import type { HandSpec, SculptedHand } from "./handSculpt";
  * `pnpm game:hands` e gravada em `handMesh.data.ts` como dados gerados pelo nosso código (como a luz assada das
  * salas). A chave é um resumo de tudo o que entra na escultura: se a pose, os tamanhos ou o escultor mudarem, a
  * chave não bate e a mão é esculpida ao vivo (lenta, com aviso no console) até assar de novo.
- * Formato: posições em float32; normais em int8; cor (gama 2,2), unha/cavidade e pesos em uint8; índices em uint16.
+ * Formato: posições em float32; normais e coordenada da unha em int8; cor (gama 2,2), unha/cavidade e pesos em uint8; índices em uint16.
  */
 
 /** Sobe quando o escultor muda de um jeito que a chave não vê (detalhe do campo, cor, simplificação). */
-export const SCULPT_VERSION = 3;
+export const SCULPT_VERSION = 6;
 
 export type BakedHand = { key: string; vertices: number; indices: number; classes: [number, number, number][]; data: string };
 
@@ -63,7 +63,7 @@ const fromBase64 = (text: string) => {
 export function encodeHand(key: string, h: SculptedHand): BakedHand {
   const n = h.positions.length / 3;
   const m = h.indices.length;
-  const bytes = new Uint8Array(n * 23 + m * 2);
+  const bytes = new Uint8Array(n * 25 + m * 2);
   let o = 0;
   new Uint8Array(new Float32Array(h.positions).buffer).forEach((b) => (bytes[o++] = b));
   for (let i = 0; i < n * 3; i++) bytes[o++] = Math.round(Math.max(-1, Math.min(1, h.normals[i])) * 127) & 0xff;
@@ -74,6 +74,8 @@ export function encodeHand(key: string, h: SculptedHand): BakedHand {
     bytes[o++] = h.skinIndex[i * 4 + 1];
     bytes[o++] = Math.round(h.skinWeight[i * 4 + 1] * 255);
   }
+  // unha: int8 (passo 1/80), −128 = fora da unha
+  for (let i = 0; i < n * 2; i++) bytes[o++] = (h.nail[i] <= -9 ? -128 : Math.round(Math.max(-1.58, Math.min(1.58, h.nail[i])) * 80)) & 0xff;
   for (let i = 0; i < m; i++) {
     bytes[o++] = h.indices[i] & 0xff;
     bytes[o++] = h.indices[i] >> 8;
@@ -109,7 +111,12 @@ export function decodeHand(b: BakedHand): SculptedHand {
     skinWeight[i * 4] = 1 - wb;
     skinWeight[i * 4 + 1] = wb;
   }
+  const nail = new Float32Array(n * 2);
+  for (let i = 0; i < n * 2; i++) {
+    const b8 = (bytes[o++] << 24) >> 24;
+    nail[i] = b8 === -128 ? -9 : b8 / 80;
+  }
   const indices = new Uint32Array(m);
   for (let i = 0; i < m; i++) indices[i] = bytes[o++] | (bytes[o++] << 8);
-  return { positions, normals, colors, skin, skinIndex, skinWeight, indices, classes: new Map(b.classes.map(([c, start, count]) => [c, { start, count }])) };
+  return { positions, normals, colors, skin, skinIndex, skinWeight, nail, indices, classes: new Map(b.classes.map(([c, start, count]) => [c, { start, count }])) };
 }

@@ -23,11 +23,14 @@ export type SkinMaterial = { material: THREE.MeshPhysicalMaterial; uniforms: Ski
 
 const VERTEX_PARS = /* glsl */ `
 attribute vec2 aSkin;
+attribute vec2 aNail;
 varying vec2 vSkin;
+varying vec2 vNail;
 varying vec3 vSkinPos;
 `;
 const VERTEX_MAIN = /* glsl */ `
 vSkin = aSkin;
+vNail = aNail;
 vSkinPos = position;
 `;
 
@@ -37,7 +40,19 @@ uniform vec3 uFillDir;
 uniform float uSss;
 uniform float uPore;
 varying vec2 vSkin;
+varying vec2 vNail;
 varying vec3 vSkinPos;
+/** Distância (em unidades da unha) à borda: negativa dentro. A cutícula é um arco; a ponta livre, reta e arredondada. */
+float nailDist(vec2 n) {
+  if (n.x < -8.0) return 9.0;
+  float u0 = -0.04 + 0.16 * n.y * n.y;
+  return max(max(u0 - n.x, abs(n.y) - 1.0), n.x - 1.0 + 0.12 * n.y * n.y);
+}
+float nailMask(vec2 n) {
+  float d = nailDist(n);
+  float w = max(fwidth(d), 0.02);
+  return 1.0 - smoothstep(-w, w, d);
+}
 float skinHash(vec3 p) {
   p = fract(p * 0.3183099 + 0.1);
   p *= 17.0;
@@ -62,16 +77,31 @@ float skinHeight(vec3 p) {
 }
 `;
 
+const FRAGMENT_COLOR = /* glsl */ `
+float nailM = nailMask(vNail);
+if (nailM > 0.0) {
+  // placa rosada sobre o leito, lúnula clara na base, borda livre esbranquiçada e translúcida
+  vec3 bed = diffuseColor.rgb * vec3(1.06, 0.86, 0.84) + vec3(0.025, 0.012, 0.01);
+  float lunula = (1.0 - smoothstep(0.14, 0.22, vNail.x + 0.25 * vNail.y * vNail.y)) * (1.0 - smoothstep(0.55, 0.8, abs(vNail.y)));
+  bed = mix(bed, bed * 1.18 + vec3(0.03), lunula * 0.8);
+  float free = smoothstep(0.86, 0.93, vNail.x);
+  bed = mix(bed, vec3(0.62, 0.55, 0.48), free * 0.75);
+  diffuseColor.rgb = mix(diffuseColor.rgb, bed, nailM);
+}
+`;
 const FRAGMENT_ROUGH = /* glsl */ `
 {
   float r = skinNoise(vSkinPos * 420.0);
-  roughnessFactor = mix(roughnessFactor * (0.85 + 0.3 * r), 0.24, vSkin.x);
+  roughnessFactor = mix(roughnessFactor * (0.85 + 0.3 * r), 0.22, nailM);
 }
 `;
 
 const FRAGMENT_NORMAL = /* glsl */ `
 {
-  float h = skinHeight(vSkinPos) * (1.0 - vSkin.x) * uPore;
+  float nd = nailDist(vNail);
+  // sulco da cutícula e das dobras laterais (não na ponta livre) e a placa um pouco acima da pele
+  float groove = exp(-(nd * nd) / 0.0045) * (1.0 - smoothstep(0.8, 0.95, vNail.x));
+  float h = skinHeight(vSkinPos) * (1.0 - nailM) * uPore - 0.00011 * groove + 0.00006 * nailM;
   // em milímetros: em metros o determinante some (subfluxo) e a normal vira NaN (clarão no bloom)
   vec3 dpx = dFdx(-vViewPosition) * 1000.0;
   vec3 dpy = dFdy(-vViewPosition) * 1000.0;
@@ -107,6 +137,7 @@ export function patchSkinShader(shader: { vertexShader: string; fragmentShader: 
   shader.vertexShader = insert(shader.vertexShader, "#include <common>", VERTEX_PARS);
   shader.vertexShader = insert(shader.vertexShader, "#include <begin_vertex>", VERTEX_MAIN);
   shader.fragmentShader = insert(shader.fragmentShader, "#include <common>", FRAGMENT_PARS);
+  shader.fragmentShader = insert(shader.fragmentShader, "#include <color_fragment>", FRAGMENT_COLOR);
   shader.fragmentShader = insert(shader.fragmentShader, "#include <roughnessmap_fragment>", FRAGMENT_ROUGH);
   shader.fragmentShader = insert(shader.fragmentShader, "#include <normal_fragment_maps>", FRAGMENT_NORMAL);
   shader.fragmentShader = insert(shader.fragmentShader, "#include <lights_fragment_end>", FRAGMENT_LIGHT);
@@ -138,6 +169,6 @@ export function createSkinMaterial(T: typeof THREE, kit: MaterialKit): SkinMater
     Object.assign(shader.uniforms, uniforms);
     patchSkinShader(shader);
   };
-  material.customProgramCacheKey = () => `${key}|pele1`;
+  material.customProgramCacheKey = () => `${key}|pele2`;
   return { material, uniforms };
 }
