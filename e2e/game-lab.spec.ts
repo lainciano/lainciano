@@ -16,7 +16,6 @@ type LabSnap = {
   sizeCm: [number, number, number] | null;
   withinBudget: boolean | null;
   wireframe: boolean;
-  post: number;
   spin: boolean;
 };
 type LabApi = {
@@ -162,15 +161,9 @@ test("a roda rola o painel do laboratório (o Lenis parado não a cancela)", asy
   await expect.poll(() => panel.evaluate((el) => el.scrollTop), { timeout: 20_000 }).toBeGreaterThan(0);
 });
 
-test("pós 0/1/2, luz e órbita: arrastar gira, a roda aproxima, os limites valem; trocar de modelo não vaza geometria", async ({ page }) => {
+test("luz e órbita: arrastar gira, a roda aproxima, os limites valem; trocar de modelo não vaza geometria", async ({ page }) => {
   await openLab(page, "&model=mesa");
   await expect.poll(async () => (await snap(page))?.status, { timeout: 60_000 }).toBe("ready");
-
-  for (const mode of [0, 2, 1]) {
-    await page.locator(`[data-lab-post="${mode}"]`).click();
-    await expect(page.locator(`[data-lab-post="${mode}"]`)).toHaveAttribute("aria-pressed", "true");
-    expect((await snap(page))?.post).toBe(mode);
-  }
 
   await page.locator('[data-lab-tool="spin"]').click();
   await expect(page.locator('[data-lab-tool="spin"]')).toHaveAttribute("aria-pressed", "true");

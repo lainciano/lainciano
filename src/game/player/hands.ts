@@ -26,7 +26,18 @@ import { createPhoneHold, createThumbSolver, GRIP_OF, LID_CLEARANCE, LTHUMB, THU
  * - Corpo: tronco, braços e pernas com `colorWrite`/`depthWrite` desligados (só a sombra aparece).
  */
 
-export type HandsUpdate = { moving: boolean; run: boolean; bob: number; crouch: boolean; panel: boolean; aiming: boolean; yawRate?: number; pitchRate?: number };
+export type HandsUpdate = {
+  moving: boolean;
+  run: boolean;
+  bob: number;
+  crouch: boolean;
+  panel: boolean;
+  aiming: boolean;
+  yawRate?: number;
+  pitchRate?: number;
+  /** Fator da lanterna de perto (0..1, `flashNear.ts`): 1 longe de tudo. */
+  near?: number;
+};
 export type StudioView = { hand: "right" | "left" | "phone" | "grip"; angle: "front" | "left" | "right" | "top" | "back"; lid?: number };
 
 export type HandsRig = {
@@ -587,6 +598,8 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
   /** Teclas que chegaram ao fundo no último `update` (o LCD responde nelas). */
   const fired: string[] = [];
   let lastLight = -1;
+  /** Lanterna de perto (`HandsUpdate.near`): multiplica a intensidade a cada quadro. */
+  let nearFactor = 1;
   let studio: StudioView | null = null;
   let studioScene: { hidden: THREE.Object3D[]; fog: THREE.Scene["fog"]; background: THREE.Scene["background"] } | null = null;
   const STUDIO_ROT: Record<StudioView["angle"], [number, number]> = { front: [0.15, Math.PI], left: [0.1, Math.PI / 2], right: [0.1, -Math.PI / 2], top: [1.25, 0], back: [0.1, 0] };
@@ -672,9 +685,9 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
         phoneMount.add(phoneModel.root);
       }
     }
+    flash.intensity = FLASH.intensity * pose.light * nearFactor;
     if (pose.light !== lastLight) {
       lastLight = pose.light;
-      flash.intensity = FLASH.intensity * pose.light;
       flash.shadow.autoUpdate = pose.light > 0;
       flash.shadow.needsUpdate = pose.light > 0;
       lens.color.copy(pose.light > 0 ? lensOn : lensOff);
@@ -737,6 +750,7 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
       for (const m of meshes) m.visible = v;
     },
     update(dt, s) {
+      nearFactor = s.near ?? 1;
       // FOV ou aspecto mudaram (ajustes, janela): a pose de segurar se refaz (só recalcula quando muda)
       if (phoneModel) {
         hold.fit();

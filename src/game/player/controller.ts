@@ -14,6 +14,7 @@ import { clampSeatLook, outsideSeat } from "../runtime/seat";
 import { createAim, stepAim } from "./aim";
 import { createHands, type Hands, type HandsUpdate } from "./hands";
 import type { PhoneKind } from "./phone";
+import { flashDistance, flashNearFactor } from "./flashNear";
 
 /**
  * Jogador em primeira pessoa (valores do brief da T8, verbatim):
@@ -709,6 +710,8 @@ export function createPlayer(engine: Engine, layer: LayerInstance, settings: Set
       lookPrev.yaw = yaw;
       lookPrev.pitch = pitch;
       lookKnown = true;
+      // a lanterna de perto não estoura: o que está à frente (parede, móvel, chão) pelas caixas da camada
+      handsIn.near = flashNearFactor(flashDistance(pos.x, pos.z, camera.position.y, yaw, pitch, boxes));
       hands.update(dt, handsIn);
     },
     setSeated(on, look, front) {

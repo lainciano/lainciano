@@ -1,7 +1,6 @@
 "use client";
 
 import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from "react";
-import type { PostMode } from "../runtime/engine";
 import type { AuditResult } from "./audit";
 import { startLab, type Lab, type LabSnapshot } from "./lab";
 import type { LabView } from "./views";
@@ -18,12 +17,6 @@ const SoundPanel = lazy(() => import("./SoundPanel"));
  */
 
 const GROUP_LABEL: Record<LabGroup, string> = { cinza: "sala cinza", jogador: "jogador", antessala: "antessala (casca)" };
-const POST_MODES: { mode: PostMode; label: string }[] = [
-  { mode: 0, label: "0 · gravura" },
-  { mode: 1, label: "1 · PSX" },
-  { mode: 2, label: "2 · ASCII" },
-];
-
 /** Vistas fixas do visualizador (arte 3.4 e 5.3); a silhueta é a 3 m e a sala usa a luz da Antessala. */
 const VIEW_BUTTONS: { view: LabView; label: string }[] = [
   { view: "frente", label: "frente" },
@@ -256,14 +249,6 @@ export default function LabPanel({ host, onFailed }: { host: RefObject<HTMLDivEl
             ))}
           </p>
         )}
-        <h3>pós</h3>
-        <div data-lab-tools role="group" aria-label="modo de pós">
-          {POST_MODES.map(({ mode, label }) => (
-            <button key={mode} type="button" className="focus-ring" data-lab-post={mode} aria-pressed={snap?.post === mode} onClick={() => labRef.current?.setPost(mode)}>
-              {label}
-            </button>
-          ))}
-        </div>
         <h3>luz</h3>
         <div data-lab-tools>
           <button

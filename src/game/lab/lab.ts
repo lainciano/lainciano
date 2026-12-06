@@ -1,7 +1,7 @@
 import type * as THREE from "three";
 import { createMaker } from "../render/kit";
 import { protoColor } from "../render/materials";
-import { createEngine, type Engine, type PostMode } from "../runtime/engine";
+import { createEngine, type Engine } from "../runtime/engine";
 import { DEFAULT_SETTINGS } from "../save/schema";
 import type { Own } from "../layers/types";
 import { clampDist, clampPitch, createOrbit, drag, eye, fitDistance, release, step, zoom, type Orbit } from "./orbit";
@@ -36,7 +36,6 @@ export type LabSnapshot = {
   /** Contra a meta global do plano; null quando a peça não tem meta. */
   withinGoal: boolean | null;
   wireframe: boolean;
-  post: PostMode;
   spin: boolean;
   /** Ângulo da luz principal em torno do modelo (rad). */
   light: number;
@@ -67,7 +66,6 @@ export type LabInspect = {
 export type Lab = {
   select(id: LabId): Promise<void>;
   setWireframe(on: boolean): void;
-  setPost(mode: PostMode): void;
   setSpin(on: boolean): void;
   setLight(angle: number): void;
   resetView(): void;
@@ -213,7 +211,6 @@ export async function startLab(host: HTMLElement, opts: StartLabOptions): Promis
     withinBudget: null,
     withinGoal: null,
     wireframe: false,
-    post: 1,
     spin: false,
     light: 0.9,
     reduced: reducedMotion(),
@@ -600,11 +597,6 @@ export async function startLab(host: HTMLElement, opts: StartLabOptions): Promis
     setWireframe(on) {
       state.wireframe = on;
       applyWireframe();
-      publish();
-    },
-    setPost(mode) {
-      engine.setPostMode(mode);
-      state.post = mode;
       publish();
     },
     setSpin(on) {
