@@ -28,5 +28,7 @@ edges["atras-balcao"] = [...edges["atras-balcao"], "quadro-chaves"];
 export const HOTEL_PLACES: PlaceGraph = { places, edges };
 /** O relógio alto de pé na parede norte (o de parede da 1B saiu). */
 export const CLOCK_BOX = { minX: -1.25, maxX: -0.75, minZ: ROOM.minZ, maxZ: ROOM.minZ + 0.36 } as const;
-export const HOTEL_COLLIDERS = [...BASE_COLLIDERS, { ...CLOCK_BOX }];
+/** O banco da mesinha da copa. */
+export const COPA_BENCH = { minX: 2.9, maxX: 3.35, minZ: 1.4, maxZ: 1.7 } as const;
+export const HOTEL_COLLIDERS = [...BASE_COLLIDERS, { ...CLOCK_BOX }, { ...COPA_BENCH }];
 export { HOTEL_SURFACES };
