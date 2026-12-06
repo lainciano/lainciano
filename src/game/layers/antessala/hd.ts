@@ -25,7 +25,7 @@ const windowPortal: [V3, V3, V3, V3] = [
 /** Céu de luar: frio, mais claro para cima. */
 const moonSky = (d: V3): Rgb => {
   const k = 0.5 + 0.9 * Math.max(0, d[1]);
-  return [0.16 * k, 0.22 * k, 0.4 * k];
+  return [0.26 * k, 0.34 * k, 0.6 * k];
 };
 
 const g = HEATER_GLOW;

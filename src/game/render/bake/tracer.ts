@@ -16,7 +16,8 @@ import { cosineHemisphere, luminance, pointInTriangle, pointOnSphere, powerHeuri
 
 export type BakeGeometry = { positions: Float32Array; indices: Uint32Array; albedo: Float32Array /* rgb por triângulo, linear */ };
 export type Receivers = { positions: Float32Array; normals: Float32Array };
-export type TraceOptions = { samples: number; bounces: number; seed: number; from?: number; to?: number };
+/** `directSamples`: amostras do emissor no primeiro vértice (a penumbra da luz direta), por caminho; padrão 1. */
+export type TraceOptions = { samples: number; bounces: number; seed: number; from?: number; to?: number; directSamples?: number };
 /** `direct`: só a luz que chega direto dos emissores (sem rebote); a coleta final suaviza só o resto. */
 export type TraceResult = {
   A: Float32Array;
@@ -198,7 +199,9 @@ export function traceIrradiance(geo: BakeGeometry, bvhOpaque: unknown, light: Ro
       let tb = 1;
       let first: Vec | null = null;
       for (let depth = 0; depth <= o.bounces; depth++) {
-        // --- próximo evento: um emissor pela potência
+        // --- próximo evento: um emissor pela potência (no 1º vértice, `directSamples` vezes: a penumbra limpa barato)
+        const nee = depth === 0 ? Math.max(1, Math.floor(o.directSamples ?? 1)) : 1;
+        for (let ns = 0; ns < nee; ns++) {
         const u = rng();
         let pick = ems[ems.length - 1];
         let accP = 0;
@@ -235,11 +238,12 @@ export function traceIrradiance(geo: BakeGeometry, bvhOpaque: unknown, light: Ro
                 const pdfL = (pick.prob * dist * dist) / (pick.area * cosE);
                 const pdfB = cosX / Math.PI;
                 const L = radianceOf(pick.e, w);
-                const k = (cosX / pdfL) * powerHeuristic(pdfL, pdfB);
+                const k = ((cosX / pdfL) * powerHeuristic(pdfL, pdfB)) / nee;
                 add(pick.bucket, tr * L[0] * k, tg * L[1] * k, tb * L[2] * k, first ?? w, depth === 0);
               }
             }
           }
+        }
         }
 
         // --- raio com peso de cosseno

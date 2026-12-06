@@ -63,6 +63,31 @@ function drawBrick(seed: number): Draw {
 }
 
 /** As peças estáticas de cada sala vão para o lote DA SALA: o corte por campo de visão do three vale por sala. */
+/** Céu de noite de lua: azul fundo no horizonte que escurece para cima, estrelas miúdas, a lua baixa a sudeste. */
+const drawNightSky: Draw = (g, w, h) => {
+  const r = mulberry(4406);
+  const grd = g.createLinearGradient(0, 0, 0, h);
+  grd.addColorStop(0, "#010205");
+  grd.addColorStop(0.75, "#0b1424");
+  grd.addColorStop(1, "#1b2942");
+  g.fillStyle = grd;
+  g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 420; i++) {
+    const y = r() * h * 0.8;
+    g.fillStyle = `rgba(220,225,255,${0.15 + r() * 0.45})`;
+    g.fillRect(r() * w, y, 0.5, 0.5);
+  }
+  const mx = w * 0.62;
+  const my = h * 0.55;
+  const halo = g.createRadialGradient(mx, my, 0, mx, my, w * 0.08);
+  halo.addColorStop(0, "rgba(230,235,255,1)");
+  halo.addColorStop(0.08, "rgba(220,228,255,0.9)");
+  halo.addColorStop(0.2, "rgba(120,140,190,0.25)");
+  halo.addColorStop(1, "rgba(40,60,100,0)");
+  g.fillStyle = halo;
+  g.fillRect(0, 0, w, h);
+};
+
 export type AnnexParts = { copa: THREE.Group; varanda: THREE.Group; copaStatics: THREE.Object3D[]; varandaStatics: THREE.Object3D[] };
 
 export function buildAnnex(m: Maker, root: THREE.Group, mats: ShellMaterials): AnnexParts {
@@ -142,6 +167,22 @@ export function buildAnnex(m: Maker, root: THREE.Group, mats: ShellMaterials): A
   // lá fora: o chão do jardim no escuro
   const ground = kit.phong({ color: 0x0e110c, shininess: 2, specular: 0x000000 });
   statics.push(m.mesh(new T.PlaneGeometry(40, 30, 20, 15).rotateX(-Math.PI / 2), ground, varanda, 0, -0.51, VARANDA.maxZ + 15, { cast: false }));
+
+  // céu de noite e o vale: uma cúpula pintada (sem luz própria; o luar que ilumina é o portal assado) e a silhueta dos
+  // morros do outro lado do vale, com a luz pequena de uma casa que ainda não saiu
+  // a cor escurece o céu pintado (o emissivo da alta fidelidade é a cor vezes a textura)
+  const sky = kit.basic({ map: m.tex("ceu-noite", drawNightSky, 256), color: 0x2a2a2a, side: T.BackSide, fog: false });
+  const dome = m.mesh(new T.SphereGeometry(60, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2 + 0.15), sky, varanda, 0, -3, VARANDA.maxZ, { cast: false, recv: false });
+  dome.name = "ceu";
+  const hillsMat = kit.basic({ color: 0x05070a, fog: false });
+  const hills = new T.Shape();
+  hills.moveTo(-70, -6);
+  const hr = mulberry(4405);
+  // o outro lado do vale: longe e largo, a linha dos morros baixa e cheia de ondas pequenas
+  for (let x = -240; x <= 240; x += 3) hills.lineTo(x, 9 + Math.sin(x * 0.021) * 6 + Math.sin(x * 0.067 + 1) * 2.2 + Math.sin(x * 0.19 + 2) * 0.7 + hr() * 0.4);
+  hills.lineTo(240, -6);
+  m.mesh(new T.ShapeGeometry(hills), hillsMat, varanda, 0, -10, VARANDA.maxZ + 160, { ry: Math.PI, cast: false, recv: false }).name = "morros";
+  m.mesh(new T.SphereGeometry(0.35, 6, 4), kit.basic({ color: 0xffc070, fog: false }), varanda, 38, 4.2, VARANDA.maxZ + 158, { cast: false, recv: false }).name = "casa-longe";
 
   return { copa, varanda, copaStatics, varandaStatics };
 }

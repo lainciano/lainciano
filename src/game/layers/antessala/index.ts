@@ -38,6 +38,7 @@ import { HOTEL_COLLIDERS, HOTEL_GRAPH, HOTEL_SURFACES } from "./annex";
 import { buildAntessalaScene } from "./scene";
 import { lightUpRoom } from "../hdLight";
 import { ANTESSALA_LIGHT, ANTESSALA_LIGHT_URL } from "./hd";
+import { buildWater } from "./water";
 import { systemReducedMotion } from "../../runtime/motion";
 
 /**
@@ -137,6 +138,14 @@ export const antessalaLayer: Layer = {
     // o fogareiro da copa (secundário 2) só acende com o café (T5)
     if (ctx.hd) ctx.hd.light.uGroupS.value.z = 0;
     const light = ctx.hd ? await lightUpRoom(ctx.three, ctx.hd, root, own, signal, { prefix: "antessala", url: ANTESSALA_LIGHT_URL, spec: ANTESSALA_LIGHT }) : undefined;
+    // prova da água (T2, só debug com a alta fidelidade: `&agua=0..1`); a abertura do prólogo (T5) anima o nível
+    const waterLevel = ctx.hd && debugEnabled(search) ? Number(new URLSearchParams(search).get("agua") ?? NaN) : NaN;
+    const water = ctx.hd && Number.isFinite(waterLevel) ? buildWater(ctx.three, ctx.hd.kit, own) : null;
+    if (water) {
+      water.setLevel(waterLevel);
+      // depois do assado: a água se move e recebe a luz plana, não a assada
+      root.add(water.mesh);
+    }
     signal.throwIfAborted();
 
     // ajuste do jogo ou sistema, ao vivo (a sessão manda; sem ela, o sistema)
@@ -668,6 +677,7 @@ export const antessalaLayer: Layer = {
         }
         // a névoa do lago passa diante da janela
         mist.offset.x = (t * 0.006 * amp) % 1;
+        water?.update(t);
         // shape: um E sozinho vira (depois da janela do toque duplo); o kickflip gira a tábua inteira e a devolve à parede
         if (pendingFlip && clock - pendingFlip.at >= 0.4) {
           const { api } = pendingFlip;

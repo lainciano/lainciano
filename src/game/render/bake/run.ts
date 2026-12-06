@@ -15,9 +15,9 @@ import type { TraceResult } from "./tracer";
 export const BAKE_SENTINEL = "__CRIPTA_ASSADOR__";
 export type BakeQuality = "rascunho" | "final";
 /** `smooth` = raio da coleta final (m): média entre vizinhos de mesma orientação, tira o ruído da indireta. */
-export const BAKE_QUALITY: Record<BakeQuality, { samples: number; bounces: number; smooth: number }> = {
-  rascunho: { samples: 64, bounces: 4, smooth: 0.22 },
-  final: { samples: 1024, bounces: 8, smooth: 0.14 },
+export const BAKE_QUALITY: Record<BakeQuality, { samples: number; bounces: number; smooth: number; directSamples: number }> = {
+  rascunho: { samples: 64, bounces: 4, smooth: 0.3, directSamples: 8 },
+  final: { samples: 768, bounces: 8, smooth: 0.3, directSamples: 6 },
 };
 export type BakeReport = { sentinel: string; room: string; quality: BakeQuality; vertices: number; triangles: number; seconds: number; bytes: number; workers: number; flatChunks: number };
 export type BakeSource = { spec: RoomLight; meshes(): THREE.Mesh[]; occluders?(): THREE.Mesh[] };
@@ -65,7 +65,7 @@ export async function runBake(light: BakeSource, quality: BakeQuality, onProgres
             const next = () => {
               const job = jobs.shift();
               if (!job) return resolve();
-              w.postMessage({ type: "job", ...job, samples: q.samples, bounces: q.bounces, seed: SEED });
+              w.postMessage({ type: "job", ...job, samples: q.samples, bounces: q.bounces, seed: SEED, directSamples: q.directSamples });
             };
             w.onerror = (e) => reject(new Error(`assador: worker falhou: ${e.message}`));
             w.onmessage = (e: MessageEvent<{ type: "ready" } | { type: "done"; from: number; r: TraceResult }>) => {

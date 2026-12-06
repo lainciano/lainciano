@@ -114,3 +114,25 @@ describe("traçador", () => {
     expect(a.A[0] / b.A[0]).toBeLessThan(1.02);
   });
 });
+
+describe("amostras extras da luz direta", () => {
+  it("directSamples reduz o ruído entre vizinhos sem mudar a média", () => {
+    const geo = box([-3, -0.01, -3], [3, 0, 3], 0.5);
+    const bvh = buildBvh(geo);
+    // penumbra de uma esfera grande e próxima
+    const em = light([{ kind: "sphere", group: "A", center: [0, 0.6, 0], radius: 0.15, radiance: [20, 20, 20] }]);
+    const pts = rec(Array.from({ length: 40 }, (_, i) => ({ p: [-1 + i * 0.05, 0.001, 0.3] as V3, n: [0, 1, 0] as V3 })));
+    const stats = (directSamples: number) => {
+      const r = traceIrradiance(geo, bvh, em, pts, { samples: 16, bounces: 0, seed: 11, directSamples });
+      const v = Array.from({ length: 40 }, (_, i) => r.A[i * 3]);
+      const mean = v.reduce((a, b) => a + b, 0) / v.length;
+      let rough = 0;
+      for (let i = 1; i < v.length - 1; i++) rough += Math.abs(v[i] - (v[i - 1] + v[i + 1]) / 2);
+      return { mean, rough };
+    };
+    const one = stats(1);
+    const eight = stats(8);
+    expect(eight.rough).toBeLessThan(one.rough * 0.6);
+    expect(Math.abs(eight.mean - one.mean) / one.mean).toBeLessThan(0.08);
+  });
+});
