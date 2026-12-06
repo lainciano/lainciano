@@ -3,6 +3,7 @@ import { createStaticBatch } from "../../render/batch";
 import type { HdKit } from "../../render/hdKit";
 import { buildCopa, type CopaParts } from "./pieces/copa";
 import { buildDesk, type DeskParts } from "./pieces/desk";
+import { buildPack, type PackParts } from "./pieces/pack";
 import { buildPorch, type PorchParts } from "./pieces/porch";
 import { buildKeyBoard, buildTallClock, type KeyBoardParts, type TallClockParts } from "./pieces/walls";
 import { buildCeiling, buildFloor, buildLamp, buildSkirting, buildWalls, type Maker } from "../../render/kit";
@@ -45,6 +46,7 @@ export type HotelScene = {
   keyBoard: KeyBoardParts;
   copa: CopaParts;
   porch: PorchParts;
+  pack: PackParts;
   clock: TallClockParts;
   coatRack: CoatRackParts;
   /** O lote da portaria ainda aberto: as peças do T3 entram nele antes do `finish`. */
@@ -142,6 +144,10 @@ export async function buildHotelScene(m: Maker, root: THREE.Group, step: () => P
   batch.add(pose(buildHeater(m).root, HEATER_AT));
   const coatRack = buildCoatRack(m);
   batch.add(pose(coatRack.root, COAT_AT));
+  // o maço com o último cigarro, escondido no bolso do casaco (aparece na mão quando se tira, T5)
+  const pack = buildPack(m, m.kit as HdKit);
+  pack.root.userData.interactive = true;
+  root.add(pack.root);
   batch.add(pose(buildAntessalaVitrine(m).root, VITRINE_AT));
   batch.add(pose(buildCorkboard(m).root, CORKBOARD_AT));
   await step();
@@ -159,6 +165,7 @@ export async function buildHotelScene(m: Maker, root: THREE.Group, step: () => P
     keyBoard,
     copa: copaParts,
     porch,
+    pack,
     clock,
     coatRack,
     addStatic: (obj) => batch.add(obj),
