@@ -76,7 +76,7 @@ try {
     if (m.type() === "error") console.error("[página]", m.text());
   });
   await page.goto(`${base}/?jogo=1&debug=1&camada=${layer}&hd=1&nivel=baixo&assar=${quality}`);
-  await page.waitForFunction(() => !!window.__criptaBake, null, { timeout: 180_000 });
+  await page.waitForFunction(() => !!window.__criptaBake, null, { timeout: 900_000 });
   const out = await page.evaluate(async () => {
     const { bytes, report } = await window.__criptaBake;
     let bin = "";
