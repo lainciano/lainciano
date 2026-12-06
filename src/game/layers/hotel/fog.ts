@@ -13,7 +13,8 @@ export const HOTEL_FOG: FogSpec = {
       outer: 0.95,
       inner: 0.5,
       color: [1, 0.62, 0.3],
-      power: 1.8,
+      // o peso do grupo A agora é só o rebatimento (M3, `lights.ts` BOUNCE.A = 0,45): a névoa compensa
+      power: 3.6,
       group: "A",
       block: { min: [COUNTER.x0, 0, COUNTER.z0], max: [COUNTER.x1, COUNTER.top, COUNTER.z1] },
     },
@@ -25,7 +26,7 @@ export const HOTEL_FOG: FogSpec = {
       rect: [WINDOW.sill, WINDOW.top, WINDOW.z0, WINDOW.z1],
       bars: { spacing: 0.137, width: 0.12 },
       color: [0.42, 0.5, 0.62],
-      power: 0.55,
+      power: 1.2,
       group: "B",
     },
   ],

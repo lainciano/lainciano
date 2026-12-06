@@ -17,6 +17,7 @@ import { nightOf } from "../../save/nights";
 import { CHEGADA, FALAS } from "./texts";
 import { buildHotelScene } from "./scene";
 import { HOTEL_ENV_AT, HOTEL_FOG } from "./fog";
+import { BOUNCE, buildHotelLights } from "./lights";
 
 /**
  * Camada `hotel`: o térreo do Episódio 1 (portaria, copa, varanda), só na alta fidelidade. T3 monta as peças; o jogo do
@@ -24,8 +25,6 @@ import { HOTEL_ENV_AT, HOTEL_FOG } from "./fog";
  * `?jogo=1&debug=1&camada=hotel` (o motor sobe em alta fidelidade sozinho para esta camada).
  */
 
-/** Ganho da lâmpada âmbar sobre o assado (M1): a referência mostra teto e paredes quentes; o assado foi calibrado no balcão. */
-const LAMP_GAIN = 1.7;
 
 export const HOTEL_LIGHT_URL = "/game/hotel/sala.light.bin";
 const yieldFrame = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -72,6 +71,9 @@ export const hotelLayer: Layer = {
     const bus = buildBus(maker, ctx.hd.kit);
     bus.light.visible = false;
     root.add(bus.root);
+    // M3: a direta da lâmpada e da lua é de luzes reais (sombra, brilho); o assado fica com o rebatimento
+    const lights = buildHotelLights(ctx.three);
+    root.add(lights.root);
     let lamp = 1;
     const prologue = createPrologue({
       say: (text, kind, label) => play.say({ text, kind, label }),
@@ -243,7 +245,10 @@ export const hotelLayer: Layer = {
         // a lâmpada âmbar respira pelo peso do grupo A (a luz dela está assada)
         const dip = (Math.sin(t * 2.3) * Math.sin(t * 7.1) > 0.92 ? 0.84 : 1) * (1 - play.blink(dt)) * lamp;
         // M1 (comparação noturna com a Antessala completa): a lâmpada acende o teto e as paredes, não só o balcão
-        ctx.hd?.light.uGroupA.value.setScalar(LAMP_GAIN * dip * (1 + Math.sin(t * 13) * 0.012));
+        const breathe = dip * (1 + Math.sin(t * 13) * 0.012);
+        ctx.hd?.light.uGroupA.value.setScalar(BOUNCE.A * breathe);
+        ctx.hd?.light.uGroupB.value.setScalar(BOUNCE.B);
+        lights.update(breathe, 1);
         scene.mist.offset.x = (t * 0.006) % 1;
       },
       exit: () => ({}),
