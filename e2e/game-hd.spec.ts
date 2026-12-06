@@ -24,6 +24,8 @@ test.describe.configure({ timeout: 600_000 });
 test.beforeEach(async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "prova do caminho de render: só no desktop");
   await lightGame(page, testInfo);
+  // a API do ranking fica fora do teste (o limitador em memória responde 429 em rodadas seguidas)
+  await page.route("**/api/run", (route) => route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ runId: "e2e", issuedAt: 0, token: "e2e" }) }));
   await page.addInitScript(() => {
     if (!localStorage.getItem("lainciano:som:v1")) localStorage.setItem("lainciano:som:v1", "off");
     localStorage.setItem("lainciano:jogo:v1", "on");

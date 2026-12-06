@@ -25,7 +25,8 @@ export type DogBody = {
 /** Preto com caramelo nas patas, no peito, nas sobrancelhas e na lateral do focinho (fotos de referência). */
 export function coatColor(p: V3): "preto" | "caramelo" {
   const [x, y, z] = p;
-  if (y < 0.13) return "caramelo";
+  // patas até o meio da canela
+  if (y < 0.2) return "caramelo";
   if (z > 0.25 && y > 0.25 && y < 0.42 && Math.abs(x) < 0.07) return "caramelo";
   if (z > 0.5 && y > 0.685 && y < 0.705 && Math.abs(Math.abs(x) - 0.03) < 0.014) return "caramelo";
   if (z > 0.535 && y < 0.65 && Math.abs(x) > 0.014) return "caramelo";
