@@ -5,7 +5,7 @@ import type { SculptedDog } from "./sculptDog";
  * gerados pelo nosso código, como a luz assada). Mudou a escultura (`sculptDog.ts`)? Suba `DOG_SCULPT_VERSION`:
  * com a versão errada o jogo esculpe ao vivo (lento, com aviso) até assar de novo.
  */
-export const DOG_SCULPT_VERSION = 9;
+export const DOG_SCULPT_VERSION = 10;
 
 export type BakedDog = { version: number; eyes: [number, number, number][]; vertices: number; indices: number; data: string };
 
@@ -58,6 +58,13 @@ export function decodeDog(b: BakedDog): SculptedDog {
   let o = n * 12;
   const normals = new Float32Array(n * 3);
   for (let i = 0; i < n * 3; i++) normals[i] = fromI8(bytes[o++]);
+  // de volta ao comprimento 1 (a quantização em int8 tira um pouco)
+  for (let i = 0; i < n; i++) {
+    const l = Math.hypot(normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2]) || 1;
+    normals[i * 3] /= l;
+    normals[i * 3 + 1] /= l;
+    normals[i * 3 + 2] /= l;
+  }
   const colors = new Float32Array(n * 3);
   for (let i = 0; i < n * 3; i++) colors[i] = (bytes[o++] / 255) ** 2.2;
   const fur = new Float32Array(n * 4);

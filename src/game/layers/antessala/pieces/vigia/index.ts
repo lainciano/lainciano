@@ -52,6 +52,8 @@ export function createDog(T: typeof THREE, kit: HdKit, own: Own, degree: DogDegr
   body.castShadow = true;
   body.receiveShadow = true;
   body.frustumCulled = false;
+  // anda e respira: fica fora do lote estático
+  body.userData.dynamic = true;
   body.add(bones[0]);
   body.bind(skeleton);
   root.add(body);

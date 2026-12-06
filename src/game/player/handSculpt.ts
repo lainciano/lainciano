@@ -1,4 +1,4 @@
-import { ellipsoid, noise3, polygonize, roundCone, settle, simplify, skinWeight, smax, smin, v3, type Field, type Part, type Vec3 } from "./sculpt";
+import { ellipsoid, noise3, orient, polygonize, roundCone, settle, simplify, skinWeight, smax, smin, v3, type Field, type Part, type Vec3 } from "./sculpt";
 
 /**
  * A mão esculpida (F4, 06/12): uma superfície contínua só (palma, dedos, polegar, pulso), feita de cones
@@ -268,6 +268,7 @@ export function sculptHand(spec: HandSpec): SculptedHand {
   const simple = simplify(raw.positions, raw.indices, spec.triangles, keep);
   const T2 = performance.now();
   const mesh = { positions: simple.positions, normals: settle(field, simple.positions, spec.cell * 0.18), indices: simple.indices };
+  orient(mesh.positions, mesh.normals, mesh.indices);
   const count = mesh.positions.length / 3;
   const T3 = performance.now();
 

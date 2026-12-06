@@ -1,4 +1,4 @@
-import { ellipsoid, noise3, polygonize, roundCone, settle, simplify, skinWeight, smax, smin, v3, type Field, type Part, type Vec3 } from "../../../../player/sculpt";
+import { ellipsoid, noise3, orient, polygonize, roundCone, settle, simplify, skinWeight, smax, smin, v3, type Field, type Part, type Vec3 } from "../../../../player/sculpt";
 import { BONE_INDEX, BONES, type BoneId } from "./skeleton";
 
 /**
@@ -213,6 +213,7 @@ export function sculptDog(cell = DOG_CELL, triangles = DOG_TRIANGLES): SculptedD
   const keep = (x: number, y: number, z: number) => (z > 0.42 && y > 0.58 ? 1 : y < 0.06 ? 0.5 : 0);
   const simple = simplify(raw.positions, raw.indices, triangles, keep);
   const normals = settle(field, simple.positions, cell * 0.2);
+  orient(simple.positions, normals, simple.indices);
   const positions = simple.positions;
   const n = positions.length / 3;
   const parts: Part[] = prims.map((p) => ({ bone: p.bone, cls: 0, d: p.d }));

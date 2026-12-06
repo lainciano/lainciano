@@ -89,12 +89,12 @@
     },
     "maos": {
       "coplanar": {
-        "count": 1,
-        "reason": "1 pares (lanterna-malha×lanterna-malha): faces de mesma direção a menos de 0,5 mm e sobrepostas, inclusive dentro da mesma malha (arte §3.4 regra 4); a V0.4.0 confere z-fighting em duas poses"
+        "count": 3,
+        "reason": "3 pares (lanterna-malha×lanterna-malha, lanterna-malha×mao-direita-malha, mao-direita-malha×mao-direita-malha): na mão esculpida (F4) a pele achata no tubo (contato de verdade) e duas faces da emenda de dedos encostados ficam paralelas a menos de 0,5 mm"
       },
-      "espessura": {
-        "count": 76,
-        "reason": "76 triângulos soltos (mao-direita-malha): aresta livre de área > 1 cm² sem face de trás a ≤ 4 cm, ou folha dupla colada (arte §3.4 regra 1); pode ser T-junction entre malhas (a heurística ainda não as perdoa), a V0.4.0 confere no visualizador"
+      "classe": {
+        "count": 31612,
+        "reason": "35612 > 4000: F4 (06/12), a régua do dono para a mão é 'nenhum polígono à vista'; mão direita esculpida e simplificada a 28 mil triângulos, manga e lanterna o resto (exceção anotada no registro)"
       }
     },
     "celular-fechado": {
@@ -353,6 +353,16 @@
       "classe": {
         "count": 3,
         "reason": "chamadas 7 > 4 contra a classe movel (arte §3.4), medido pela auditoria (o laboratório mede chamadas soltas, sem lote); a V0.4.0 decide passa / retoca / refaz"
+      }
+    },
+    "vigia": {
+      "coplanar": {
+        "count": 1,
+        "reason": "1 par (vigia-corpo×vigia-corpo): na malha esculpida (F4) duas faces do contato das patas com o chão (y = 0) ficam no mesmo plano"
+      },
+      "classe": {
+        "count": 26129,
+        "reason": "27029 > 900: F4 (06/12), o corpo esculpido contínuo substitui tubos e cartões ('porco-espinho'); único ser vivo de perto da cena (exceção anotada no registro)"
       }
     }
   }

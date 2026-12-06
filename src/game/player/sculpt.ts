@@ -532,3 +532,35 @@ export function settle(field: Field, positions: Float32Array, eps: number, proje
   }
   return normals;
 }
+
+/**
+ * Vira os triângulos cuja normal geométrica contraria a média das normais dos vértices (a simplificação deixa uns
+ * poucos ao contrário). Mexe só na ordem dos índices.
+ */
+export function orient(positions: Float32Array, normals: Float32Array, indices: Uint32Array): number {
+  let flipped = 0;
+  for (let t = 0; t < indices.length; t += 3) {
+    const a = indices[t] * 3;
+    const b = indices[t + 1] * 3;
+    const c = indices[t + 2] * 3;
+    const ux = positions[b] - positions[a];
+    const uy = positions[b + 1] - positions[a + 1];
+    const uz = positions[b + 2] - positions[a + 2];
+    const wx = positions[c] - positions[a];
+    const wy = positions[c + 1] - positions[a + 1];
+    const wz = positions[c + 2] - positions[a + 2];
+    const nx = uy * wz - uz * wy;
+    const ny = uz * wx - ux * wz;
+    const nz = ux * wy - uy * wx;
+    const mx = normals[a] + normals[b] + normals[c];
+    const my = normals[a + 1] + normals[b + 1] + normals[c + 1];
+    const mz = normals[a + 2] + normals[b + 2] + normals[c + 2];
+    if (nx * mx + ny * my + nz * mz < 0) {
+      const tmp = indices[t + 1];
+      indices[t + 1] = indices[t + 2];
+      indices[t + 2] = tmp;
+      flipped++;
+    }
+  }
+  return flipped;
+}
