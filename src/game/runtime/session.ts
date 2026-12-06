@@ -440,7 +440,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     if (entry.kind !== "keep") save.patch(entry.patch);
     // foto de referência com estado (V0.2.3): a porta norte aberta entra no save antes da camada abrir
     if (shot?.flags) save.patch({ flags: { ...shot.flags } });
-    const base = target === "cinza" ? (await import("../layers/cinza")).cinzaLayer : antessalaLayer;
+    const base = target === "cinza" ? (await import("../layers/cinza")).cinzaLayer : target === "hotel" ? (await import("../layers/hotel")).hotelLayer : antessalaLayer;
     if (signal.aborted || disposed) return false;
     const layer = debugFailure(search, "camada") && !enteredOnce ? failingOnce(base) : base;
     layerId = layer.id;

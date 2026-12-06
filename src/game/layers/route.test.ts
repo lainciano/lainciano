@@ -67,3 +67,17 @@ describe("layerEntry (o save ao entrar na camada)", () => {
     expect(layerEntry({ ...save, layer: "cinza" }, "cinza")).toEqual({ kind: "keep" });
   });
 });
+
+describe("camada do hotel (Episódio 1, alta fidelidade)", () => {
+  it("abre por debug com camada=hotel; sem debug, não", async () => {
+    const { layerForPath } = await import("./route");
+    expect(layerForPath("/", "?camada=hotel", true)).toBe("hotel");
+    expect(layerForPath("/", "?camada=hotel", false)).toBe("antessala");
+  });
+  it("entrar no hotel vindo de outra camada nasce na varanda; voltar ao hotel mantém o lugar", async () => {
+    const { layerEntry } = await import("./route");
+    const { initialSave } = await import("../save/schema");
+    expect(layerEntry(initialSave(0), "hotel")).toEqual({ kind: "patch", patch: { layer: "hotel", place: "varanda" } });
+    expect(layerEntry({ ...initialSave(0), layer: "hotel", place: "copa" }, "hotel")).toEqual({ kind: "keep" });
+  });
+});

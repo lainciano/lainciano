@@ -192,7 +192,9 @@ export function phoneKindFrom(search: string): "slider" | "flip" {
 
 /** Caminho de render de alta fidelidade (`?hd=1`), só onde o debug vale (T0: prova na sala cinza). */
 export function hdRequested(search: string): boolean {
-  return debugEnabled(search) && new URLSearchParams(search).get("hd") === "1";
+  const q = new URLSearchParams(search);
+  // a camada do hotel (Episódio 1) só existe na alta fidelidade
+  return debugEnabled(search) && (q.get("hd") === "1" || q.get("camada") === "hotel");
 }
 
 /** Só em dev ou com `?debug=1` na URL de quando o jogo abriu. */

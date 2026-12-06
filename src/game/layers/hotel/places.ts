@@ -1,0 +1,29 @@
+import type { Place, PlaceGraph } from "../../world/places";
+import { HOTEL_COLLIDERS, HOTEL_GRAPH, HOTEL_SURFACES } from "../antessala/annex";
+import { ROOM } from "../antessala/places";
+
+/**
+ * Planta do térreo do Episódio 1 (camada `hotel`): a da portaria com a copa e a varanda (`antessala/annex.ts`), com os
+ * nomes do hotel (a porta do Porão virou a porta da copa) e o lugar diante do quadro de chaves, na parede leste atrás
+ * do balcão.
+ */
+
+const toward = (x: number, z: number, tx: number, tz: number) => {
+  const dx = tx - x;
+  const dz = tz - z;
+  const l = Math.hypot(dx, dz);
+  return { x: dx / l, z: dz / l };
+};
+
+export const KEY_BOARD = { z: -1.35, y: 1.45, w: 0.62, h: 0.48, wallX: ROOM.maxX } as const;
+
+const renamed: Record<string, string> = { "porta-porao": "a porta da copa", entrada: "a porta da varanda", relogio: "o relógio alto", quadro: "o quadro de avisos", vitrine: "os achados e perdidos" };
+const places: Record<string, Place> = Object.fromEntries(Object.entries(HOTEL_GRAPH.places).map(([id, p]) => [id, renamed[id] ? { ...p, name: renamed[id] } : p]));
+places["quadro-chaves"] = { id: "quadro-chaves", x: 1.95, z: KEY_BOARD.z, face: toward(1.95, KEY_BOARD.z, ROOM.maxX, KEY_BOARD.z), pitch: -0.05, name: "o quadro de chaves" };
+
+const edges: Record<string, string[]> = Object.fromEntries(Object.entries(HOTEL_GRAPH.edges).map(([k, v]) => [k, [...v]]));
+edges["quadro-chaves"] = ["atras-balcao"];
+edges["atras-balcao"] = [...edges["atras-balcao"], "quadro-chaves"];
+
+export const HOTEL_PLACES: PlaceGraph = { places, edges };
+export { HOTEL_COLLIDERS, HOTEL_SURFACES };
