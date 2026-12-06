@@ -7,6 +7,7 @@ import type { LightUniforms } from "../render/surface";
 import type { MaterialKit } from "../render/materials";
 import type { LayerId, SaveV1 } from "../save/schema";
 import type { FogSpec } from "../render/fog";
+import type { WetFloorSpec } from "../render/wetFloor";
 import type { SaveApi } from "../save/store";
 import type { Box2 } from "../world/collision";
 import type { PlaceGraph } from "../world/places";
@@ -112,6 +113,10 @@ export type GameCtx = {
     fog?(spec: FogSpec | null): void;
     /** Captura o ambiente da sala para reflexo (M1) a partir de `at`; `null` solta. */
     env?(at: readonly [number, number, number] | null): void;
+    /** Piso molhado da sala (prova B): a camada liga no `enter` e solta (`null`) no `dispose`; o nível decide o tamanho. */
+    wetFloor?(spec: WetFloorSpec | null): void;
+    /** O escuro (apagão, lâmpada caída): o olho abre 1,9× e se acostuma devagar (prova B2). */
+    dark?(on: boolean): void;
   };
   /** Leva o jogador a um lugar na hora, sem andar (cortes de cena: o ônibus do prólogo, a chegada). Ausente em testes. */
   travel?(place: string): void;
@@ -185,7 +190,8 @@ export type FocusApi = Pick<ActApi, "save" | "say" | "sfx"> & { close(): void };
  */
 export type FocusPanel = {
   id: string;
-  pose: { position: [number, number, number]; target: [number, number, number] };
+  /** `exposure`: multiplicador da exposição no close (prova B2 `FOCUS`: página clara pede menos, canto escuro mais). */
+  pose: { position: [number, number, number]; target: [number, number, number]; exposure?: number };
   pieces: FocusPiece[];
   start: string;
   fill?: THREE.Object3D[];

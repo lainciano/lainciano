@@ -7,6 +7,7 @@ import type { Settings } from "../save/schema";
 import { createClock } from "./clock";
 import { cameraFov } from "./fov";
 import { LEVELS, pickLevel, type Level } from "./level";
+import { buildWetFloor, mirrorSize, type WetFloor, type WetFloorSpec } from "../render/wetFloor";
 import { createFailureStreak, createFrameMetrics, MAX_FAILED_FRAMES } from "./metrics";
 
 export type PostMode = 0 | 1 | 2;
@@ -67,6 +68,8 @@ export type Engine = {
    * materiais físicos); `null` solta. Refazer só quando a luz muda de vez (a chuva).
    */
   captureEnv?(at: readonly [number, number, number] | null): void;
+  /** Piso molhado da sala (prova B, `antessala-hd/scene.js:482`): o tamanho do reflexo segue o nível; `null` solta. */
+  wetFloor?(spec: WetFloorSpec | null): void;
   /** Ajuste de campo de visão (vertical guardado no save); a câmera recebe o valor corrigido pela janela (fov.ts). */
   setFov(vertical: number): void;
   /**
@@ -251,10 +254,23 @@ export async function createEngine(host: HTMLElement, opts: EngineOptions): Prom
       renderer.shadowMap.enabled = LEVELS[look.info().level].lanternShadow !== 0;
     };
     syncShadows();
+    // o piso molhado: recriado quando o nível muda (o alvo do reflexo é do tamanho do nível; no baixo não existe)
+    let wetSpec: WetFloorSpec | null = null;
+    let wet: WetFloor | null = null;
+    const syncWet = () => {
+      wet?.dispose();
+      wet = null;
+      const size = mirrorSize(LEVELS[look.info().level].mirror);
+      if (!wetSpec || !size) return;
+      wet = buildWetFloor(wetSpec, size);
+      scene.add(wet.mesh);
+    };
+    undo.push(() => wet?.dispose());
     const levelOf = (q: Settings["quality"]): Level => (q === "auto" ? pickLevel(readCaps(renderer, coarse), opts.level ?? null).level : q);
     if (settings.quality !== "auto" && !opts.level) {
       look.setLevel(settings.quality);
       syncShadows();
+      syncWet();
     }
 
     let aspect = 1;
@@ -422,6 +438,11 @@ export async function createEngine(host: HTMLElement, opts: EngineOptions): Prom
       renderer,
       kit,
       hd: { kit, light, look },
+      wetFloor(spec) {
+        if (disposed) return;
+        wetSpec = spec;
+        syncWet();
+      },
       captureEnv(at) {
         if (disposed) return;
         envTarget?.dispose();
@@ -451,6 +472,7 @@ export async function createEngine(host: HTMLElement, opts: EngineOptions): Prom
         // o ajuste escolhe o nível da cadeia de quadro ("auto" volta ao do aparelho)
         look.setLevel(levelOf(q));
         syncShadows();
+        syncWet();
       },
       // na alta fidelidade o modo 2 é o tom de lembrança (E5, a viagem pelo diário); os outros voltam ao de sempre
       setPostMode(m) {

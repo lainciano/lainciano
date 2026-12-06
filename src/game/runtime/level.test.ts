@@ -13,6 +13,9 @@ describe("níveis", () => {
     expect(LEVELS.medio).toMatchObject({ maxHeight: 720, msaa: 2 });
     expect(LEVELS.baixo).toMatchObject({ maxHeight: 480, msaa: 0, ao: false, bloom: false, texScale: 0.5, frameMs: [33, 45] });
   });
+  it("reflexo do piso molhado: 1024 no alto (como a prova), 512 no médio, nada no baixo", () => {
+    expect([LEVELS.alto.mirror, LEVELS.medio.mirror, LEVELS.baixo.mirror]).toEqual([1024, 512, 0]);
+  });
   it("software", () => {
     expect(isSoftware("ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))")).toBe(true);
     expect(isSoftware("llvmpipe (LLVM 17.0.6, 256 bits)")).toBe(true);

@@ -30,6 +30,12 @@ describe("leitura em close", () => {
     expect(pose.position[2]).toBeCloseTo(CLOSE.back);
   });
 
+  it("a página clara pede menos exposição (prova B2: livro 0,72 contra 1,28 andando)", () => {
+    expect(CLOSE.exposure).toBeGreaterThan(0.5);
+    expect(CLOSE.exposure).toBeLessThan(1);
+    expect(closePose({ x: 1, y: 1, z: 0 }, { x: 1, z: 2 }).exposure).toBe(CLOSE.exposure);
+  });
+
   it("de cima, sem direção, não quebra", () => {
     const pose = closePose({ x: 0, y: 0.9, z: 0 }, { x: 0, z: 0 }, 0.3, 0.1);
     expect(pose.position.every(Number.isFinite)).toBe(true);

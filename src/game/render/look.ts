@@ -1,6 +1,7 @@
 import type * as THREE from "three";
 import { adaptiveScale, INITIAL_SCALE, LEVELS, pickLevel, targetFormat, targetSize, type Caps, type Level, type ScaleState } from "../runtime/level";
 import { AO_BLUR_FS, AO_FS, DOWN_FS, FINAL_FS, FULLSCREEN_VS, UP_FS } from "./look.glsl";
+import { exposureGoal, stepExposure, type ExposureState } from "./exposure";
 import { GRADE, gradeFor, type Mood } from "./tone";
 import { fogFragment, packFog, type FogSpec } from "./fog";
 
@@ -29,6 +30,8 @@ export type Look = {
   setLevel(level: Level): void;
   setFade(v: number): void;
   setExposure(v: number): void;
+  /** Exposição por plano (prova B2): multiplicador do close (`null` = andar) e o escuro (o olho abre 1,9× devagar). */
+  setExposureGoal(o: Partial<ExposureState>): void;
   /** Volumes de névoa da sala (M1); `null` = sem névoa. */
   setFog(spec: FogSpec | null): void;
   /** Peso atual dos grupos de luz A e B (a névoa acompanha a lâmpada que pisca e o luar). */
@@ -60,6 +63,8 @@ export function createLook(three: typeof THREE, renderer: THREE.WebGLRenderer, o
   let frame = 0;
   let fade = 1;
   let exposure: number = GRADE.exposure;
+  let baseExposure: number = GRADE.exposure;
+  const expState: ExposureState = { focus: null, dark: false };
 
   // Triângulo que cobre a tela e um passe por shader.
   const tri = new three.BufferGeometry();
@@ -352,6 +357,7 @@ export function createLook(three: typeof THREE, renderer: THREE.WebGLRenderer, o
       }
 
       final.u.tColor.value = target.texture;
+      exposure = stepExposure(exposure, exposureGoal(baseExposure, expState), Math.min(frameMs, 100) / 1000, expState.dark);
       final.u.uExposure.value = exposure;
       final.u.uFade.value = fade;
       final.u.uSeed.value = (t * 7.3) % 17;
@@ -378,7 +384,11 @@ export function createLook(three: typeof THREE, renderer: THREE.WebGLRenderer, o
       fade = Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
     },
     setExposure(v) {
-      if (Number.isFinite(v) && v > 0) exposure = v;
+      if (Number.isFinite(v) && v > 0) exposure = baseExposure = v;
+    },
+    setExposureGoal(o) {
+      if (o.focus !== undefined) expState.focus = o.focus !== null && Number.isFinite(o.focus) && o.focus > 0 ? o.focus : null;
+      if (o.dark !== undefined) expState.dark = o.dark;
     },
     setFog(spec) {
       fogSpec = spec;
@@ -390,7 +400,7 @@ export function createLook(three: typeof THREE, renderer: THREE.WebGLRenderer, o
     },
     setMood(mood) {
       const g = gradeFor(mood);
-      exposure = g.exposure;
+      exposure = baseExposure = g.exposure;
       final.u.uGrain.value = g.grain;
       (final.u.uShadowTint.value as THREE.Vector3).set(g.shadowTint[0], g.shadowTint[1], g.shadowTint[2]);
       (final.u.uHighTint.value as THREE.Vector3).set(g.highlightTint[0], g.highlightTint[1], g.highlightTint[2]);

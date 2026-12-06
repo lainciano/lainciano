@@ -18,6 +18,7 @@ import { CHEGADA, FALAS } from "./texts";
 import { buildHotelScene } from "./scene";
 import { HOTEL_ENV_AT, HOTEL_FOG } from "./fog";
 import { BOUNCE, buildHotelLights } from "./lights";
+import { HOTEL_FLOOR } from "./floor";
 
 /**
  * Camada `hotel`: o térreo do Episódio 1 (portaria, copa, varanda), só na alta fidelidade. T3 monta as peças; o jogo do
@@ -199,6 +200,8 @@ export const hotelLayer: Layer = {
         // a atmosfera da prova B (M1): névoa da lâmpada e do luar, reflexo da sala
         ctx.hd?.fog?.(HOTEL_FOG);
         ctx.hd?.env?.(HOTEL_ENV_AT);
+        // o piso molhado depois da captura (o espelho não entra no reflexo da sala)
+        ctx.hd?.wetFloor?.(HOTEL_FLOOR);
       },
       update(dt, t) {
         play.update(dt, t);
@@ -267,12 +270,16 @@ export const hotelLayer: Layer = {
         ctx.hd?.light.uGroupA.value.setScalar(BOUNCE.A * breathe);
         ctx.hd?.light.uGroupB.value.setScalar(BOUNCE.B);
         lights.update(breathe, 1);
+        // apagada a lâmpada (o apagão), o olho abre devagar (prova B2: exposição 1,9× no escuro)
+        ctx.hd?.dark?.(lamp < 0.3);
         scene.mist.offset.x = (t * 0.006) % 1;
       },
       exit: () => ({}),
       dispose() {
         ctx.hd?.fog?.(null);
         ctx.hd?.env?.(null);
+        ctx.hd?.wetFloor?.(null);
+        ctx.hd?.dark?.(false);
         play.dispose();
         dogRig?.dispose();
         root.removeFromParent();

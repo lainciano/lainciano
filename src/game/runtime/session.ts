@@ -412,6 +412,8 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
           loadLight: (url, sig) => loadLight(url, sig),
           fog: (spec) => eng.hd?.look.setFog(spec),
           env: (at) => eng.captureEnv?.(at),
+          wetFloor: (spec) => eng.wetFloor?.(spec),
+          dark: (on) => eng.hd?.look.setExposureGoal({ dark: on }),
         }
       : undefined,
     travel: (place) => player?.placeAt(place),
@@ -536,6 +538,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
       reduced: () => player?.reduced ?? false,
       coarse: pointer.coarse,
       onClose: () => panels.closeFocus(),
+      setExposure: (f) => eng.hd?.look.setExposureGoal({ focus: f }),
     });
     interaction = createInteraction({
       three: eng.three,

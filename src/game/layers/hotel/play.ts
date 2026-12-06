@@ -166,14 +166,15 @@ export function guestRows(s: Ep1State, past: string | null, face: CanvasImageSou
 }
 
 /** Leitura em close (achado do dono, 06/12; a prova B2, `FOCUS`): a câmera sobe acima da página e olha para baixo. */
-export const CLOSE = { lift: 0.34, back: 0.13 } as const;
+/** `exposure`: a página clara pede menos (prova B2: livro 0,72 contra 1,28 andando; o close já acende o papel). */
+export const CLOSE = { lift: 0.34, back: 0.13, exposure: 0.7 } as const;
 
 /** Pose da câmera para ler de perto: acima do centro da página, um pouco para o lado de quem olha. Pura. */
 export function closePose(center: { x: number; y: number; z: number }, eye: { x: number; z: number }, lift: number = CLOSE.lift, back: number = CLOSE.back): FocusPanel["pose"] {
   const dx = eye.x - center.x;
   const dz = eye.z - center.z;
   const l = Math.hypot(dx, dz) || 1;
-  return { position: [center.x + (dx / l) * back, center.y + lift, center.z + (dz / l) * back], target: [center.x, center.y, center.z] };
+  return { position: [center.x + (dx / l) * back, center.y + lift, center.z + (dz / l) * back], target: [center.x, center.y, center.z], exposure: CLOSE.exposure };
 }
 
 /**
@@ -417,7 +418,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
   const y = PADLOCK_AT.y + 0.02;
   const lockPanel: FocusPanel = {
     id: "cadeado",
-    pose: { position: [PADLOCK_AT.x + 0.24, y + 0.01, PADLOCK_AT.z], target: [PADLOCK_AT.x, y, PADLOCK_AT.z] },
+    pose: { position: [PADLOCK_AT.x + 0.24, y + 0.01, PADLOCK_AT.z], target: [PADLOCK_AT.x, y, PADLOCK_AT.z], exposure: 1.7 },
     pieces,
     start: wheelId(0),
     fill: [padlock.root],

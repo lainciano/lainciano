@@ -54,6 +54,8 @@ export type FocusDeps = {
   coarse(): boolean;
   /** O painel pediu para fechar (o gesto que o fechou já foi tratado aqui): a sessão desempilha. */
   onClose(): void;
+  /** Exposição do close (prova B2 `FOCUS`): o multiplicador da pose ao abrir, `null` ao fechar. */
+  setExposure?(focus: number | null): void;
 };
 
 export type FocusState = { open: boolean; id: string | null; focused: string | null; pieces: string[]; camera: CameraPose | null; moving: boolean; closable: boolean };
@@ -254,6 +256,7 @@ export function createFocus(d: FocusDeps): Focus {
     swipeTotal = 0;
     frame.visible = false;
     restore();
+    d.setExposure?.(null);
     const back = entry;
     entry = null;
     if (back) moveCamera(back, FOCUS.outSeconds, true);
@@ -274,6 +277,7 @@ export function createFocus(d: FocusDeps): Focus {
       current = entry;
       moveCamera(poseLookingAt(next.pose.position, next.pose.target), FOCUS.inSeconds, false);
       if (next.fill) lightUp(next.fill);
+      d.setExposure?.(next.pose.exposure ?? null);
       focused = null;
       setFocus(next.start);
     },
