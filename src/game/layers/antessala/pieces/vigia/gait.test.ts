@@ -16,8 +16,7 @@ function run(s: GaitState, speed: number, seconds: number, each?: (prev: GaitSta
 describe("andar", () => {
   it("a 0,8 m/s a pata em apoio não patina, no máximo 2 no ar, balanço na altura certa", () => {
     let top = 0;
-    let s = run(GAIT_REST, 0.8, 1);
-    s = run(s, 0.8, GAITS.walk.period * 3, (a, b) => {
+    run(run(GAIT_REST, 0.8, 1), 0.8, GAITS.walk.period * 3, (a, b) => {
       const pa = gaitPose(a);
       const pb = gaitPose(b);
       let air = 0;
