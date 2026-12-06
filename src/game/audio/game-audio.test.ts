@@ -231,6 +231,24 @@ describe("createGameAudio · zumbido da sala", () => {
     expect(level.gain.value).toBeGreaterThan(calm);
   });
 
+  it("weather: cigarras e chuva são laços próprios; silêncio para o laço; sem barramento nada nasce", () => {
+    const { ctx, state, audio, emit } = setup();
+    audio.weather("cigarras");
+    const srcs = ctx.count("src");
+    expect(srcs).toBe(1);
+    expect(ctx.count("osc")).toBe(2);
+    audio.weather("silencio");
+    expect(ctx.made.src.every((o) => o.stopped >= 1)).toBe(true);
+    audio.weather("chuva");
+    expect(ctx.count("src")).toBe(2);
+    state.on = false;
+    emit();
+    expect(ctx.made.src.every((o) => o.stopped >= 1)).toBe(true);
+    state.on = true;
+    emit();
+    expect(ctx.count("src")).toBe(3);
+  });
+
   it("som desligado no site some o zumbido (fade) e ligar de novo o traz de volta", () => {
     const { ctx, state, audio, emit } = setup();
     audio.room("calm");

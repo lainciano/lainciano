@@ -2,10 +2,10 @@
   "sentinel": "__CRIPTA_ASSADOR__",
   "room": "sala",
   "quality": "rascunho",
-  "vertices": 109908,
-  "triangles": 63750,
-  "seconds": 406.7,
-  "bytes": 1763753,
+  "vertices": 110302,
+  "triangles": 64006,
+  "seconds": 362.3,
+  "bytes": 1770101,
   "workers": 3,
   "flatChunks": 0
 }

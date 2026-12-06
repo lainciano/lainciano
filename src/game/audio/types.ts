@@ -1,7 +1,26 @@
 import type { SurfaceMaterial } from "../world/surfaces";
 
 /** Sons nomeados que o puzzle e os objetos pedem (`ActApi.sfx`); nome desconhecido não toca nada. */
-export type GameSfxName = "knock" | "key" | "unlock" | "force" | "buzz" | "tick" | "wind";
+export type GameSfxName =
+  | "knock"
+  | "key"
+  | "unlock"
+  | "force"
+  | "buzz"
+  | "tick"
+  | "wind"
+  // Episódio 1 (T5d)
+  | "latido"
+  | "gaveta"
+  | "roda"
+  | "portinhola"
+  | "chaleira"
+  | "fosforo"
+  | "agua"
+  | "fita"
+  | "impressora"
+  | "campainha"
+  | "tique";
 
 /**
  * Superfície de áudio que as camadas e a sessão enxergam (contrato §3, completada na T13). Tudo procedural
@@ -15,6 +34,8 @@ export type GameAudio = {
   object(material: SurfaceMaterial, kind: "pick" | "drop" | "knock"): void;
   /** Ambiência da sala (zumbido da lâmpada na calma; mais grave e presente na tensão). */
   room(level: "calm" | "tension"): void;
+  /** O tempo lá fora em laço (T5d): cigarras, silêncio (elas param de uma vez) ou chuva. */
+  weather(state: "cigarras" | "silencio" | "chuva"): void;
   /** Som nomeado do puzzle (`knock|key|unlock|force`). */
   sfx(name: string): void;
   /** Clique do botão da lanterna. */
@@ -41,6 +62,7 @@ export const silentAudio: GameAudio = {
   step() {},
   object() {},
   room() {},
+  weather() {},
   sfx() {},
   flashClick() {},
   phoneKey() {},

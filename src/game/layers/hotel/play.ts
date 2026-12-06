@@ -26,16 +26,23 @@ const PENDULUM_PERIOD = 2;
 const KETTLE_S = 25;
 const TAU = Math.PI * 2;
 
-/** Os sons do redutor nas receitas que já existem (o T5d troca por receitas próprias). */
+/** Os sons do redutor nas receitas do jogo (`audio/recipes.ts`, T5d). */
 const SFX_OF: Record<string, string> = {
-  "cadeado-roda": "tick",
+  "cadeado-roda": "roda",
   "cadeado-preso": "knock",
   "cadeado-abre": "unlock",
-  gaveta: "key",
-  portinhola: "unlock",
+  gaveta: "gaveta",
+  portinhola: "portinhola",
   fechadura: "knock",
   mosquetao: "key",
   "fita-volta": "wind",
+  filtro: "agua",
+  "agua-tigela": "agua",
+  "cafe-kettle": "agua",
+  "cafe-match": "fosforo",
+  "cafe-stove": "fosforo",
+  "cafe-sing": "chaleira",
+  "cafe-pour": "agua",
 };
 
 export type HotelHooks = {
@@ -87,7 +94,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
 
   // --- estado visual
   const drawerX0 = drawer.position.x;
-  const anim = { drawer: { k: 0, to: 0 }, hatch: { k: 0, to: 0 }, swing: 0, clock: false, clockT: 0, rainIn: -1, kettle: -1 };
+  const anim = { drawer: { k: 0, to: 0 }, hatch: { k: 0, to: 0 }, swing: 0, clock: false, clockT: 0, tickAt: 0, rainIn: -1, kettle: -1, blink: 0 };
   const ease = (k: number) => k * k * (3 - 2 * k);
   const wheelTarget = readEp1Save(ctx.save.get()).digits.map(rotationForDigit);
   const wheelAngle = [...wheelTarget];
@@ -160,16 +167,20 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
       case "clock":
         return startClock(true);
       case "light":
-        return; // a lâmpada pisca: o update lê `blinkAt`
+        anim.blink = 0.35;
+        return;
       case "printer":
-        return api.sfx("tick");
+        return api.sfx("impressora");
       case "bark":
         if (hooks.bark) hooks.bark(e.moment);
         else speak(api, FALAS.latido);
         return;
       case "weather":
         if (e.to === "chuva" && e.in !== undefined) anim.rainIn = e.in;
-        else hooks.weather?.(e.to);
+        else {
+          ctx.audio.weather(e.to);
+          hooks.weather?.(e.to);
+        }
         if (e.to === "silencio" && e.in === undefined) speak(api, FALAS.cigarras);
         return;
       case "door":
@@ -177,6 +188,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
       case "screen":
         return hooks.screen?.(e.name);
       case "message": {
+        api.sfx("fita");
         const m = MENSAGENS.find((x) => x.id === e.id);
         if (m) api.say({ text: m.text, kind: "speech", label: "secretária" });
         return;
@@ -285,7 +297,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
       roots: [desk.bell],
       material: "metal",
       verb: () => "tocar a campainha",
-      act: (api) => api.sfx("tick"),
+      act: (api) => api.sfx("campainha"),
     }),
     obj({
       id: "quadro-chaves",
@@ -468,6 +480,8 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
       if (s.clock) startClock(false);
       if (s.north) openNorth();
       if (s.clock && !s.rain) anim.rainIn = 8;
+      // o tempo lá fora: cigarras até o relógio voltar; silêncio; chuva
+      ctx.audio.weather(s.rain ? "chuva" : s.clock ? "silencio" : "cigarras");
       showState(s);
     },
     update(dt: number, t: number) {
@@ -494,6 +508,11 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
         anim.swing = Math.min(1, anim.swing + dt / 1.5);
         anim.clockT += dt;
         clock.pendulum.rotation.z = Math.sin((t / PENDULUM_PERIOD) * TAU) * PENDULUM_AMP * anim.swing * (reduced() ? 0.4 : 1);
+        // o tique, um por segundo (no balanço do pêndulo)
+        if (anim.clockT >= anim.tickAt) {
+          anim.tickAt = Math.floor(anim.clockT) + 1;
+          ctx.audio.sfx("tique");
+        }
         const minutes = 45 + anim.clockT / 60;
         clock.minuteHand.rotation.z = -(minutes / 60) * TAU;
         clock.hourHand.rotation.z = -((4 + minutes / 60) / 12) * TAU;
@@ -503,6 +522,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
         anim.rainIn -= dt;
         if (anim.rainIn < 0) {
           dispatch(world(), { type: "rain" });
+          ctx.audio.weather("chuva");
           hooks.weather?.("chuva");
         }
       }
@@ -510,6 +530,12 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
         anim.kettle -= dt;
         if (anim.kettle < 0) dispatch(world(), { type: "coffee", step: "sing" });
       }
+    },
+    /** A lâmpada do balcão piscando (0..1 de escuro), para a camada multiplicar no peso da luz. */
+    blink(dt: number) {
+      if (anim.blink <= 0) return 0;
+      anim.blink = Math.max(0, anim.blink - dt);
+      return anim.blink > 0.12 ? 0.85 : 0;
     },
     /** Só debug/testes: o estado do relógio visual. */
     debug: () => ({ wheels: [...wheelAngle], drawer: anim.drawer.k, hatch: anim.hatch.k, clock: anim.clock, rainIn: anim.rainIn }),

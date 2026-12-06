@@ -50,6 +50,7 @@ export const hotelLayer: Layer = {
       {
         bark: () => {
           dogRig?.bark();
+          ctx.audio.sfx("latido");
           say(FALAS.latido);
         },
       },
@@ -89,7 +90,7 @@ export const hotelLayer: Layer = {
           for (const event of events) play.dispatch({ type: "dog", event });
         }
         // a lâmpada âmbar respira pelo peso do grupo A (a luz dela está assada)
-        const dip = Math.sin(t * 2.3) * Math.sin(t * 7.1) > 0.92 ? 0.84 : 1;
+        const dip = (Math.sin(t * 2.3) * Math.sin(t * 7.1) > 0.92 ? 0.84 : 1) * (1 - play.blink(dt));
         ctx.hd?.light.uGroupA.value.setScalar(dip * (1 + Math.sin(t * 13) * 0.012));
         scene.mist.offset.x = (t * 0.006) % 1;
       },

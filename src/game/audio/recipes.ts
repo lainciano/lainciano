@@ -80,7 +80,40 @@ export function objectRecipe(material: SurfaceMaterial, kind: "pick" | "drop" | 
 }
 
 /** Sons nomeados do puzzle da sala cinza. */
+/** Sons do Episódio 1 (T5d, PLACEHOLDER procedural; o dono grava e troca pelo `overrides`). */
+const EP1_SFX = {
+  // um latido: ataque rouco e a vogal descendo, duas vezes de leve
+  latido: {
+    bursts: [
+      { filter: "bandpass", freq: 900, q: 1.2, gain: 0.22, dur: 0.16, attack: 0.008, glideTo: 520 },
+      { filter: "bandpass", freq: 1800, q: 2, gain: 0.08, dur: 0.09, attack: 0.004 },
+    ],
+    tones: [{ freq: 420, glideTo: 260, dur: 0.18, type: "sawtooth", gain: 0.06, lowpass: 1200 }],
+  },
+  // gaveta de madeira correndo no trilho
+  gaveta: { bursts: [{ filter: "bandpass", freq: 700, glideTo: 420, q: 0.8, gain: 0.12, dur: 0.6, attack: 0.04 }, { filter: "lowpass", freq: 500, gain: 0.12, dur: 0.06, delay: 0.6, attack: 0.002 }] },
+  // roda do cadeado: clique de catraca
+  roda: { bursts: [{ filter: "bandpass", freq: 3100, q: 6, gain: 0.08, dur: 0.018, attack: 0.001 }], tones: [{ freq: 1400, dur: 0.02, type: "square", gain: 0.012, lowpass: 2500 }] },
+  // portinhola do relógio: dobradiça de latão e o vidro tilintando
+  portinhola: { bursts: [{ filter: "bandpass", freq: 1300, glideTo: 900, q: 3, gain: 0.08, dur: 0.35, attack: 0.03 }], tones: [{ freq: 2900, dur: 0.3, type: "sine", gain: 0.02, delay: 0.3 }] },
+  // a chaleira cantando (o assobio sobe)
+  chaleira: { tones: [{ freq: 1800, glideTo: 2300, dur: 2.2, type: "sine", gain: 0.05 }], bursts: [{ filter: "highpass", freq: 4000, gain: 0.03, dur: 2.2, attack: 0.6 }] },
+  // fósforo riscado e a chama pegando
+  fosforo: { bursts: [{ filter: "highpass", freq: 2500, gain: 0.16, dur: 0.12, attack: 0.002 }, { filter: "lowpass", freq: 900, gain: 0.08, dur: 0.5, delay: 0.1, attack: 0.08 }] },
+  // água despejada (filtro, tigela, coar)
+  agua: { bursts: [{ filter: "bandpass", freq: 1100, glideTo: 1600, q: 0.6, gain: 0.1, dur: 1.2, attack: 0.08 }] },
+  // a fita da secretária: botão, motor e chiado
+  fita: { bursts: [{ filter: "bandpass", freq: 2000, q: 4, gain: 0.08, dur: 0.03, attack: 0.001 }, { filter: "highpass", freq: 5000, gain: 0.02, dur: 0.8, delay: 0.05, attack: 0.1 }], tones: [{ freq: 110, dur: 0.8, type: "sawtooth", gain: 0.015, lowpass: 400, delay: 0.05 }] },
+  // impressora matricial puxando uma linha
+  impressora: { bursts: [0, 0.05, 0.1, 0.15, 0.2, 0.25].map((delay) => ({ filter: "bandpass" as const, freq: 2600, q: 3, gain: 0.05, dur: 0.03, delay, attack: 0.001 })), tones: [{ freq: 140, dur: 0.35, type: "sawtooth", gain: 0.02, lowpass: 500 }] },
+  // campainha de balcão
+  campainha: { tones: [{ freq: 2093, dur: 1.4, type: "sine", gain: 0.07 }, { freq: 5230, dur: 0.6, type: "sine", gain: 0.02 }, { freq: 3140, dur: 0.9, type: "sine", gain: 0.03 }] },
+  // o tique do relógio alto (madeira e escape)
+  tique: { bursts: [{ filter: "bandpass", freq: 1600, q: 6, gain: 0.06, dur: 0.02, attack: 0.001 }], tones: [{ freq: 330, glideTo: 260, dur: 0.04, type: "triangle", gain: 0.02 }] },
+} satisfies Partial<Record<GameSfxName, Recipe>>;
+
 export const GAME_SFX: Record<GameSfxName, Recipe> = {
+  ...EP1_SFX,
   // porta trancada: a maçaneta chocalha duas vezes
   knock: {
     bursts: [

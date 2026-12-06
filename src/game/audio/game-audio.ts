@@ -124,6 +124,78 @@ function buildHum(ctx: AudioContext, out: AudioNode, level: "calm" | "tension"):
   return { ctx, level: levelGain, lowpass, subGain, nodes, stoppers };
 }
 
+type WeatherState = "cigarras" | "silencio" | "chuva";
+type WeatherLoop = { ctx: AudioContext; state: WeatherState; level: GainNode; sources: AudioScheduledSourceNode[]; nodes: AudioNode[] };
+/** Nível de cada laço (antes do volume do jogo): as cigarras ficam baixas; a chuva enche a sala. */
+const WEATHER_LEVEL: Record<WeatherState, number> = { cigarras: 0.03, silencio: 0, chuva: 0.07 };
+
+/**
+ * O tempo lá fora em laço (T5d, PLACEHOLDER procedural; PONTO DE TROCA: o dono grava e troca pelo laço dele):
+ * cigarras = ruído num filtro estreito e agudo, picotado por um LFO rápido (o cri-cri) e um lento (o coro que respira);
+ * chuva = ruído em faixa média (telha) mais um chiado agudo (calha). Silêncio não constrói nada.
+ */
+function buildWeather(ctx: AudioContext, out: AudioNode, noise: AudioBuffer, state: WeatherState): WeatherLoop {
+  const t = ctx.currentTime;
+  const level = ctx.createGain();
+  level.gain.setValueAtTime(0.0001, t);
+  level.gain.setTargetAtTime(Math.max(0.0001, WEATHER_LEVEL[state]), t, 0.8);
+  level.connect(out);
+  const sources: AudioScheduledSourceNode[] = [];
+  const nodes: AudioNode[] = [level];
+  const src = ctx.createBufferSource();
+  src.buffer = noise;
+  src.loop = true;
+  sources.push(src);
+  if (state === "cigarras") {
+    const band = ctx.createBiquadFilter();
+    band.type = "bandpass";
+    band.frequency.value = 4700;
+    band.Q.value = 9;
+    const chirp = ctx.createGain();
+    chirp.gain.value = 0.5;
+    const fast = ctx.createOscillator();
+    fast.type = "square";
+    fast.frequency.value = 27;
+    const fastDepth = ctx.createGain();
+    fastDepth.gain.value = 0.5;
+    fast.connect(fastDepth).connect(chirp.gain);
+    const slow = ctx.createOscillator();
+    slow.frequency.value = 0.31;
+    const slowDepth = ctx.createGain();
+    slowDepth.gain.value = 0.35;
+    slow.connect(slowDepth).connect(level.gain);
+    src.connect(band).connect(chirp).connect(level);
+    sources.push(fast, slow);
+    nodes.push(band, chirp, fastDepth, slowDepth);
+  } else {
+    const roof = ctx.createBiquadFilter();
+    roof.type = "bandpass";
+    roof.frequency.value = 900;
+    roof.Q.value = 0.5;
+    const hiss = ctx.createBiquadFilter();
+    hiss.type = "highpass";
+    hiss.frequency.value = 5200;
+    const hissGain = ctx.createGain();
+    hissGain.gain.value = 0.35;
+    src.connect(roof).connect(level);
+    src.connect(hiss).connect(hissGain).connect(level);
+    nodes.push(roof, hiss, hissGain);
+  }
+  for (const s of sources) s.start(t);
+  return { ctx, state, level, sources, nodes };
+}
+
+function stopWeather(w: WeatherLoop, fade: number) {
+  const t = w.ctx.currentTime;
+  w.level.gain.cancelScheduledValues(t);
+  w.level.gain.setValueAtTime(Math.max(0.0001, w.level.gain.value), t);
+  w.level.gain.exponentialRampToValueAtTime(0.0001, t + fade);
+  for (const s of w.sources) s.stop(t + fade + 0.05);
+  w.sources[0].onended = () => {
+    for (const n of w.nodes) n.disconnect();
+  };
+}
+
 export function createGameAudio(
   initialVolume = 1,
   overrides: Partial<Record<string, SoundPlayer>> = {},
@@ -140,6 +212,8 @@ export function createGameAudio(
   let seed = 0;
   let built: { ctx: AudioContext; out: GainNode } | null = null;
   let hum: Hum | null = null;
+  let weatherState: WeatherState = "silencio";
+  let weather: WeatherLoop | null = null;
   let ctxSuspendedByUs: AudioContext | null = null;
   let suspendTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -268,8 +342,20 @@ export function createGameAudio(
     hum.subGain.gain.setTargetAtTime(Math.max(0.0001, HUM.sub.gain[level]), t, HUM.tau);
   };
 
+  /** Reavalia o laço do tempo lá fora: toca só com barramento e sem suspensão; troca com fade (o silêncio corta rápido). */
+  const syncWeather = () => {
+    if (disposed) return;
+    const bus = !suspended && weatherState !== "silencio" ? env.bus() : null;
+    if (weather && (!bus || weather.ctx !== bus.ctx || weather.state !== weatherState)) {
+      stopWeather(weather, weatherState === "silencio" ? 0.15 : 1.2);
+      weather = null;
+    }
+    if (bus && !weather) weather = buildWeather(bus.ctx, graph(bus), env.noise(bus.ctx), weatherState);
+  };
+
   const onSite = () => {
     syncHum();
+    syncWeather();
     if (!disposed && onBus) {
       const bus = env.bus();
       if (bus) onBus(bus.ctx);
@@ -293,6 +379,10 @@ export function createGameAudio(
       level = next;
       inRoom = true;
       syncHum();
+    },
+    weather(next) {
+      weatherState = next;
+      syncWeather();
     },
     sfx(name) {
       if (!Object.hasOwn(GAME_SFX, name)) return;
@@ -329,6 +419,7 @@ export function createGameAudio(
       if (disposed || suspended) return;
       suspended = true;
       syncHum(); // sem barramento consultado: o zumbido sai em fade
+      syncWeather();
       // aba escondida: o contexto compartilhado dorme depois do fade do zumbido (o site o acorda no próximo som,
       // ver `ensure` do engine)
       const ctx = built?.ctx;
@@ -349,6 +440,7 @@ export function createGameAudio(
         ctxSuspendedByUs = null;
       }
       syncHum();
+      syncWeather();
     },
     dispose() {
       if (disposed) return;
@@ -357,6 +449,8 @@ export function createGameAudio(
       clearTimeout(suspendTimer);
       if (hum) stopHum(hum, 0.3);
       hum = null;
+      if (weather) stopWeather(weather, 0.3);
+      weather = null;
       if (ctxSuspendedByUs) void ctxSuspendedByUs.resume();
       ctxSuspendedByUs = null;
       // o fade do zumbido e a cauda dos sons em curso terminam antes de soltar o nó de saída
