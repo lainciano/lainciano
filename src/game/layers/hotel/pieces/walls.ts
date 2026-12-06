@@ -141,7 +141,7 @@ export function buildKeyBoard(m: Maker, kit: HdKit): KeyBoardParts {
   };
   const boardMat = kit.surface("hotel:quadro-chaves", { roughness: 0.7 });
   boardMat.map = kit.paint("hotel:quadro-chaves", drawKeyBoard([hookAt(12)]), 512, "color");
-  m.box(W, H, 0.02, boardMat, root, 0, 0, 0.01, { chamfer: 0.004 });
+  m.box(W, H, 0.02, boardMat, root, 0, 0, 0.01, { chamfer: 0.004, uv: { mode: "face" } });
   const brass = kit.surface("hotel:latao-gancho", { color: 0x9a7a3a, roughness: 0.35, metalness: 0.9 });
   let hook12: THREE.Object3D = root;
   const rnd = mulberry(1213);
