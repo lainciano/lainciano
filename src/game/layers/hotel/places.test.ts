@@ -20,3 +20,13 @@ describe("planta do hotel", () => {
       }
   });
 });
+
+describe("objetos do episódio", () => {
+  it("todo objeto de play.ts mora num lugar que existe (id errado seria um objeto que nunca se alcança)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("./play.ts", import.meta.url), "utf8");
+    const ids = [...src.matchAll(/place: "([^"]+)"/g)].map((m) => m[1]);
+    expect(ids.length).toBeGreaterThan(10);
+    for (const id of ids) expect(HOTEL_PLACES.places[id], id).toBeDefined();
+  });
+});

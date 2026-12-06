@@ -346,7 +346,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
     }),
     obj({
       id: "filtro",
-      place: "filtro",
+      place: "copa-filtro",
       roots: [copa.filter],
       material: "ceramica",
       verb: (s) => (ep(s).coffee === "nada" ? `${VERBOS.encher} a chaleira` : ep(s).water ? "a caneca está cheia" : `${VERBOS.encher} a caneca`),
@@ -357,7 +357,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
     }),
     obj({
       id: "fogareiro",
-      place: "fogareiro",
+      place: "copa-fogareiro",
       roots: [copa.kettle, copa.matches, copa.coffeeTin],
       material: "metal",
       verb: (s) => {
@@ -401,7 +401,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
     }),
     obj({
       id: "cadeira",
-      place: "cadeira",
+      place: "varanda-cadeira",
       roots: [porch.chair],
       material: "madeira",
       verb: (s) => (ep(s).pack === "mao" ? FALAS.acenderAgora : VERBOS.sentar),
