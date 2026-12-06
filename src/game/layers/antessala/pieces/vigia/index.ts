@@ -27,6 +27,7 @@ export type Dog = {
 };
 
 const FAR = 4;
+const FUR_CARDS = false;
 
 /** O que cada degrau aceita. */
 export function clampInput(degree: DogDegree, input: DogInput, distance: number): DogInput {
@@ -58,7 +59,9 @@ export function createDog(T: typeof THREE, kit: HdKit, own: Own, degree: DogDegr
   root.add(body);
   let triangles = built.triangles;
 
-  if (!presence) {
+  // Os cartões de pelo saíram (retorno do dono 06/12: "porco-espinho", e custavam o quadro de perto): pelo curto de
+  // pastor preto e caramelo fica na cor do corpo até o remodelado. `FUR_CARDS` volta a ligar para comparar.
+  if (!presence && FUR_CARDS) {
     const fur = buildFur(T, built);
     own(fur.geometry);
     const furMat = kit.surface("vigia:pelo", {
