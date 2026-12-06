@@ -24,6 +24,8 @@ try {
   await page.goto(`${base}/?jogo=1&debug=1&${query}`);
   await page.waitForFunction(() => (window.__cripta?.renderer?.frames ?? 0) > 30, null, { timeout: 240_000 });
   await page.evaluate(() => window.__cripta.hands?.(false));
+  // $SHOT_JS: um trecho de JS rodado na página antes da foto (câmera, pose do cachorro…)
+  if (process.env.SHOT_JS) await page.evaluate(process.env.SHOT_JS);
   await page.waitForTimeout(1500);
   const shot = await page.evaluate(
     () =>

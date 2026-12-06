@@ -78,6 +78,7 @@ export const cinzaLayer: Layer = {
     const hd = ctx.hd;
     let built: CinzaScene;
     let light: LayerInstance["light"];
+    let dog: Awaited<ReturnType<typeof debugDog>> = null;
     if (hd) {
       const floorSet = paintGranilite(1024);
       await step();
@@ -89,6 +90,7 @@ export const cinzaLayer: Layer = {
       });
       root.add(buildMug(maker, hd.kit, paintEnamel(512)));
       light = await lightUp(ctx.three, hd, root, own, signal);
+      dog = await debugDog(ctx, hd, root, own);
     } else built = await buildCinzaScene(maker, root, step);
     signal.throwIfAborted();
 
@@ -220,6 +222,7 @@ export const cinzaLayer: Layer = {
           hinge.updateMatrixWorld(true);
           if (swing.t >= 1) swing = null;
         }
+        dog?.update(dt, t);
         // Na alta fidelidade a luz da lâmpada está assada: ela não balança nem respira (limite conhecido do T0).
         if (hd) return;
         const amp = reduced() ? 0.2 : 1;
@@ -231,12 +234,49 @@ export const cinzaLayer: Layer = {
       },
       exit: () => ({}),
       dispose() {
+        dog?.dispose();
         root.removeFromParent();
       },
     };
     return instance;
   },
 };
+
+/**
+ * Prova do cachorro (T1, só debug: `&vigia=a|b|c`): o Vigia na sala cinza em alta fidelidade, diante da porta. Controle
+ * pelo console em `window.__vigia` (`set({ pose, speed, turn, wag, bark, breathing, lookAt })`, `key(false)`), e pose
+ * inicial por `&pose=`. Fora do debug não existe.
+ */
+async function debugDog(ctx: GameCtx, hd: NonNullable<GameCtx["hd"]>, root: THREE.Group, own: Own) {
+  const search = typeof window === "undefined" ? "" : window.location.search;
+  const q = new URLSearchParams(search);
+  const which = q.get("vigia");
+  if (!debugEnabled(search) || !which || !/^[abc]$/i.test(which)) return null;
+  const { createDog } = await import("../antessala/pieces/vigia");
+  const dog = createDog(ctx.three, hd.kit, own, which.toUpperCase() as "A" | "B" | "C");
+  dog.root.position.set(Number(q.get("vx") ?? 0.1), 0, Number(q.get("vz") ?? 0.4));
+  dog.root.rotation.y = Number(q.get("vr") ?? 0.5);
+  const baseYaw = dog.root.rotation.y;
+  root.add(dog.root);
+  type Input = Parameters<typeof dog.update>[0];
+  const poses = ["em-pe", "sentado", "deitado", "bebendo", "farejando"] as const;
+  const pose = poses.find((p) => p === q.get("pose")) ?? "em-pe";
+  let input: Input = { pose, speed: 0, turn: 0, lookAt: null, wag: 0.3, ears: 0, bark: false, breathing: 0.2 };
+  const w = window as unknown as { __vigia?: unknown };
+  w.__vigia = { set: (patch: Partial<Input>) => (input = { ...input, ...patch }), key: (v: boolean) => dog.setKey(v), get: () => input, triangles: dog.triangles };
+  const at = new ctx.three.Vector3();
+  return {
+    update(dt: number, t: number) {
+      const distance = ctx.camera.getWorldPosition(at).distanceTo(dog.root.position);
+      dog.update(input, dt, t, distance);
+      dog.root.rotation.y += baseYaw;
+    },
+    dispose() {
+      dog.dispose();
+      delete w.__vigia;
+    },
+  };
+}
 
 /** URL da luz assada da sala (`pnpm game:bake cinza`). */
 export const CINZA_LIGHT_URL = "/game/cinza/sala.light.bin";
