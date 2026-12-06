@@ -150,6 +150,8 @@ const FINGERS = [
   { z: 0.023, r0: 0.0086, r1: 0.0066, l: [0.04, 0.024, 0.019] },
   { z: 0.038, r0: 0.0076, r1: 0.0058, l: [0.031, 0.019, 0.016] },
 ] as const;
+/** Giro do `grip` dentro da mão (rad). */
+const GRIP_TILT = { pitch: 0.28, yaw: 0.42 } as const;
 /** Escala das mãos no quadro (a silhueta precisa ler no canto sem tapar a cena). */
 const HAND_SCALE = 1.12;
 
@@ -189,6 +191,9 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
   right.scale.setScalar(HAND_SCALE);
   camera.add(right);
   const grip = new T.Group();
+  // a lanterna inclinada para dentro (aponta para a frente e à esquerda, um pouco para cima): assim o antebraço da pegada
+  // clássica vem do canto de baixo à direita da tela; o alvo do facho fica no `right`, então a luz segue para a frente
+  grip.rotation.set(GRIP_TILT.pitch, GRIP_TILT.yaw, 0);
   right.add(grip);
 
   const along = Math.PI / 2;
@@ -242,7 +247,8 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
   flash.position.set(0, 0, TORCH.head[0] - 0.005);
   const flashTarget = new T.Object3D();
   flashTarget.position.set(0, 0, -3);
-  grip.add(flash, flashTarget);
+  grip.add(flash);
+  right.add(flashTarget);
   flash.target = flashTarget;
   flash.castShadow = true;
   flash.shadow.mapSize.set(FLASH_SHADOW.mapSize, FLASH_SHADOW.mapSize);

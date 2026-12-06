@@ -113,7 +113,7 @@ export function sculptRig(T: typeof THREE, r: RightRig, name: string): SculptRes
 
   const digits: Digit[] = r.fingers.map((bones, fi) => {
     const f = r.fingerSizes[fi];
-    const rad = (k: number) => (f.r0 + ((f.r1 - f.r0) * k) / 3) * 1.06;
+    const rad = (k: number) => (f.r0 + ((f.r1 - f.r0) * k) / 3) * 1.16;
     bones.forEach((b, i) => link(b, i === 0 ? r.handR : bones[i - 1]));
     const segs: Seg[] = f.l.map((l, i) => {
       const a = fr(bones[i]);
@@ -134,8 +134,8 @@ export function sculptRig(T: typeof THREE, r: RightRig, name: string): SculptRes
   const thumbDorsal = r.thumbDorsal ?? [radial(v3.lerp(tb, tm, 0.5)), [Math.cos(r.thumb.button), Math.sin(r.thumb.button), 0]];
   digits.push({
     segs: [
-      { a: tb, b: tm, ra: 0.0101, rb: 0.009, dorsal: thumbDorsal[0], bone: id(r.thumb.prox) },
-      { a: tm, b: tt, ra: 0.009, rb: 0.0081, dorsal: thumbDorsal[1], bone: id(r.thumb.dist) },
+      { a: tb, b: tm, ra: 0.0108, rb: 0.0098, dorsal: thumbDorsal[0], bone: id(r.thumb.prox) },
+      { a: tm, b: tt, ra: 0.0098, rb: 0.0088, dorsal: thumbDorsal[1], bone: id(r.thumb.dist) },
     ],
     cls: CLS_THUMB,
     nail: 1,
@@ -154,29 +154,30 @@ export function sculptRig(T: typeof THREE, r: RightRig, name: string): SculptRes
   const cmc = r.thumb.cmc.toArray() as Vec3;
   // metacarpos: do carpo (estreito, perto do pulso) a cada nó; mais grossos no indicador e no médio
   const carpal = [0.011, 0.0035, -0.0045, -0.0125].map((x) => hp(x, 0.016, -0.002));
-  const palmSegs: Seg[] = K.map((k, i) => ({ a: carpal[i], b: k, ra: 0.0088, rb: [0.0098, 0.0101, 0.0094, 0.0084][i], dorsal: back, bone: hand }));
+  const palmSegs: Seg[] = K.map((k, i) => ({ a: carpal[i], b: k, ra: 0.0098, rb: [0.0108, 0.0111, 0.0104, 0.0094][i], dorsal: back, bone: hand }));
   palmSegs.push({ a: cmc, b: tb, ra: 0.0112, rb: 0.0098, dorsal: v3.ortho(back, v3.norm(v3.sub(tb, cmc))), bone: id(r.thumb.meta ?? r.thumb.prox) });
-  const forearm: Seg = { a: hp(0, 0.004, -0.001), b: v3.add(W, v3.scale(fore, 0.034)), ra: 0.0225, rb: 0.0245, dorsal: v3.ortho(back, fore), bone: id(r.wrist) };
+  const forearm: Seg = { a: hp(0, 0.004, -0.001), b: v3.add(W, v3.scale(fore, 0.05)), ra: 0.0255, rb: 0.0275, dorsal: v3.ortho(back, fore), bone: id(r.wrist) };
   const thenarAxis = v3.norm(v3.sub(tb, cmc));
   const thenarUp = v3.ortho(back, thenarAxis);
   const blobs: Blob[] = [
     // massa da palma entre os metacarpos (achatada, com o dorso levemente abaulado)
-    { c: hp(0.001, 0.047, 0.0015), ex: H.x, ey: H.y, ez: H.z, r: [0.035, 0.039, 0.0128], bone: hand, cls: CLS_PALM },
+    { c: hp(0.001, 0.047, 0.0015), ex: H.x, ey: H.y, ez: H.z, r: [0.037, 0.04, 0.0158], bone: hand, cls: CLS_PALM },
     // tenar: a base carnuda do polegar, na palma
-    { c: v3.add(v3.lerp(cmc, tb, 0.45), v3.scale(H.z, 0.004)), ex: thenarAxis, ey: thenarUp, ez: v3.cross(thenarAxis, thenarUp), r: [0.026, 0.0095, 0.0115], bone: id(r.thumb.prox), cls: CLS_THUMB },
+    { c: v3.add(v3.lerp(cmc, tb, 0.45), v3.scale(H.z, 0.004)), ex: thenarAxis, ey: thenarUp, ez: v3.cross(thenarAxis, thenarUp), r: [0.027, 0.011, 0.013], bone: id(r.thumb.prox), cls: CLS_THUMB },
     // comissura (primeiro interósseo): fecha o vão entre o polegar e o indicador, encostada no tubo
     { c: v3.lerp(tb, K[0], 0.5), ex: v3.norm(v3.sub(K[0], tb)), ey: back, ez: v3.cross(v3.norm(v3.sub(K[0], tb)), back), r: [Math.max(0.012, v3.len(v3.sub(K[0], tb)) * 0.55), 0.0085, 0.011], bone: hand, cls: CLS_PALM },
     // hipotenar: a borda do mindinho
-    { c: hp(-0.024, 0.036, 0.005), ex: H.x, ey: H.y, ez: H.z, r: [0.0125, 0.031, 0.0115], bone: hand, cls: CLS_PALM },
+    { c: hp(-0.024, 0.036, 0.005), ex: H.x, ey: H.y, ez: H.z, r: [0.0145, 0.032, 0.0135], bone: hand, cls: CLS_PALM },
     // carpo: o pulso largo e chato
-    { c: hp(0, 0.012, 0.001), ex: H.x, ey: H.y, ez: H.z, r: [0.026, 0.016, 0.0145], bone: hand, cls: CLS_PALM },
+    { c: hp(0, 0.012, 0.001), ex: H.x, ey: H.y, ez: H.z, r: [0.029, 0.017, 0.017], bone: hand, cls: CLS_PALM },
   ];
   // tendões extensores no dorso, do pulso a cada nó
-  const ridges: Ridge[] = K.map((k, i) => ({ a: v3.add(v3.lerp(carpal[i], k, 0.25), v3.scale(back, 0.0072)), b: v3.add(k, v3.scale(back, 0.0068)), r: 0.0019, bone: hand, cls: CLS_PALM }));
+  const ridges: Ridge[] = K.map((k, i) => ({ a: v3.add(v3.lerp(carpal[i], k, 0.25), v3.scale(back, 0.0072)), b: v3.add(k, v3.scale(back, 0.0068)), r: 0.0016, bone: hand, cls: CLS_PALM }));
 
   const points: Vec3[] = [W, forearm.b, tb, tm, tt, cmc];
   for (const d of digits) for (const s of d.segs) points.push(s.a, s.b);
-  const box = bounds(points, 0.016);
+  // folga maior que o raio do pulso: a caixa não pode cortar o antebraço (borda rasgada dentro da manga)
+  const box = bounds(points, 0.032);
   const spec: HandSpec = {
     digits,
     blobs,

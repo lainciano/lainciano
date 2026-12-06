@@ -9,7 +9,7 @@ import type { HandSpec, SculptedHand } from "./handSculpt";
  */
 
 /** Sobe quando o escultor muda de um jeito que a chave não vê (detalhe do campo, cor, simplificação). */
-export const SCULPT_VERSION = 6;
+export const SCULPT_VERSION = 8;
 
 export type BakedHand = { key: string; vertices: number; indices: number; classes: [number, number, number][]; data: string };
 
