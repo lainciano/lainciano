@@ -1,4 +1,5 @@
 import type { Rgb, RoomLight, V3 } from "../../render/light/spec";
+import { COPA, COPA_COUNTER, VARANDA } from "./annex";
 import { COUNTER, HEATER_GLOW, LAMP, ROOM, WINDOW } from "./places";
 
 /**
@@ -35,15 +36,33 @@ const heater: [V3, V3, V3, V3] = [
   [g.x - 0.18, g.y + 0.04, g.z],
 ];
 
+/** Lâmpada nua no teto da copa (mais fria que a âmbar: 2900 K), irradiância ≈ 0,7 na bancada. */
+const COPA_BULB: V3 = [(COPA.minX + COPA.maxX) / 2, COPA.h - 0.3, (COPA.minZ + COPA.maxZ) / 2];
+const COPA_L = (0.7 * (COPA_BULB[1] - COPA_COUNTER.top) ** 2) / (Math.PI * 0.03 * 0.03);
+/** O fogareiro: uma boca de chama azul na bancada (o peso do grupo fica em 0 até acender o café). */
+const FLAME: V3 = [COPA.maxX - 0.22, COPA_COUNTER.top + 0.06, 1.25];
+
+/** A varanda é aberta: o céu de luar entra pela frente e pelos lados, acima do guarda-corpo. */
+const vy0 = 0.95;
+const vy1 = VARANDA.h - 0.02;
+const porchSky: [V3, V3, V3, V3][] = [
+  [[VARANDA.minX, vy0, VARANDA.maxZ + 0.05], [VARANDA.maxX, vy0, VARANDA.maxZ + 0.05], [VARANDA.maxX, vy1, VARANDA.maxZ + 0.05], [VARANDA.minX, vy1, VARANDA.maxZ + 0.05]],
+  [[VARANDA.minX - 0.05, vy0, VARANDA.minZ], [VARANDA.minX - 0.05, vy0, VARANDA.maxZ], [VARANDA.minX - 0.05, vy1, VARANDA.maxZ], [VARANDA.minX - 0.05, vy1, VARANDA.minZ]],
+  [[VARANDA.maxX + 0.05, vy0, VARANDA.maxZ], [VARANDA.maxX + 0.05, vy0, VARANDA.minZ], [VARANDA.maxX + 0.05, vy1, VARANDA.minZ], [VARANDA.maxX + 0.05, vy1, VARANDA.maxZ]],
+];
+
 export const ANTESSALA_LIGHT: RoomLight = {
   room: "sala",
   main: { A: "lampada", B: "janela" },
-  secondary: ["aquecedor", null, null, null],
-  secondaryColor: [[1, 0.32, 0.12], [1, 1, 1], [1, 1, 1], [1, 1, 1]],
+  secondary: ["aquecedor", "copa", "fogareiro", null],
+  secondaryColor: [[1, 0.32, 0.12], [1, 0.78, 0.52], [0.35, 0.5, 1], [1, 1, 1]],
   emitters: [
     { kind: "sphere", group: "A", center: [LAMP.x, LAMP.bulbY, LAMP.z], radius: BULB_R, radiance: scale(K2700, BULB_L) },
     { kind: "portal", group: "B", corners: windowPortal, sky: moonSky },
     { kind: "rect", group: 0, corners: heater, radiance: [6, 1.9, 0.7], twoSided: true },
+    { kind: "sphere", group: 1, center: COPA_BULB, radius: 0.03, radiance: [COPA_L, COPA_L * 0.78, COPA_L * 0.52] },
+    { kind: "sphere", group: 2, center: FLAME, radius: 0.035, radiance: [8, 12, 24] },
+    ...porchSky.map((corners) => ({ kind: "portal" as const, group: "B" as const, corners, sky: moonSky })),
   ],
   ambient: [0.012, 0.013, 0.016],
 };

@@ -1,0 +1,143 @@
+import type * as THREE from "three";
+import { buildCeiling, buildFloor, buildSkirting, buildWalls, type Maker, type RoomSpec } from "../../render/kit";
+import { drawWood } from "../cinza/textures";
+import { mulberry, type Draw } from "../../render/paint";
+import { COPA, COPA_WINDOW, PORCH_POSTS, PORCH_STEPS, VARANDA } from "./annex";
+import { SOUTH_DOOR, WALL_BAND } from "./places";
+import type { ShellMaterials } from "./shell";
+import * as tx from "./textures";
+
+/**
+ * Casca da copa e da varanda (T2). A copa usa o mesmo acabamento da portaria (a barra de tinta a óleo, o granilite, o
+ * forro), montada pelo kit de sala no próprio referencial e deslocada para leste. A varanda é aberta: assoalho de
+ * tábuas, forro de madeira, a fachada caiada com o vão da porta, quatro colunas, guarda-corpo com balaústres e três
+ * degraus para o jardim; lá fora o chão escuro. Tudo estático (vai para o lote); os objetos de cada canto são do T3.
+ */
+
+const CW = COPA.maxX - COPA.minX;
+const CD = COPA.maxZ - COPA.minZ;
+const CX = (COPA.minX + COPA.maxX) / 2;
+const CZ = (COPA.minZ + COPA.maxZ) / 2;
+
+export const COPA_ROOM: RoomSpec = {
+  width: CW,
+  depth: CD,
+  height: COPA.h,
+  step: 0.2,
+  band: WALL_BAND,
+  seed: 4300,
+  openings: [
+    // a porta para a portaria (o vão que era do Porão), no meio da parede oeste
+    { wall: "o", center: 0.9 - CZ, width: 0.8, height: 2.0 },
+    { wall: "l", center: (COPA_WINDOW.z0 + COPA_WINDOW.z1) / 2 - CZ, width: COPA_WINDOW.z1 - COPA_WINDOW.z0, height: COPA_WINDOW.top - COPA_WINDOW.sill, sill: COPA_WINDOW.sill },
+  ],
+  skin: {
+    walls: {
+      n: { key: "copa-parede-n", draw: tx.drawWall(4301, CW, [], 6) },
+      s: { key: "copa-parede-s", draw: tx.drawWall(4302, CW, [], 6) },
+      o: { key: "copa-parede-o", draw: tx.drawWall(4303, CD, [], 4) },
+      l: { key: "copa-parede-l", draw: tx.drawWall(4304, CD, [], 8) },
+    },
+    ceiling: tx.drawCeiling([]),
+  },
+};
+
+/** Muro de tijolo aparente (a vista da copa): fiadas desencontradas, argamassa clara, tijolos de tons diferentes. */
+function drawBrick(seed: number): Draw {
+  return (g, w, h) => {
+    const r = mulberry(seed);
+    g.fillStyle = "#8d8276";
+    g.fillRect(0, 0, w, h);
+    const rows = 16;
+    const bh = h / rows;
+    const bw = w / 4;
+    for (let row = 0; row < rows; row++) {
+      const off = row % 2 ? bw / 2 : 0;
+      for (let col = -1; col < 5; col++) {
+        const tone = 70 + Math.floor(r() * 40);
+        g.fillStyle = `rgb(${tone + 40},${tone - 10},${tone - 30})`;
+        g.fillRect(col * bw + off + 1.5, row * bh + 1.5, bw - 3, bh - 3);
+      }
+    }
+  };
+}
+
+export type AnnexParts = { copa: THREE.Group; varanda: THREE.Group; statics: THREE.Object3D[] };
+
+export function buildAnnex(m: Maker, root: THREE.Group, mats: ShellMaterials): AnnexParts {
+  const { T, kit } = m;
+  const statics: THREE.Object3D[] = [];
+
+  // --- copa
+  const copa = new T.Group();
+  copa.name = "copa";
+  copa.position.set(CX, 0, CZ);
+  root.add(copa);
+  const floor = buildFloor(m, copa, COPA_ROOM);
+  statics.push(floor.mesh, ...buildWalls(m, copa, COPA_ROOM), buildCeiling(m, copa, COPA_ROOM), ...buildSkirting(m, copa, COPA_ROOM));
+  // vão da janela alta: reboco nos lados e na verga; lá fora o muro de tijolo a um metro
+  const wz = (COPA_WINDOW.z0 + COPA_WINDOW.z1) / 2 - CZ;
+  const wh = (COPA_WINDOW.z1 - COPA_WINDOW.z0) / 2;
+  const wy = (COPA_WINDOW.sill + COPA_WINDOW.top) / 2;
+  const WH = COPA_WINDOW.top - COPA_WINDOW.sill;
+  for (const s of [-1, 1]) statics.push(m.box(0.2, WH, 0.03, mats.plaster, copa, CW / 2 + 0.1, wy, wz + s * (wh - 0.015), { cast: false }));
+  statics.push(m.box(0.2, 0.03, 2 * wh, mats.plaster, copa, CW / 2 + 0.1, COPA_WINDOW.top - 0.015, wz, { cast: false }));
+  statics.push(m.box(0.26, 0.04, 2 * wh + 0.08, mats.stone, copa, CW / 2 + 0.07, COPA_WINDOW.sill - 0.02, wz, { chamfer: 0.004 }));
+  const brick = kit.phong({ map: m.tex("muro-tijolo", drawBrick(4310), 256), shininess: 4, specular: 0x000000 });
+  statics.push(m.box(0.25, 3.2, 4, brick, copa, CW / 2 + 1.3, 1.6, wz, { cast: false }));
+
+  // --- varanda
+  const varanda = new T.Group();
+  varanda.name = "varanda";
+  root.add(varanda);
+  const VW = VARANDA.maxX - VARANDA.minX;
+  const VD = VARANDA.maxZ - VARANDA.minZ;
+  const vz = (VARANDA.minZ + VARANDA.maxZ) / 2;
+  const boards = kit.phong({ map: m.tex("varanda-tabuas", drawWood(4401, "#5a3a22", false), 256), shininess: 8, specular: 0x060606 });
+  const forro = kit.phong({ map: m.tex("varanda-forro", drawWood(4402, "#7a5434", false), 256), shininess: 4, specular: 0x000000 });
+  const lime = kit.phong({ map: m.tex("fachada-cal", tx.drawWall(4403, VW, [], 10), 256), shininess: 4, specular: 0x000000 });
+  const rnd = mulberry(4404);
+  // assoalho: tábuas de 11,5 cm correndo de leste a oeste, cada uma um pouco diferente
+  const PLANK = 0.115;
+  const n = Math.floor(VD / PLANK);
+  for (let i = 0; i < n; i++) {
+    const z = VARANDA.minZ + PLANK * (i + 0.5);
+    statics.push(m.box(VW, 0.03 + rnd() * 0.004, PLANK - 0.004, boards, varanda, 0, -0.015, z, { chamfer: 0.003, cast: false }));
+  }
+  // forro
+  statics.push(m.box(VW + 0.3, 0.02, VD + 0.2, forro, varanda, 0, VARANDA.h, vz, { cast: false }));
+  // fachada caiada, com o vão da porta (por fora da parede sul da portaria)
+  const fz = VARANDA.minZ - 0.025;
+  const leftW = SOUTH_DOOR.x0 - VARANDA.minX;
+  const rightW = VARANDA.maxX - SOUTH_DOOR.x1;
+  statics.push(m.box(leftW, VARANDA.h, 0.05, lime, varanda, VARANDA.minX + leftW / 2, VARANDA.h / 2, fz, { cast: false }));
+  statics.push(m.box(rightW, VARANDA.h, 0.05, lime, varanda, SOUTH_DOOR.x1 + rightW / 2, VARANDA.h / 2, fz, { cast: false }));
+  statics.push(m.box(SOUTH_DOOR.x1 - SOUTH_DOOR.x0, VARANDA.h - SOUTH_DOOR.top, 0.05, lime, varanda, (SOUTH_DOOR.x0 + SOUTH_DOOR.x1) / 2, (VARANDA.h + SOUTH_DOOR.top) / 2, fz, { cast: false }));
+  // colunas
+  for (const p of PORCH_POSTS) statics.push(m.box(0.14, VARANDA.h, 0.14, mats.darkWood, varanda, p.x, VARANDA.h / 2, p.z, { chamfer: 0.01 }));
+  // guarda-corpo: corrimão, travessa de baixo e balaústres, nos lados e na frente (menos nos degraus)
+  const rail = (x0: number, x1: number, z0: number, z1: number) => {
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    const along = Math.abs(x1 - x0) > Math.abs(z1 - z0);
+    const mx = (x0 + x1) / 2;
+    const mz = (z0 + z1) / 2;
+    for (const y of [0.92, 0.12]) statics.push(m.box(along ? len : 0.06, 0.05, along ? 0.06 : len, mats.darkWood, varanda, mx, y, mz, { chamfer: 0.006 }));
+    const count = Math.floor(len / 0.14);
+    for (let k = 1; k < count; k++) {
+      const t = k / count;
+      statics.push(m.box(0.035, 0.75, 0.035, mats.darkWood, varanda, x0 + (x1 - x0) * t, 0.52, z0 + (z1 - z0) * t, { chamfer: 0.004 }));
+    }
+  };
+  const front = VARANDA.maxZ - 0.12;
+  rail(VARANDA.minX + 0.12, PORCH_STEPS.x0 - 0.1, front, front);
+  rail(PORCH_STEPS.x1 + 0.1, VARANDA.maxX - 0.12, front, front);
+  rail(VARANDA.minX + 0.12, VARANDA.minX + 0.12, VARANDA.minZ + 0.1, front);
+  rail(VARANDA.maxX - 0.12, VARANDA.maxX - 0.12, VARANDA.minZ + 0.1, front);
+  // degraus para o jardim
+  for (let s = 0; s < 3; s++) statics.push(m.box(PORCH_STEPS.x1 - PORCH_STEPS.x0 + 0.2, 0.17, 0.3, mats.stone, varanda, 0, -0.085 - s * 0.17, VARANDA.maxZ + 0.15 + s * 0.3, { chamfer: 0.006 }));
+  // lá fora: o chão do jardim no escuro
+  const ground = kit.phong({ color: 0x0e110c, shininess: 2, specular: 0x000000 });
+  statics.push(m.mesh(new T.PlaneGeometry(40, 30, 20, 15).rotateX(-Math.PI / 2), ground, varanda, 0, -0.51, VARANDA.maxZ + 15, { cast: false }));
+
+  return { copa, varanda, statics };
+}

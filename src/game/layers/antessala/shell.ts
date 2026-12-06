@@ -199,7 +199,7 @@ function glassLeaf(m: Maker, mats: ShellMaterials, leaf: THREE.Group, LW: number
  * aramado com a grade de barras chatas por fora e puxadores de tubo do lado da sala. Estática (vai para o lote). Lá
  * fora, o pátio pintado em código.
  */
-export function buildSouthDoor(m: Maker, mats: ShellMaterials, light: WindowLight): THREE.Group {
+export function buildSouthDoor(m: Maker, mats: ShellMaterials, light: WindowLight, open = false): THREE.Group {
   const { T, kit } = m;
   const root = new T.Group();
   root.name = "porta-sul";
@@ -214,11 +214,17 @@ export function buildSouthDoor(m: Maker, mats: ShellMaterials, light: WindowLigh
   const y0 = 0.018;
   const LH = top - JW - 0.004 - y0;
   for (const side of [-1, 1] as const) {
+    // aberta (o térreo do episódio): cada folha gira na dobradiça do lado de fora, abrindo para a varanda
+    const hinge = new T.Group();
+    hinge.position.set(side * (LW + 0.002), y0, -0.12);
+    hinge.rotation.y = open ? side * 1.7 : 0;
+    root.add(hinge);
     const leaf = new T.Group();
-    leaf.position.set(side * (LW / 2 + 0.002), y0, -0.12);
-    root.add(leaf);
+    leaf.position.set(-side * (LW / 2), 0, 0);
+    hinge.add(leaf);
     glassLeaf(m, mats, leaf, LW, LH, { bar: (-side) as -1 | 1, grille: true, handle: true });
   }
+  if (open) return root;
   // o pátio às costas: concreto molhado e a outra ala no escuro (plano de fundo, sem névoa)
   const patio = kit.basic({ map: m.tex(`patio-${light}`, tx.drawPatio(light), 256), fog: false });
   const back = m.mesh(new T.PlaneGeometry(16, 8), patio, root, 0, 1.6, -7.5, { cast: false, recv: false });
@@ -316,7 +322,7 @@ export function buildBasementOpening(m: Maker, mats: ShellMaterials): THREE.Grou
   // soleira de madeira, gasta no meio
   m.box(WALL_T + 0.02, 0.015, 2 * hw - 2 * JW, mats.darkWood, root, WALL_T / 2 - 0.01, 0.0075, 0, { chamfer: 0.003, uv: wood });
   // o escuro do outro lado
-  m.mesh(new T.BoxGeometry(0.3, top, 2 * hw), mats.dark, root, WALL_T + 0.15, top / 2, 0, { cast: false, recv: false }).name = "porao-escuro";
+  // (o escuro do outro lado saiu: agora o vão dá para a copa)
   return root;
 }
 

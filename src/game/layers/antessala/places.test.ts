@@ -9,6 +9,7 @@ import { pathBetween } from "../../world/places";
 import { placesWithinReach, REACH_FLOOR } from "../../world/reach";
 import { surfaceAt } from "../../world/surfaces";
 import type { GameCtx, Own } from "../types";
+import { HOTEL_COLLIDERS, HOTEL_GRAPH, HOTEL_SURFACES } from "./annex";
 import { antessalaLayer } from "./index";
 import {
   ANTESSALA_GRAPH,
@@ -195,9 +196,10 @@ async function load() {
 describe("antessala · a camada", () => {
   it("expõe a planta: lugares, colisão e superfícies", async () => {
     const { instance } = await load();
-    expect(instance.places).toBe(ANTESSALA_GRAPH);
-    expect(instance.colliders).toEqual(COLLIDERS);
-    expect(instance.surfaces).toEqual(SURFACES);
+    // o térreo do episódio (T2): a portaria com a copa e a varanda em volta
+    expect(instance.places).toBe(HOTEL_GRAPH);
+    expect(instance.colliders).toEqual(HOTEL_COLLIDERS);
+    expect(instance.surfaces).toEqual(HOTEL_SURFACES);
   });
 
   it("load não toca ctx.scene; enter anexa o grupo raiz e dispose solta", async () => {

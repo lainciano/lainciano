@@ -21,6 +21,7 @@ import {
   type WindowLight,
 } from "./places";
 import { buildBasementDoor, type BasementDoorParts } from "./models/basementDoor";
+import { buildAnnex } from "./annex.scene";
 import { buildCardReader, type CardReaderParts } from "./models/cardReader";
 import { buildClock, RELIC_SEAT, type ClockParts } from "./models/clock";
 import { buildRelic, RELIC, type RelicParts } from "./models/relic";
@@ -411,9 +412,11 @@ export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () 
   root.add(north.root);
   // as folhas abrem na B17: são `dynamic` (soltas do lote), com a luz assada na pose de repouso (`bakeAtRest` abaixo)
   toLot(north.root);
-  const south = buildSouthDoor(m, mats, o.light);
+  // o térreo do episódio: a porta do pátio fica aberta para a varanda, e a copa e a varanda são montadas em volta
+  const south = buildSouthDoor(m, mats, o.light, true);
   root.add(south);
   toLot(south);
+  for (const piece of buildAnnex(m, root, mats).statics) batch.add(piece);
   await step();
   const win = buildWindow(m, mats, o.light);
   root.add(win.root);
@@ -517,6 +520,8 @@ export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () 
   toLot(reader.root);
   const basementDoor = buildBasementDoor(m, mats);
   root.add(basementDoor.root);
+  // a porta de madeira agora leva à copa: fica aberta, encostada na parede da portaria
+  basementDoor.hinge.rotation.y = -1.75;
   await step();
   // o canto do estar (B12): tapete, sofá com a manta, mesinha, aquecedor, os pinos do shape e os All Star são estáticos (lote); o
   // rádio e a tábua do shape ficam soltos (a B16 pega um e vira o outro) com a luz fixa assada onde estão

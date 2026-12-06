@@ -33,7 +33,8 @@ import {
   RASCUNHO,
   QUADRO_ID,
 } from "./texts";
-import { ANTESSALA_GRAPH, FURNITURE_COLLIDERS, SOFA_FRONT, SOFA_SEATED_LOOK, SURFACES, WALL_COLLIDERS, windowLightAt, type WindowLight } from "./places";
+import { SOFA_FRONT, SOFA_SEATED_LOOK, windowLightAt, type WindowLight } from "./places";
+import { HOTEL_COLLIDERS, HOTEL_GRAPH, HOTEL_SURFACES } from "./annex";
 import { buildAntessalaScene } from "./scene";
 import { lightUpRoom } from "../hdLight";
 import { ANTESSALA_LIGHT, ANTESSALA_LIGHT_URL } from "./hd";
@@ -133,6 +134,8 @@ export const antessalaLayer: Layer = {
     await step();
     const built = await buildAntessalaScene(maker, root, step, { light: windowLightFor(search, new Date()), placeholders: placeholdersRequested(search), blockout: blockoutRequested(search), hd: !!ctx.hd });
     // Alta fidelidade: a luz assada da sala (lâmpada do balcão, luar da janela, aquecedor) no lugar das luzes do three.
+    // o fogareiro da copa (secundário 2) só acende com o café (T5)
+    if (ctx.hd) ctx.hd.light.uGroupS.value.z = 0;
     const light = ctx.hd ? await lightUpRoom(ctx.three, ctx.hd, root, own, signal, { prefix: "antessala", url: ANTESSALA_LIGHT_URL, spec: ANTESSALA_LIGHT }) : undefined;
     signal.throwIfAborted();
 
@@ -533,7 +536,7 @@ export const antessalaLayer: Layer = {
     const seatRest = parts.seat.position.clone();
     const instance: LayerInstance = {
       light,
-      places: ANTESSALA_GRAPH,
+      places: HOTEL_GRAPH,
       catalog: {
         docs: [carta, diario, livro, noteDoc],
         messages: (s) => {
@@ -542,8 +545,8 @@ export const antessalaLayer: Layer = {
           return [{ id: "bem-vindo", from: OBJETOS.smsFrom, at: OBJETOS.smsAt, text: BIBLIA.sms }, ...hints];
         },
       },
-      colliders: [...WALL_COLLIDERS, ...FURNITURE_COLLIDERS],
-      surfaces: SURFACES,
+      colliders: HOTEL_COLLIDERS,
+      surfaces: HOTEL_SURFACES,
       objects,
       phoneReady: (s) => readMain(s).phoneTaken,
       debug: { lockDigits: () => (padlock.wheels.parent ? visibleDigits(ctx.three, padlock.wheels, ctx.camera) : null) },
