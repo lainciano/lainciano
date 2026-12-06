@@ -96,7 +96,7 @@ export function solveGrip(sizes: readonly FingerSize[], tubeR: number, p: GripPa
     const bends: number[] = [];
     f.l.forEach((l, j) => {
       const r = f.r0 + ((f.r1 - f.r0) * (j + 0.5)) / 3;
-      const need = tubeR + r * 1.24 + 0.0006;
+      const need = tubeR + r * 1.06 + 0.0006;
       let bend = 0;
       for (let b = 0; b <= MAX_BEND[j]; b += 0.01) {
         const dir = rot(d0, k, total + b);

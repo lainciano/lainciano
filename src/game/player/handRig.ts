@@ -78,20 +78,33 @@ function bounds(points: Vec3[], pad: number): { min: Vec3; max: Vec3 } {
 }
 
 export type RightRig = {
+  /** Osso raiz da mão (o espaço da malha). */
   handR: THREE.Bone;
+  /** Osso do pulso (o eixo z dele aponta para o cotovelo); pode ser a própria raiz. */
   wrist: THREE.Bone;
+  /** Eixo local da falange ao longo do dedo e fator do comprimento (a esquerda vai em −z, a 86 %). */
+  along?: { axis: "x" | "-z"; scale: number };
+  /** Dorso de cada falange do polegar (sem isso: para fora do tubo da lanterna). */
+  thumbDorsal?: [Vec3, Vec3];
   fingers: THREE.Bone[][];
   fingerSizes: readonly FingerSize[];
-  thumb: { cmc: THREE.Vector3; base: THREE.Vector3; mid: THREE.Vector3; tip: THREE.Vector3; button: number; prox: THREE.Bone; dist: THREE.Bone };
+  thumb: { cmc: THREE.Vector3; base: THREE.Vector3; mid: THREE.Vector3; tip: THREE.Vector3; button: number; prox: THREE.Bone; dist: THREE.Bone; meta?: THREE.Bone };
   index: (b: THREE.Bone) => number;
   /** Referencial da mão no grip (origem no pulso; polegar, dedos, palma). */
   hand: { o: Vec3; x: Vec3; y: Vec3; z: Vec3 };
-  /** Raio (eixo z do grip) abaixo do qual a pele não entra. */
-  carve: number;
+  /** Raio (eixo z do grip) abaixo do qual a pele não entra (sem tubo: sem corte). */
+  carve?: number;
+  /** Triângulos depois da simplificação (padrão: `HAND_TRIANGLES`). */
+  triangles?: number;
 };
 
 /** Mão direita na lanterna. */
 export function sculptRight(T: typeof THREE, r: RightRig): SculptResult {
+  return sculptRig(T, r, "direita");
+}
+
+/** Qualquer mão a partir dos ossos na pose de ligação (a direita na lanterna, a esquerda solta). */
+export function sculptRig(T: typeof THREE, r: RightRig, name: string): SculptResult {
   r.handR.updateWorldMatrix(true, true);
   const fr = (b: THREE.Object3D) => boneFrame(T, r.handR, b);
   const id = r.index;
@@ -100,11 +113,12 @@ export function sculptRight(T: typeof THREE, r: RightRig): SculptResult {
 
   const digits: Digit[] = r.fingers.map((bones, fi) => {
     const f = r.fingerSizes[fi];
-    const rad = (k: number) => (f.r0 + ((f.r1 - f.r0) * k) / 3) * 1.24;
+    const rad = (k: number) => (f.r0 + ((f.r1 - f.r0) * k) / 3) * 1.06;
     bones.forEach((b, i) => link(b, i === 0 ? r.handR : bones[i - 1]));
     const segs: Seg[] = f.l.map((l, i) => {
       const a = fr(bones[i]);
-      const b = i < f.l.length - 1 ? fr(bones[i + 1]).o : v3.add(a.o, v3.scale(a.x, l));
+      const dir = r.along?.axis === "-z" ? v3.scale(a.z, -1) : a.x;
+      const b = i < f.l.length - 1 ? fr(bones[i + 1]).o : v3.add(a.o, v3.scale(dir, l * (r.along?.scale ?? 1)));
       return { a: a.o, b, ra: rad(i), rb: rad(i + 1), dorsal: a.y, bone: id(bones[i]) };
     });
     return { segs, cls: CLS_FINGER, nail: 1, knuckle: 1 };
@@ -114,12 +128,14 @@ export function sculptRight(T: typeof THREE, r: RightRig): SculptResult {
   const tm = r.thumb.mid.toArray() as Vec3;
   const tt = r.thumb.tip.toArray() as Vec3;
   const radial = (p: Vec3): Vec3 => v3.norm([p[0], p[1], 0]);
-  link(r.thumb.prox, r.handR);
+  link(r.thumb.prox, r.thumb.meta ?? r.handR);
+  if (r.thumb.meta) link(r.thumb.meta, r.handR);
   link(r.thumb.dist, r.thumb.prox);
+  const thumbDorsal = r.thumbDorsal ?? [radial(v3.lerp(tb, tm, 0.5)), [Math.cos(r.thumb.button), Math.sin(r.thumb.button), 0]];
   digits.push({
     segs: [
-      { a: tb, b: tm, ra: 0.0106, rb: 0.0094, dorsal: radial(v3.lerp(tb, tm, 0.5)), bone: id(r.thumb.prox) },
-      { a: tm, b: tt, ra: 0.0094, rb: 0.0083, dorsal: [Math.cos(r.thumb.button), Math.sin(r.thumb.button), 0], bone: id(r.thumb.dist) },
+      { a: tb, b: tm, ra: 0.0101, rb: 0.009, dorsal: thumbDorsal[0], bone: id(r.thumb.prox) },
+      { a: tm, b: tt, ra: 0.009, rb: 0.0081, dorsal: thumbDorsal[1], bone: id(r.thumb.dist) },
     ],
     cls: CLS_THUMB,
     nail: 1,
@@ -132,14 +148,14 @@ export function sculptRight(T: typeof THREE, r: RightRig): SculptResult {
   const K = digits.slice(0, 4).map((d) => d.segs[0].a);
   const W = H.o;
   const fore = fr(r.wrist).z;
-  link(r.wrist, r.handR);
+  if (r.wrist !== r.handR) link(r.wrist, r.handR);
   const back = v3.scale(H.z, -1);
   const hand = id(r.handR);
   const cmc = r.thumb.cmc.toArray() as Vec3;
   // metacarpos: do carpo (estreito, perto do pulso) a cada nó; mais grossos no indicador e no médio
   const carpal = [0.011, 0.0035, -0.0045, -0.0125].map((x) => hp(x, 0.016, -0.002));
   const palmSegs: Seg[] = K.map((k, i) => ({ a: carpal[i], b: k, ra: 0.0088, rb: [0.0098, 0.0101, 0.0094, 0.0084][i], dorsal: back, bone: hand }));
-  palmSegs.push({ a: cmc, b: tb, ra: 0.0112, rb: 0.0098, dorsal: v3.ortho(back, v3.norm(v3.sub(tb, cmc))), bone: id(r.thumb.prox) });
+  palmSegs.push({ a: cmc, b: tb, ra: 0.0112, rb: 0.0098, dorsal: v3.ortho(back, v3.norm(v3.sub(tb, cmc))), bone: id(r.thumb.meta ?? r.thumb.prox) });
   const forearm: Seg = { a: hp(0, 0.004, -0.001), b: v3.add(W, v3.scale(fore, 0.034)), ra: 0.0225, rb: 0.0245, dorsal: v3.ortho(back, fore), bone: id(r.wrist) };
   const thenarAxis = v3.norm(v3.sub(tb, cmc));
   const thenarUp = v3.ortho(back, thenarAxis);
@@ -167,13 +183,13 @@ export function sculptRight(T: typeof THREE, r: RightRig): SculptResult {
     ridges,
     limbs: [...palmSegs, forearm],
     back,
-    carve: { x: 0, y: 0, r: r.carve },
+    carve: r.carve === undefined ? undefined : { x: 0, y: 0, r: r.carve },
     parent: (b) => parent.get(b) ?? -1,
     min: box.min,
     max: box.max,
     cell: HAND_CELL,
-    triangles: HAND_TRIANGLES,
+    triangles: r.triangles ?? HAND_TRIANGLES,
     seed: 11,
   };
-  return toGeometry(T, spec, "direita");
+  return toGeometry(T, spec, name);
 }

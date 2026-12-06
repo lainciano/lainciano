@@ -86,8 +86,9 @@ describe("mãos · empunhadura (geometria)", () => {
     const { right, left } = hands.debug.rig().triangles;
     expect(right).toBeGreaterThan(12000);
     expect(right).toBeLessThanOrEqual(30000);
-    // as unhas em calota (B14) custam ~6 triângulos a mais cada: a esquerda passa de 980 para ~1000
-    expect(left).toBeLessThan(1100);
+    // a esquerda também é esculpida (F4), com metade do orçamento
+    expect(left).toBeGreaterThan(8000);
+    expect(left).toBeLessThanOrEqual(17000);
   });
 });
 
@@ -143,8 +144,8 @@ describe("mãos · malha com ossos (B14)", () => {
     let nearest = Infinity;
     const count = left.geometry.getAttribute("position").count;
     for (let i = 0; i < count; i++) nearest = Math.min(nearest, left.getVertexPosition(i, v).applyMatrix4(left.matrixWorld).distanceTo(tip));
-    // a ponta do polegar é uma esfera de raio 6,2 mm (× escala da mão): os vértices dela ficam a esse raio do centro
-    expect(nearest).toBeLessThan(0.0062 * 1.12 + 0.0005);
+    // a polpa do polegar esculpido tem raio 8,3 mm (× escala da mão), mais 1 mm da simplificação
+    expect(nearest).toBeLessThan(0.0083 * 1.12 + 0.001);
   });
 });
 
