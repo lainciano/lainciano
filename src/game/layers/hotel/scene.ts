@@ -3,6 +3,7 @@ import { createStaticBatch } from "../../render/batch";
 import type { HdKit } from "../../render/hdKit";
 import { buildCopa, type CopaParts } from "./pieces/copa";
 import { buildDesk, type DeskParts } from "./pieces/desk";
+import { buildPorch, type PorchParts } from "./pieces/porch";
 import { buildKeyBoard, buildTallClock, type KeyBoardParts, type TallClockParts } from "./pieces/walls";
 import { buildCeiling, buildFloor, buildLamp, buildSkirting, buildWalls, type Maker } from "../../render/kit";
 import { buildAnnex } from "../antessala/annex.scene";
@@ -43,6 +44,7 @@ export type HotelScene = {
   desk: DeskParts;
   keyBoard: KeyBoardParts;
   copa: CopaParts;
+  porch: PorchParts;
   clock: TallClockParts;
   coatRack: CoatRackParts;
   /** O lote da portaria ainda aberto: as peças do T3 entram nele antes do `finish`. */
@@ -88,6 +90,11 @@ export async function buildHotelScene(m: Maker, root: THREE.Group, step: () => P
   root.add(copaParts.root);
   for (const o of [copaParts.kettle, copaParts.flame, copaParts.wetMug, copaParts.cleanMug, copaParts.feed, copaParts.matches, copaParts.flashlight, copaParts.coffeeTin]) o.userData.interactive = true;
   copa.add(copaParts.root);
+  // as peças da varanda (T3)
+  const porch = buildPorch(m, m.kit as HdKit);
+  root.add(porch.root);
+  for (const o of [porch.chair, porch.ashtray, porch.bowl, porch.butt]) o.userData.interactive = true;
+  varanda.add(porch.root);
   await step();
 
   // balcão em L: o corpo vai para o lote; a gaveta e o cadeado ficam soltos (abrem)
@@ -151,6 +158,7 @@ export async function buildHotelScene(m: Maker, root: THREE.Group, step: () => P
     desk,
     keyBoard,
     copa: copaParts,
+    porch,
     clock,
     coatRack,
     addStatic: (obj) => batch.add(obj),
