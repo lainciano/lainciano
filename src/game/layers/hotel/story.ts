@@ -25,7 +25,7 @@ export const BUS_DOCS = {
       "",
       "No envelope: carimbo do correio de 2005. Selo de 2005.",
     ].join("\n"),
-    look: { tone: "#ddd2b6", seed: 2005, ruled: false, signature: "· V." },
+    look: { tone: "#ddd2b6", seed: 2005, ruled: false },
   } satisfies Doc,
   mapa: {
     id: "mapa-serra",

@@ -47,7 +47,6 @@ export const hotelLayer: Layer = {
     // o Vigia (T5c): modelo do T1 no degrau B, guiado pelo cérebro do episódio
     const dogRig = await createDogRig(ctx, own, root, { graph: HOTEL_PLACES, colliders: HOTEL_COLLIDERS, clockAt: { x: CLOCK_TALL.x, z: CLOCK_TALL.z } });
     signal.throwIfAborted();
-    const say = (text: string) => ctx.say({ text, kind: "sound" });
     const play = createHotelPlay(
       ctx,
       scene,
@@ -55,8 +54,10 @@ export const hotelLayer: Layer = {
         bark: () => {
           dogRig?.bark();
           ctx.audio.sfx("latido");
-          say(FALAS.latido);
+          play.say({ text: FALAS.latido, kind: "sound" });
         },
+        // o último cigarro (D11, emenda 5): a cena se monta por camadas: lugar × chuva × café × o cachorro
+        cigarette: (o) => cigaretteScene(o),
       },
       dogRig,
     );
@@ -66,12 +67,12 @@ export const hotelLayer: Layer = {
     root.add(bus.root);
     let lamp = 1;
     const prologue = createPrologue({
-      say: (text, kind, label) => ctx.say({ text, kind, label }),
+      say: (text, kind, label) => play.say({ text, kind, label }),
       fade: (v, s) => ctx.post.fade(v, s),
       weather: (w) => ctx.audio.weather(w),
       travel: (place) => {
         bus.light.visible = place.startsWith("onibus");
-        if (!place.startsWith("onibus")) play.prologueClock(false);
+        if (place === "varanda") play.prologueClock(false);
         ctx.travel?.(place);
       },
       sfx: (n) => ctx.audio.sfx(n),
@@ -79,6 +80,7 @@ export const hotelLayer: Layer = {
       bark: () => {
         dogRig?.bark();
         ctx.audio.sfx("latido");
+        play.say({ text: FALAS.latido, kind: "sound" });
       },
       done: () => {
         const s = ctx.save.get();
@@ -100,6 +102,37 @@ export const hotelLayer: Layer = {
         act: () => prologue.pull(),
       },
     );
+    // a cena do cigarro por camadas (spec §7, emenda 5): o que se ouve e o que o mundo faz; a completa (varanda, chuva,
+    // café, o Vigia confiando) baixa o resto do mundo por um tempo e ele deita encostado na cadeira
+    let hushFor = 0;
+    function cigaretteScene(o: { where: "portaria" | "copa" | "varanda"; rain: boolean; coffee: boolean; dog: boolean }) {
+      const lines: string[] = ["[o fósforo risca; a brasa acende]"];
+      if (o.where === "varanda") lines.push(o.rain ? "[a chuva no telhado da varanda]" : "[o vale escuro; as cigarras]");
+      else if (o.where === "copa") lines.push("[a fumaça sobe reta na luz da copa]");
+      else lines.push("[a fumaça sobe reta na luz do balcão]");
+      if (o.coffee) lines.push("[o café ainda quente na outra mão]");
+      if (o.dog) lines.push(o.where === "varanda" ? "[o Vigia deita encostado na cadeira]" : "[o Vigia olha a brasa]");
+      for (const text of lines) play.say({ text, kind: "sound" });
+      if (o.where === "varanda" && o.rain && o.coffee && o.dog) {
+        ctx.audio.hush(true);
+        hushFor = 40;
+      }
+    }
+    // pular o prólogo (spec §4: as cenas se pulam): segurar Enter por um segundo, sem rótulo
+    let enterHeld = -1;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== "Enter" && e.code !== "NumpadEnter") return;
+      if (e.type === "keydown" && !e.repeat && prologue.stage() !== "jogo") enterHeld = 0;
+      if (e.type === "keyup") enterHeld = -1;
+    };
+    if (typeof window !== "undefined") {
+      window.addEventListener("keydown", onKey);
+      window.addEventListener("keyup", onKey);
+      own.add(() => {
+        window.removeEventListener("keydown", onKey);
+        window.removeEventListener("keyup", onKey);
+      });
+    }
     // o fecho (spec §4, espinha: sem jardim alagado): a porta abre, escurece e vem o cartão; depois, continuar andando
     let ending = -1;
     let pendingPrologue: "prologo" | "onibus" | null = null;
@@ -138,6 +171,17 @@ export const hotelLayer: Layer = {
           if (pendingPrologue === "prologo") play.prologueClock(true);
           prologue.start(pendingPrologue);
           pendingPrologue = null;
+        }
+        if (hushFor > 0) {
+          hushFor -= dt;
+          if (hushFor <= 0) ctx.audio.hush(false);
+        }
+        if (enterHeld >= 0) {
+          enterHeld += dt;
+          if (enterHeld >= 1) {
+            enterHeld = -1;
+            prologue.skip();
+          }
         }
         prologue.update(dt);
         bus.road.offset.x = (t * 0.35) % 1;

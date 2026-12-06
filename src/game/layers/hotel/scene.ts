@@ -57,6 +57,11 @@ export type HotelScene = {
   pack: PackParts;
   clock: TallClockParts;
   coatRack: CoatRackParts;
+  /**
+   * Caixas de acerto invisíveis das peças que foram para o lote estático (a malha delas some no `finish`): o filtro, o
+   * casaco do cabideiro, o tronco do relógio (o pêndulo e a chave 12), o quadro de chaves e o corpo da secretária.
+   */
+  hits: { filter: THREE.Mesh; coat: THREE.Mesh; clock: THREE.Mesh; keyBoard: THREE.Mesh; machine: THREE.Mesh };
   /** O lote da portaria ainda aberto: as peças do T3 entram nele antes do `finish`. */
   addStatic(obj: THREE.Object3D): void;
   finish(): void;
@@ -184,7 +189,37 @@ export async function buildHotelScene(m: Maker, root: THREE.Group, step: () => P
   batch.add(pose(buildCorkboard(m).root, CORKBOARD_AT));
   await step();
 
+  // caixas de acerto: medidas na pose final, antes de o lote levar as malhas
+  const hitMat = m.own(new m.T.MeshBasicMaterial({ visible: false }));
+  const hitFor = (name: string, obj: THREE.Object3D | null | undefined, pad = 0.02, shrink?: { y0?: number; y1?: number }) => {
+    const box = new m.T.Box3();
+    if (obj) {
+      obj.updateWorldMatrix(true, true);
+      box.setFromObject(obj);
+    }
+    if (shrink?.y0 !== undefined) box.min.y = Math.max(box.min.y, shrink.y0);
+    if (shrink?.y1 !== undefined) box.max.y = Math.min(box.max.y, shrink.y1);
+    const size = box.getSize(new m.T.Vector3()).addScalar(pad * 2);
+    const hit = new m.T.Mesh(m.own(new m.T.BoxGeometry(Math.max(size.x, 0.05), Math.max(size.y, 0.05), Math.max(size.z, 0.05))), hitMat);
+    box.getCenter(hit.position);
+    hit.name = `alvo:${name}`;
+    hit.userData.lit = false;
+    hit.userData.dynamic = true;
+    root.add(hit);
+    return hit;
+  };
+  const hits = {
+    filter: hitFor("filtro", copaParts.filter),
+    // o casaco: a metade de cima do cabideiro (o pé fica de fora)
+    coat: hitFor("casaco", coatRack.root, 0.02, { y0: 0.9 }),
+    // o tronco do relógio, onde ficam o pêndulo e a chave
+    clock: hitFor("relogio", clock.root, 0.02, { y0: 0.35, y1: 1.55 }),
+    keyBoard: hitFor("quadro-chaves", keyBoard.root, 0.01),
+    machine: hitFor("secretaria", desk.root.getObjectByName("secretaria")),
+  };
+
   return {
+    hits,
     mats,
     lampPivot: pivot,
     northLeaves: north.leaves,

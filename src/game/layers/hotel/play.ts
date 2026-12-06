@@ -1,13 +1,13 @@
 import { rotationForDigit, STEP, WHEELS } from "../antessala/models/padlock";
 import { COUNTER_DRAWER, PADLOCK_AT } from "../antessala/models/counter";
-import type { ActApi, Doc, FocusApi, FocusPanel, FocusPiece, GameCtx, InteractiveObject } from "../types";
+import type { ActApi, Doc, FocusApi, FocusPanel, FocusPiece, GameCtx, InteractiveObject, Line } from "../types";
 import type { SaveV1 } from "../../save/schema";
 import { nextUnseen, readEp1, reduceEp1, type CoffeeStep, type Ep1Action, type Ep1Effect, type Ep1State } from "./episode";
 import { FACT_PLACE } from "./dog";
 import { HOTEL_PLACES } from "./places";
 import { reservationDraw } from "./pieces/desk";
 import type { HotelScene } from "./scene";
-import { BILHETE_GAVETA, CARTAO_MESTRA, CARTAO_REGISTRO, FALAS, MENSAGENS, RESERVA, RONDAS, VERBOS } from "./texts";
+import { BILHETE_GAVETA, CARTAO_MESTRA, CARTAO_REGISTRO, FALAS, MENSAGENS, PLAQUETA, RESERVA, RONDAS, VERBOS } from "./texts";
 
 /**
  * O jogo do Episódio 1 na camada `hotel` (T5b): os objetos interativos, o despacho do redutor (`episode.ts`) e o estado
@@ -102,7 +102,7 @@ function guestbookDoc(s: Ep1State, sign: (name: string, face: string | null) => 
   return {
     id: "livro-hospedes",
     title: "livro de hóspedes",
-    text: ["noite · nome · quarto · retrato", "", "— · Sr. e Sra. Avelar · 7 · (rabiscado)", "— · Dr. Nonato · 3 · (uma foto 3×4 arrancada)", "— · ilegível · 9 · —", "", s.name ? `esta noite · ${s.name} · 12` : "esta noite · ______ · 12"].join("\n"),
+    text: ["noite · nome · quarto · retrato", "", "— · Sr. e Sra. Avelar · 7 · (rabiscado)", "— · Dr. Nonato · 3 · (uma foto 3×4 arrancada)", "— · ilegível · 9 · —", "— · hóspede 0451 · 12 · (a letra é a mesma desta caneta)", "", s.name ? `esta noite · ${s.name} · 12` : "esta noite · ______ · 12"].join("\n"),
     look: { tone: "#e3d9c1", seed: 451, ruled: true },
     form: { kind: "guestbook", name: s.name, sign },
   };
@@ -112,7 +112,18 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
   let endHook: (() => void) | null = null;
   const { padlock, drawer, drawerContents, clock, keyBoard, desk, copa, porch, pack, lockPieces, lockShackle } = scene;
   const reduced = () => ctx.reducedMotion?.() ?? false;
-  const speak = (api: Pick<ActApi, "say">, text: string) => api.say({ text, kind: text.startsWith("[") ? "sound" : "speech" });
+  // Legendas do episódio em fila (achado do beta tester: o relógio voltando soltava tique, latido e cigarras no mesmo
+  // quadro e só a última aparecia). Uma sai na hora se a fila está livre; as outras esperam a anterior ser lida.
+  const captions: Line[] = [];
+  let captionWait = 0;
+  const readTime = (l: Line) => Math.min(6, 1.4 + l.text.length / 22);
+  const say = (line: Line) => {
+    if (captions.length === 0 && captionWait <= 0) {
+      ctx.say(line);
+      captionWait = readTime(line);
+    } else captions.push(line);
+  };
+  const speak = (_api: unknown, text: string) => say({ text, kind: text.startsWith("[") ? "sound" : "speech" });
   const sfx = (api: Pick<ActApi, "sfx">, name: string) => api.sfx(SFX_OF[name] ?? name);
 
   // --- estado visual
@@ -225,7 +236,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
       case "message": {
         api.sfx("fita");
         const m = MENSAGENS.find((x) => x.id === e.id);
-        if (m) api.say({ text: m.text, kind: "speech", label: "secretária" });
+        if (m) say({ text: m.text, kind: "speech", label: "secretária" });
         return;
       }
       case "cigarette":
@@ -308,10 +319,9 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
     obj({
       id: "secretaria",
       place: "balcao",
-      roots: [desk.machineLed, ...desk.machineReels],
+      roots: [scene.hits.machine],
       material: "metal",
       verb: (s) => (ep(s).tape >= MENSAGENS.length ? VERBOS.voltar : VERBOS.ouvir),
-      hold: (s) => (ep(s).tape > 0 && ep(s).tape < MENSAGENS.length ? { seconds: 0.8, verb: VERBOS.voltar } : undefined),
       act: (api) => {
         const s = ep(api.save.get());
         dispatch(api, s.tape >= MENSAGENS.length ? { type: "rewind" } : { type: "tape" });
@@ -364,13 +374,12 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
     obj({
       id: "quadro-chaves",
       place: "quadro-chaves",
-      roots: [keyBoard.root],
+      roots: [scene.hits.keyBoard],
       material: "madeira",
       verb: () => `${VERBOS.olhar} o quadro de chaves`,
       act: (api) => {
         dispatch(api, { type: "look", fact: "gancho12" });
         dispatch(api, { type: "look", fact: "mestra" });
-        speak(api, FALAS.ganchoLimpo);
         api.read(docs.mestra);
       },
     }),
@@ -402,7 +411,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
     obj({
       id: "relogio",
       place: "relogio",
-      roots: [clock.root],
+      roots: [scene.hits.clock, clock.door, clock.pendulum],
       material: "madeira",
       verb: (s) => {
         const e = ep(s);
@@ -413,7 +422,6 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
         const e = ep(api.save.get());
         if (e.key12) return speak(api, FALAS.tique);
         if (!e.hatch) {
-          if (!e.seen.includes("relogio")) speak(api, FALAS.relogioParado);
           const next = dispatch(api, { type: "open-hatch" });
           if (next.hatch) openHatch(true);
           return;
@@ -432,7 +440,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
     obj({
       id: "filtro",
       place: "copa-filtro",
-      roots: [copa.filter],
+      roots: [scene.hits.filter],
       material: "ceramica",
       verb: (s) => (ep(s).coffee === "nada" ? `${VERBOS.encher} a chaleira` : ep(s).water ? "a caneca está cheia" : `${VERBOS.encher} a caneca`),
       act: (api) => {
@@ -443,29 +451,37 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
     obj({
       id: "fogareiro",
       place: "copa-fogareiro",
-      roots: [copa.kettle, copa.matches, copa.coffeeTin],
+      roots: [copa.kettle, copa.coffeeTin],
       material: "metal",
       verb: (s) => {
         const e = ep(s);
-        if (e.pack === "mao" && e.coffee !== "nada" && e.coffee !== "chaleira") return FALAS.acenderAgora;
         return (
           ({ nada: "olhar o fogareiro", chaleira: "riscar o fósforo", fosforo: "acender o fogareiro", fogo: "esperar a água", cantou: "pôr o pó", po: VERBOS.coar, coado: `${VERBOS.pegar} a caneca`, caneca: VERBOS.beber, bebido: "olhar o fogareiro" } as const)[e.coffee]
         );
       },
-      hold: (s) => {
-        const e = ep(s);
-        if (e.pack === "mao" && e.coffee !== "nada" && e.coffee !== "chaleira") return { seconds: 1.2, verb: FALAS.acenderAgora };
-        return e.coffee === "po" ? { seconds: 2.5, verb: VERBOS.coar } : undefined;
-      },
+      hold: (s) => (ep(s).coffee === "po" ? { seconds: 2.5, verb: VERBOS.coar } : undefined),
       act: (api) => {
         const e = ep(api.save.get());
-        if (e.pack === "mao" && e.coffee !== "nada" && e.coffee !== "chaleira") return void dispatch(api, { type: "light", where: "copa" });
         const steps: Partial<Record<Ep1State["coffee"], CoffeeStep>> = { chaleira: "match", fosforo: "stove", cantou: "grounds", po: "pour", coado: "mug", caneca: "drink" };
         const step = steps[e.coffee];
         if (step) {
           dispatch(api, { type: "coffee", step });
           if (step === "stove") anim.kettle = KETTLE_S;
         }
+      },
+    }),
+    obj({
+      // o último cigarro na copa: os fósforos ao lado do fogareiro (separado do café, que não trava com o maço na mão)
+      id: "fosforos",
+      place: "copa-fogareiro",
+      roots: [copa.matches],
+      material: "papel",
+      verb: (s) => (ep(s).pack === "mao" ? FALAS.acenderAgora : "olhar os fósforos"),
+      hold: (s) => (ep(s).pack === "mao" ? { seconds: 1.2, verb: FALAS.acenderAgora } : undefined),
+      act: (api) => {
+        if (ep(api.save.get()).pack !== "mao") return;
+        // o fósforo é o fogo: risca na hora, mesmo sem o café
+        dispatch(api, { type: "light", where: "copa", fire: true });
       },
     }),
     obj({
@@ -479,7 +495,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
     obj({
       id: "casaco",
       place: "cabideiro",
-      roots: [scene.coatRack.root],
+      roots: [scene.hits.coat],
       material: "tecido",
       verb: (s) => (ep(s).pack === "casaco" ? `${VERBOS.pegar} o maço` : `${VERBOS.olhar} o casaco`),
       act: (api) => void dispatch(api, { type: "take-pack" }),
@@ -521,7 +537,11 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
       act: (api) => {
         const e = ep(api.save.get());
         if (e.trust >= 2) dispatch(api, { type: "look", fact: "coleira" });
-        if (e.trust === 3 && !e.master) return void dispatch(api, { type: "take-master" });
+        if (e.trust === 3 && !e.master) {
+          dispatch(api, { type: "take-master" });
+          // de perto, a plaqueta da coleira corrige quem pensava no homem (§5.3)
+          return api.read({ id: "plaqueta", title: "a plaqueta da coleira", text: PLAQUETA, look: { tone: "#b9a77a", seed: 7, ruled: false } });
+        }
         if (e.trust === 3) return api.sfx("wind");
         const fact = nextUnseen(e);
         if (fact) dog.call(fact, e.trust, placeAt(FACT_PLACE[fact] ?? ""));
@@ -547,7 +567,15 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
       ctx.audio.weather(s.rain ? "chuva" : s.clock ? "silencio" : "cigarras");
       showState(s);
     },
+    /** A fila de legendas (o prólogo e a camada também falam por ela). */
+    say,
     update(dt: number, t: number) {
+      captionWait -= dt;
+      if (captionWait <= 0 && captions.length > 0) {
+        const next = captions.shift()!;
+        ctx.say(next);
+        captionWait = readTime(next);
+      }
       // cadeado: as rodas giram até o dígito (suave; corte com movimento reduzido)
       let turning = false;
       for (let i = 0; i < wheelAngle.length; i++) {

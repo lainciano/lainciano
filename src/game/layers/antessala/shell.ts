@@ -123,7 +123,8 @@ export function buildNorthDoor(m: Maker, mats: ShellMaterials): { root: THREE.Gr
   root.add(beyond);
   // sem luz própria (o assado leria as normais de fora da caixa): a tinta escura basta. A caixa é virada do avesso
   // na geometria (escala −1 inverte o giro dos triângulos), não pelo `side`: o mesmo programa dos planos de fundo.
-  const corridor = kit.basic({ map: m.tex("corredor", tx.drawCorridor, 64), color: 0x5a5a5a, fog: false });
+  // escuro de verdade (na alta fidelidade o "basic" vira emissivo: a cor é o brilho; o saguão é escuro, §4)
+  const corridor = kit.basic({ map: m.tex("corredor", tx.drawCorridor, 64), color: 0x121212, fog: false });
   const CW = 2 * half;
   const CD = 4.6;
   const hall = new T.BoxGeometry(CW, 2.45, CD, 2, 4, 10);

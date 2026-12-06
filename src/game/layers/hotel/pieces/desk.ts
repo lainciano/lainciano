@@ -3,6 +3,7 @@ import type { HdKit } from "../../../render/hdKit";
 import type { Maker } from "../../../render/kit";
 import { mulberry, type Draw } from "../../../render/paint";
 
+import { RONDAS } from "../texts";
 /**
  * O canto do balcão (spec do episódio §2, ficha de gesto do T3): o Vigia passou a noite aqui. O monitor de tubo foi
  * virado para quem chega (a reserva na tela), o cartão ainda está preso no picote da impressora, a campainha foi
@@ -98,9 +99,13 @@ const drawLogbook: Draw = (g, w, h) => {
   }
   g.fillStyle = "#24304a";
   g.font = `italic ${h / 26}px "Segoe Script", "Comic Sans MS", cursive`;
-  const lines = ["22:10 ronda. tudo trancado.", "23:40 o Vigia latiu p/ a alameda.", "01:15 enchi a tigela do Vigia.", "02:30 a cota subiu 40 cm.", "03:05 o Vigia não quis entrar.", "03:50 café.", "04:20 deixei o quarto 12 pronto.", "04:44."];
-  lines.forEach((t, i) => g.fillText(t, (i < 4 ? 0.04 : 0.54) * w + r() * 3, h * (0.18 + (i % 4) * 0.2)));
+  // a página aberta: a 6ª noite à esquerda e a 7ª à direita, o mesmo texto do livro no leitor (`texts.ts`, RONDAS)
+  const six = RONDAS[5].lines;
+  const seven = RONDAS[6].lines;
+  six.forEach((t, i) => g.fillText(t, 0.04 * w + r() * 3, h * (0.18 + i * 0.2)));
+  seven.forEach((t, i) => g.fillText(t, 0.54 * w + r() * 3, h * (0.18 + i * 0.2)));
   g.font = `bold ${h / 20}px Georgia, serif`;
+  g.fillText("6ª noite", w * 0.06, h * 0.08);
   g.fillText("7ª noite", w * 0.56, h * 0.08);
 };
 

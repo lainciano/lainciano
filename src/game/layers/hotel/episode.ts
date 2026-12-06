@@ -86,7 +86,7 @@ export type Ep1Action =
   | { type: "draw-face" }
   | { type: "coffee"; step: CoffeeStep }
   | { type: "take-pack" }
-  | { type: "light"; where: "portaria" | "copa" | "varanda" }
+  | { type: "light"; where: "portaria" | "copa" | "varanda"; fire?: boolean }
   | { type: "tape" }
   | { type: "rewind" };
 
@@ -194,7 +194,7 @@ export function reduceEp1(s: Ep1State, a: Ep1Action): R {
       return s.pack === "casaco" ? { state: { ...s, pack: "mao" }, effects: [{ type: "item", add: "cigarro" }] } : same(s);
     case "light": {
       if (s.pack !== "mao") return same(s);
-      if (!hasFire(s)) return { state: s, effects: [{ type: "say", text: FALAS.semFogo }] };
+      if (!a.fire && !hasFire(s)) return { state: s, effects: [{ type: "say", text: FALAS.semFogo }] };
       return {
         state: { ...s, pack: "aceso" },
         effects: [{ type: "item", remove: "cigarro" }, { type: "cigarette", where: a.where, rain: s.rain, coffee: s.coffee === "caneca", dog: s.trust === 3 }],

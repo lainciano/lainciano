@@ -137,7 +137,8 @@ test("o Vigia: com a tigela cheia e a pessoa no balcão, ele vai beber sozinho, 
     c.gameAct({ type: "pour-bowl" });
   });
   await expect.poll(async () => (await dog())?.trust, { timeout: 150_000 }).toBeGreaterThanOrEqual(1);
-  await expect.poll(async () => (await dog())?.dog?.goal, { timeout: 30_000 }).toBe("entrada");
+  // depois de beber ele espera na soleira, ou já vem visitar quem está parada no balcão (confiança 1 → 2)
+  await expect.poll(async () => (await dog())?.dog?.goal, { timeout: 30_000 }).toMatch(/^(entrada|balcao)$/);
 });
 
 test("prólogo, horas antes: no ônibus a carta abre; depois da ponte a cordinha desce certo; o motorista fala e a pessoa chega à varanda", async ({ page }, testInfo) => {
@@ -203,4 +204,52 @@ test("livro de hóspedes: escrever o nome e assinar; a tela de reservas passa a 
   await readAndClose(page, "nome: Lain");
   await use(page, "computador", "sentar ao computador");
   await expect(page.getByRole("dialog", { name: "pausa" })).toBeVisible({ timeout: 30_000 });
+});
+
+test("beta: filtro → caneca → tigela pela mira; casaco dá o maço; os fósforos acendem o último cigarro (cena por camadas)", async ({ page }, testInfo) => {
+  await lightGame(page, testInfo, { place: "copa-filtro" });
+  await openAt(page, "copa-filtro");
+  // o 1º uso do filtro enche a chaleira; o 2º, a caneca
+  await use(page, "filtro", "encher a chaleira");
+  await expect.poll(async () => ((await game(page)) as unknown as { coffee: string })?.coffee, { timeout: 30_000 }).toBe("chaleira");
+  await use(page, "filtro", "encher a caneca");
+  await expect.poll(async () => ((await game(page)) as unknown as { water: boolean })?.water, { timeout: 30_000 }).toBe(true);
+  await page.keyboard.press("KeyL");
+  await page.locator("[data-game-places]").getByRole("button", { name: "o cabideiro" }).click();
+  await expect.poll(() => cripta(page).then((c) => c?.place ?? null), { timeout: 90_000 }).toBe("cabideiro");
+  await use(page, "casaco", "pegar o maço");
+  await expect.poll(async () => ((await game(page)) as unknown as { pack: string })?.pack, { timeout: 30_000 }).toBe("mao");
+  await page.keyboard.press("KeyL");
+  await page.locator("[data-game-places]").getByRole("button", { name: "a varanda", exact: true }).click();
+  await expect.poll(() => cripta(page).then((c) => c?.place ?? null), { timeout: 90_000 }).toBe("varanda");
+  await use(page, "tigela", "despejar a água");
+  await expect.poll(async () => ((await game(page)) as unknown as { bowl: boolean })?.bowl, { timeout: 30_000 }).toBe(true);
+});
+
+test("beta: a secretária toca as três mensagens apertando E e a última volta a fita; o quadro de chaves e o relógio se miram", async ({ page }, testInfo) => {
+  await lightGame(page, testInfo, { place: "balcao" });
+  await openAt(page, "balcao");
+  for (let i = 1; i <= 3; i++) {
+    await use(page, "secretaria", "ouvir");
+    await expect.poll(async () => (await game(page))?.tape, { timeout: 30_000 }).toBe(i);
+    await page.waitForTimeout(500);
+  }
+  await use(page, "secretaria", "voltar a fita");
+  await expect.poll(async () => (await game(page))?.tape, { timeout: 30_000 }).toBe(0);
+  await page.keyboard.press("KeyL");
+  await page.locator("[data-game-places]").getByRole("button", { name: "o quadro de chaves" }).click();
+  await expect.poll(() => cripta(page).then((c) => c?.place ?? null), { timeout: 90_000 }).toBe("quadro-chaves");
+  await use(page, "quadro-chaves", "olhar o quadro de chaves");
+  await readAndClose(page, "fica com o Vigia");
+});
+
+test("beta: o prólogo começa na portaria (não na varanda) e segurar Enter pula para a varanda", async ({ page }, testInfo) => {
+  await lightGame(page, testInfo, { place: "varanda", flags: {} });
+  await page.goto("/?jogo=1&debug=1");
+  await page.waitForLoadState("networkidle");
+  await expect.poll(() => cripta(page).then((c) => c?.place ?? null), { timeout: 90_000 }).toBe("centro");
+  await page.keyboard.down("Enter");
+  await expect.poll(() => cripta(page).then((c) => c?.place ?? null), { timeout: 60_000 }).toBe("varanda");
+  await page.keyboard.up("Enter");
+  await expect.poll(async () => ((await game(page)) as unknown as { prologue: string })?.prologue, { timeout: 20_000 }).toBe("jogo");
 });

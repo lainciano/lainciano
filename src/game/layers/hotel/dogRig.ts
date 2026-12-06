@@ -37,11 +37,12 @@ export async function createDogRig(ctx: GameCtx, own: Own, root: THREE.Group, o:
     const p = o.graph.places[id];
     if (!p) return { x: 0, z: 0 };
     const side = { x: -p.face.z, z: p.face.x };
-    for (const [f, s] of [[0.8, 0.35], [0.6, -0.5], [0.3, 0.7], [0.3, -0.7], [0, 0]] as const) {
+    // nunca no ponto da pessoa (achado do beta tester): os candidatos ficam a ≥ 0,6 m; o último recua meio metro
+    for (const [f, s] of [[0.8, 0.35], [0.6, -0.5], [0.3, 0.7], [0.3, -0.7], [1.0, 0], [-0.5, 0.6], [-0.5, -0.6], [-0.7, 0]] as const) {
       const c = { x: p.x + p.face.x * f + side.x * s, z: p.z + p.face.z * f + side.z * s };
       if (isFree(c, DOG_R, o.colliders, NO_BOUNDS)) return c;
     }
-    return { x: p.x, z: p.z };
+    return { x: p.x - p.face.x * 0.7, z: p.z - p.face.z * 0.7 };
   };
 
   let at = DOG_HOME;
@@ -81,8 +82,13 @@ export async function createDogRig(ctx: GameCtx, own: Own, root: THREE.Group, o:
       // anda só longe da câmera ou fora da vista (degrau B: de perto as patas não convencem)
       ctx.camera.getWorldPosition(eye);
       const distance = eye.distanceTo(rig.position);
+      // visto ou não só pelo ângulo no chão (achado do beta tester: quem olha o tampo do balcão "via" o cachorro no chão)
       ctx.camera.getWorldDirection(look);
-      tmp.copy(rig.position).sub(eye).normalize();
+      look.y = 0;
+      look.normalize();
+      tmp.copy(rig.position).sub(eye);
+      tmp.y = 0;
+      tmp.normalize();
       const unseen = look.dot(tmp) < 0.35;
       let speed = 0;
       if (path.length > 0 && (distance > FAR || unseen)) {

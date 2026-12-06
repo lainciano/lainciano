@@ -125,6 +125,13 @@ describe("episódio 1 · café, cigarro, livro, fita", () => {
     expect(run([{ type: "take-pack" }], lit.s).s.pack).toBe("aceso");
   });
 
+  it("os fósforos da copa são o fogo: acender por eles não precisa do café; sem maço na mão não acende", () => {
+    expect(run([{ type: "light", where: "copa", fire: true }]).s.pack).toBe("casaco");
+    const { s, effects } = run([{ type: "take-pack" }, { type: "light", where: "copa", fire: true }]);
+    expect(s.pack).toBe("aceso");
+    expect(effects).toContainEqual({ type: "cigarette", where: "copa", rain: false, coffee: false, dog: false });
+  });
+
   it("escrever o nome muda a reserva (Observador); o rosto fica marcado", () => {
     const { s, effects } = run([{ type: "write-name", name: "  Lain  " }, { type: "draw-face" }]);
     expect(s.name).toBe("Lain");

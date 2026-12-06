@@ -25,6 +25,7 @@ describe("prólogo 04:43 (espinha: portaria escura, a voz, o relógio, o apagão
     const p = createPrologue(fxs);
     p.start();
     expect(log[0]).toBe(`lamp:${PROLOGUE.lamp}`);
+    expect(log).toContain(`travel:${PROLOGUE.place}`);
     run(p, PROLOGUE.blackout + 0.5);
     expect(log.some((l) => l.startsWith("say:speech:Se você está ouvindo"))).toBe(true);
     expect(log).toContain("bark");

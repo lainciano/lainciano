@@ -7,7 +7,7 @@ import { MENSAGENS } from "./texts";
  * tempo pura: os efeitos chegam por `PrologueFx` (a camada liga à cena, à voz e ao fade). Texto em RASCUNHO.
  */
 
-export const PROLOGUE = { lamp: 0.3, voiceAt: 2.5, barkAt: 26, blackout: 44, titleAt: 46.5, beforeAt: 50, busAt: 52.5 } as const;
+export const PROLOGUE = { place: "centro", lamp: 0.3, voiceAt: 2.5, barkAt: 26, blackout: 44, titleAt: 46.5, beforeAt: 50, busAt: 52.5 } as const;
 /** Segundos dentro do ônibus: a ponte passa, a placa passa logo depois; a janela certa para puxar; o fim da linha. */
 export const BUS = { seat: "onibus-banco", bridge: 40, sign: 46, window: [40, 62] as const, end: 110 } as const;
 
@@ -60,6 +60,8 @@ export function createPrologue(fx: PrologueFx) {
       leaving = null;
       if (from === "prologo") {
         fx.lamp(PROLOGUE.lamp);
+        // a portaria às 04:43, no meio da sala (o save novo nasceria na varanda)
+        fx.travel(PROLOGUE.place);
         fx.weather("chuva");
       } else {
         fx.travel(BUS.seat);

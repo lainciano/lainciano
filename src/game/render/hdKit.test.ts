@@ -46,6 +46,12 @@ describe("compatível com as peças antigas", () => {
     expect(twin.map).toBe(tex);
     expect(twin.userData.surface).toEqual({ lit: true, baked: true });
   });
+  it("basic sem escrita de cor (o corpo de sombra do jogador) continua sem escrever cor", () => {
+    const m = kit().basic({ colorWrite: false, depthWrite: false });
+    expect(m.colorWrite).toBe(false);
+    expect(m.depthWrite).toBe(false);
+  });
+
   it("basic opaco vira emissivo sem luz; transparente continua Basic", () => {
     const k = kit();
     const a = k.basic({ color: 0xff0000 }) as THREE.MeshStandardMaterial;

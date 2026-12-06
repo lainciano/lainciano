@@ -35,7 +35,7 @@ const colorOf = (three: typeof THREE, v: unknown, fallback: number): THREE.Color
   v === undefined || v === null ? legacyColor(three, fallback) : typeof v === "number" || typeof v === "string" ? legacyColor(three, v) : (v as THREE.Color).clone();
 
 /** Propriedades de `Material` que passam como estão do pedido antigo ao material novo. */
-const PASS = ["side", "transparent", "opacity", "depthWrite", "depthTest", "polygonOffset", "polygonOffsetFactor", "polygonOffsetUnits", "alphaTest", "vertexColors", "name", "toneMapped", "visible"] as const;
+const PASS = ["side", "transparent", "opacity", "depthWrite", "depthTest", "colorWrite", "polygonOffset", "polygonOffsetFactor", "polygonOffsetUnits", "alphaTest", "vertexColors", "name", "toneMapped", "visible"] as const;
 const MAPS = ["map", "normalMap", "normalScale", "bumpMap", "bumpScale", "emissiveMap", "alphaMap", "aoMap", "aoMapIntensity", "flatShading"] as const;
 
 export function createHdKit(three: typeof THREE, light: LightUniforms): HdKit {
