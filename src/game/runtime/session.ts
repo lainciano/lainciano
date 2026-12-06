@@ -350,15 +350,12 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     },
     save.get().settings,
   );
-  /** Celular (T11): mesma pilha; o Arquivo reabre o que já foi lido (`flags["lido:<id>"]`). */
+  /** Menu de pausa (o do celular, sem o aparelho; T4): mesma pilha; o Arquivo reabre o que já foi lido (`flags["lido:<id>"]`). */
   const phone = createPhoneFlow({
     panels,
     ui: { ...ui, phone: panelUi.phone },
     arrived: () => interaction?.arrived(),
     save,
-    three: eng.three,
-    camera: eng.camera,
-    host,
     player: () => player,
     input: () => input,
     layer: () => runner?.current() ?? null,
@@ -629,16 +626,12 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     if (lost) return;
     ui.status("live");
     mark("live"); // sala na tela e entrada ligada: o 1º input útil
-    // Ocioso: o celular nasce e o programa dele compila antes da 1ª abertura (Tab não engasga).
+    // Ocioso: os programas que faltam compilam antes do 1º gesto (nada engasga na 1ª vez).
     const warm = () => {
       if (disposed || !player) return;
-      let ready: Promise<void> = Promise.resolve();
-      player.hands.preparePhone(() => {
-        ready = eng.precompile();
-      });
-      ready.then(
-        () => mark("warm"), // celular construído e programas compilados: a memória da GPU assentou
-        (error: unknown) => console.error("[jogo] o celular não pré-compilou", error),
+      eng.precompile().then(
+        () => mark("warm"), // programas compilados: a memória da GPU assentou
+        (error: unknown) => console.error("[jogo] a pré-compilação falhou", error),
       );
     };
     if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(warm, { timeout: 3000 });
@@ -705,7 +698,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
                 panels: panels.stack.size(),
                 mode: mode(),
                 examine: examine.state(),
-                phone: { open: phone.state() !== null, screen: phone.state()?.screen ?? null, index: phone.state()?.index ?? 0, detail: phone.state()?.detail ?? null, rect: phone.rect() },
+                phone: { open: phone.state() !== null, screen: phone.state()?.screen ?? null, index: phone.state()?.index ?? 0, detail: phone.state()?.detail ?? null },
                 reader: { open: reader.view() !== null, id: reader.view()?.doc.id ?? null, clean: reader.view()?.clean ?? false, returnTo: reader.view()?.returnTo ?? null },
                 cameraChildren: eng.camera.children.length,
               }
@@ -774,8 +767,6 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
         hintsOptional?.update(dt, hintClockRuns(mode(), gate.frozen()));
         noteMemory(dt);
         if (player) inviteRotate();
-        // rede de segurança: um passo da fila que fechou o celular (fora de gesto) ainda sincroniza a entrada
-        if (phone.frame().emptied) input?.panelClosed();
       }),
     );
     if (standaloneShot(search)) {

@@ -702,7 +702,7 @@
   }
 }
 
-/* ---------- Celular de 2005 (T11, protótipo 7 `.phone`/`.lcd-*`): LCD de DOM por cima da tela do modelo 3D ---------- */
+/* ---------- Menu de pausa (o LCD do celular de 2005, protótipo 7 `.phone`/`.lcd-*`, sem o aparelho desde o T4): no centro, com o mundo velado ---------- */
 [data-game-phone] {
   position: fixed;
   inset: 0;
@@ -719,7 +719,7 @@
 }
 
 [data-game-phone]::backdrop {
-  background: transparent;
+  background: color-mix(in srgb, var(--poco) 70%, transparent);
 }
 
 [data-phone-lcd] {

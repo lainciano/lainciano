@@ -29,8 +29,6 @@ export default function Phone({
   labels,
   covered,
   reduced,
-  rect,
-  onRect,
   onNav,
   coarse,
   onClose,
@@ -41,10 +39,6 @@ export default function Phone({
   /** Fecha o celular inteiro (botão e arrasto do toque). */
   onClose: () => void;
   onExit: () => void;
-  /** Onde a tela do aparelho está agora (lido ao montar o LCD). */
-  rect: () => PhoneRect | null;
-  /** Registra quem escreve a posição do LCD direto no elemento, quadro a quadro (sem renderizar). */
-  onRect: (sink: ((r: PhoneRect | null) => void) | null) => void;
   labels: Labels;
   /** O leitor está por cima (documento aberto do Arquivo). */
   covered: boolean;
@@ -63,17 +57,11 @@ export default function Phone({
   // "−" e "+" no lugar do rótulo das teclas, com um ajuste marcado
   const stepping = !state.detail && rows[state.index]?.kind === "setting";
 
-  // posição do LCD: escrita no elemento (estilo e variáveis), fora do React, antes da pintura (o LCD nasce escondido
-  // e só aparece posicionado: nada de um quadro no canto da tela)
+  // posição do painel: no centro da janela (o aparelho saiu no T4), escrita antes da pintura
   useLayoutEffect(() => {
-    const write = (r: PhoneRect | null) => {
-      const el = lcdRef.current;
-      if (el && r) placeLcd(el, r, coarse);
-    };
-    onRect(write);
-    write(rect());
-    return () => onRect(null);
-  }, [onRect, rect, lcd, coarse]);
+    const el = lcdRef.current;
+    if (el) placeLcd(el, menuRect(), coarse);
+  }, [lcd, coarse]);
 
   // Abre modal (o resto fica inerte); ao desmontar, fecha.
   useEffect(() => {
@@ -184,6 +172,14 @@ export default function Phone({
       )}
     </dialog>
   );
+}
+
+/** Onde o painel do menu fica: no centro da janela, em pé (é também de onde o leitor parte ao abrir um documento). */
+export function menuRect(): PhoneRect {
+  const vw = typeof window === "undefined" ? 1280 : window.innerWidth;
+  const vh = typeof window === "undefined" ? 800 : window.innerHeight;
+  const h = Math.min(vh * 0.78, 460);
+  return { x: vw / 2, y: vh / 2, w: Math.min(vw * 0.9, h * 0.8), h, angle: 0 };
 }
 
 const clock = () => {

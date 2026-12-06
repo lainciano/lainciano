@@ -5,7 +5,7 @@ import type { GameLabels } from "../labels";
 import type { Line } from "../layers/types";
 import type { PromptModel } from "../interaction/targeting";
 import type { ExamineInfo, PlaceItem, Session, SessionStatus } from "../runtime/session";
-import type { PhoneRect, PhoneView } from "../runtime/phone";
+import type { PhoneView } from "../runtime/phone";
 import type { Settings } from "../save/schema";
 import { hudRequested, labRequested } from "../runtime/debug";
 import { pauseNotice } from "../runtime/pause";
@@ -13,7 +13,7 @@ import { motionReduced, systemReducedMotion } from "../runtime/motion";
 import { createRecoveryLimiter } from "../runtime/recovery";
 import { keyLabels, withKey } from "../input/keyLabels";
 import ExamineCard from "./ExamineCard";
-import Phone from "./Phone";
+import Phone, { menuRect } from "./Phone";
 import Reader from "./Reader";
 import Prompt from "./Prompt";
 import type { ReaderView } from "./readerFlow";
@@ -99,13 +99,6 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
   const [lineSeq, setLineSeq] = useState(0);
   const [reader, setReader] = useState<ReaderView | null>(null);
   const [phone, setPhone] = useState<PhoneView | null>(null);
-  // a tela do aparelho anda quadro a quadro: vai direto ao elemento do LCD (sem estado do React)
-  const phoneRectRef = useRef<PhoneRect | null>(null);
-  const phoneRectSink = useRef<((r: PhoneRect | null) => void) | null>(null);
-  const [readPhoneRect] = useState(() => () => phoneRectRef.current);
-  const [setPhoneRectSink] = useState(() => (sink: ((r: PhoneRect | null) => void) | null) => {
-    phoneRectSink.current = sink;
-  });
   // Legendas desligadas nos ajustes do celular: some a fala e o som; as dicas do jogo (sistema) ficam.
   const subtitlesRef = useRef(true);
   // Movimento reduzido: a legenda aparece direta, sem palavra a palavra, e o CSS da casca não anima.
@@ -273,10 +266,6 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
       },
       phone: (view: PhoneView | null) => {
         if (!signal.aborted) setPhone(view);
-      },
-      phoneRect: (r: PhoneRect | null) => {
-        phoneRectRef.current = r;
-        if (!signal.aborted) phoneRectSink.current?.(r);
       },
       pointer: (on: boolean) => {
         if (signal.aborted) return;
@@ -521,8 +510,6 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
           labels={{ ...labels.phone, keys: keys.move ? withKey(labels.phone.keys, "wasd", keys.move) : STRINGS.arrowKeys }}
           covered={reader !== null}
           reduced={reduced}
-          rect={readPhoneRect}
-          onRect={setPhoneRectSink}
           onNav={(a) => sessionRef.current?.phoneNav(a)}
           coarse={coarse}
           onClose={() => sessionRef.current?.closePhone()}
@@ -533,7 +520,7 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
         <Reader
           onPaperFailed={() => sayRef.current?.({ text: labels.readerFailed, kind: "system" })}
           view={reader}
-          origin={readPhoneRect}
+          origin={menuRect}
           network={labels.phone.network}
           readLabel={labels.readerRead}
           paperLabel={labels.readerPaper}

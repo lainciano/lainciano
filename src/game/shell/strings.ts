@@ -22,7 +22,7 @@ export const STRINGS = {
   opened: "aberto",
   closed: "fechado",
   panelPlaces: "lugares",
-  panelPhone: "celular",
+  panelPhone: "menu",
   panelFocus: "painel",
 } as const;
 
@@ -42,6 +42,7 @@ export const SETTING_NAMES = {
 
 /** Os valores das escolhas, como o LCD os escreve. */
 export const SETTING_VALUES = {
+  quality: { auto: "auto", alto: "alto", medio: "médio", baixo: "baixo" },
   motion: { system: "seguir o sistema", full: "completo", reduced: "reduzido" },
   holdMode: { hold: "manter", toggle: "tocar duas vezes" },
   sprintMode: { hold: "segurar", toggle: "alternar" },
