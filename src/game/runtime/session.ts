@@ -821,6 +821,8 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
         hints?.update(dt, hintClockRuns(mode(), gate.frozen()));
         hintsOptional?.update(dt, hintClockRuns(mode(), gate.frozen()));
         noteMemory(dt);
+        // o ouvido (F6): a chuva e a trilha seguem a zona onde o jogador está
+        if (player) audio.listen(layerId, player.position.x, player.position.z, dt);
         if (player) inviteRotate();
       }),
     );

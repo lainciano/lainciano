@@ -36,6 +36,13 @@ export type GameAudio = {
   room(level: "calm" | "tension"): void;
   /** O tempo lá fora em laço (T5d): cigarras, silêncio (elas param de uma vez) ou chuva. */
   weather(state: "cigarras" | "silencio" | "chuva"): void;
+  /**
+   * Onde o ouvido está (F6), por quadro com o tempo de jogo: a chuva muda com a zona (aberta na varanda, abafada na
+   * portaria, rumor nos quartos) e respira (calma, rajada, trovão); a trilha da sala cruza para a da zona nova.
+   */
+  listen(layer: string, x: number, z: number, dt: number): void;
+  /** Momento do episódio que a trilha marca (`fim` = 04:44, `lembranca` = a viagem); `null` volta ao normal. */
+  moment(m: "apagao" | "suspense" | "fim" | "lembranca" | null): void;
   /** Som nomeado do puzzle (`knock|key|unlock|force`). */
   sfx(name: string): void;
   /** Clique do botão da lanterna. */
@@ -63,6 +70,8 @@ export const silentAudio: GameAudio = {
   object() {},
   room() {},
   weather() {},
+  listen() {},
+  moment() {},
   sfx() {},
   flashClick() {},
   phoneKey() {},
