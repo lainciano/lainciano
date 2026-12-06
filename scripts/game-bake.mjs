@@ -24,10 +24,17 @@ try {
   /* sem `ss`: segue */
 }
 
-// O Next 16 não sobe um segundo `next dev` na mesma pasta: se já houver um, usa o endereço dele.
-const server = spawn("pnpm", ["exec", "next", "dev", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], detached: true });
-let base = `http://localhost:${PORT}`;
-const reuse = new Promise((resolve) => {
+// Um `next dev` já no ar ($BAKE_BASE, ou a porta 3000) é usado direto; o Next 16 não sobe um segundo na mesma pasta.
+const existing = process.env.BAKE_BASE ?? "http://localhost:3000";
+let running = false;
+try {
+  running = (await fetch(existing)).ok;
+} catch {
+  running = false;
+}
+const server = running ? null : spawn("pnpm", ["exec", "next", "dev", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], detached: true });
+let base = running ? existing : `http://localhost:${PORT}`;
+const reuse = !server ? Promise.resolve(null) : new Promise((resolve) => {
   let text = "";
   const read = (chunk) => {
     text += chunk.toString();
@@ -39,6 +46,7 @@ const reuse = new Promise((resolve) => {
   server.on("exit", () => resolve(null));
 });
 const stop = () => {
+  if (!server) return;
   try {
     process.kill(-server.pid, "SIGTERM");
   } catch {
@@ -47,7 +55,7 @@ const stop = () => {
 };
 process.on("exit", stop);
 
-const other = await Promise.race([reuse, new Promise((r) => setTimeout(() => r(null), 8000))]);
+const other = await Promise.race([reuse, new Promise((r) => setTimeout(() => r(null), 30000))]);
 if (other) {
   base = other;
   console.log(`usando o next dev que já está no ar: ${base}`);
