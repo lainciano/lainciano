@@ -160,6 +160,10 @@ export const ALA_PLACES: Record<string, Place> = {
   // dentro do 12, logo atrás da porta: só com a corrente solta (o 12 em si se alcança também pela janela)
   "quarto-12-porta": P("quarto-12-porta", 7.5, -6.65, 1, 0, -0.1, "dentro do 12", { hidden: true, locked: (s) => s.flags[DOOR12_FLAG] !== true }),
   "quarto-12": P("quarto-12", 8.2, -6.3, 0.3, -1, -0.2, "o quarto 12", { locked: (s) => s.flags[DOOR12_FLAG] !== true && window12Shut(s) }),
+  "cabeceira-9": P("cabeceira-9", 1.85, -9.9, -0.3, -1, -0.45, "a cabeceira do 9"),
+  "cabeceira-10": P("cabeceira-10", 5.05, -9.9, -0.3, -1, -0.45, "a cabeceira do 10"),
+  "cabeceira-11": P("cabeceira-11", 5.85, -3.3, -0.3, 1, -0.45, "a cabeceira do 11"),
+  "cabeceira-12": P("cabeceira-12", 9.25, -5.65, 0.5, -1, -0.45, "a cabeceira do 12", { locked: (s) => s.flags[DOOR12_FLAG] !== true && window12Shut(s) }),
   sacada: P("sacada", 7.4, -4.45, 1, 0, -0.1, "a sacada"),
   "sacada-12": P("sacada-12", 8.6, -4.45, 0, -1, -0.1, "a janela do 12"),
   leitura: P("leitura", -8.0, -6.65, -1, -0.4, -0.1, "a sala de leitura"),
@@ -190,6 +194,10 @@ join("corredor-leste", "porta-12");
 join("porta-12", "quarto-12-porta");
 join("quarto-12-porta", "quarto-12");
 join("quarto-11", "sacada");
+join("quarto-9", "cabeceira-9");
+join("quarto-10", "cabeceira-10");
+join("quarto-11", "cabeceira-11");
+join("quarto-12", "cabeceira-12");
 join("sacada", "sacada-12");
 join("sacada-12", "quarto-12");
 

@@ -24,3 +24,15 @@ describe("curva Uchimura", () => {
     expect(GRADE).toMatchObject({ exposure: 1.6, grain: 0.035, bloom: 0.24 });
   });
 });
+
+describe("tom de lembrança (Episódio 2, E5: a viagem pelo diário)", () => {
+  it("tinta sobre papel quente: sombras e altas puxam para o sépia, grão alto, um pouco mais escuro", async () => {
+    const { gradeFor, GRADE: G } = await import("./tone");
+    const m = gradeFor("lembranca");
+    expect(m.grain).toBeGreaterThan(G.grain * 2);
+    expect(m.shadowTint[0]).toBeGreaterThan(m.shadowTint[2]);
+    expect(m.highlightTint[0]).toBeGreaterThan(m.highlightTint[2]);
+    expect(m.exposure).toBeLessThan(G.exposure);
+    expect(gradeFor(null)).toEqual({ exposure: G.exposure, shadowTint: G.shadowTint, highlightTint: G.highlightTint, grain: G.grain });
+  });
+});

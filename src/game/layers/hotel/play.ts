@@ -3,12 +3,14 @@ import { COUNTER_DRAWER, PADLOCK_AT } from "../antessala/models/counter";
 import type { ActApi, Doc, FocusApi, FocusPanel, FocusPiece, GameCtx, InteractiveObject, Line } from "../types";
 import type { SaveV1 } from "../../save/schema";
 import { nightOf } from "../../save/nights";
+import { seeFact } from "../ala/deduce";
+import { canTravel, enterTrip } from "../ala/trip";
 import { nextUnseen, readEp1, reduceEp1, type CoffeeStep, type Ep1Action, type Ep1Effect, type Ep1State } from "./episode";
 import { FACT_PLACE } from "./dog";
 import { HOTEL_PLACES } from "./places";
 import { reservationDraw } from "./pieces/desk";
 import type { HotelScene } from "./scene";
-import { BILHETE_GAVETA, CARTAO_MESTRA, CARTAO_REGISTRO, FALAS, MENSAGENS, PLAQUETA, RESERVA, RONDAS, VERBOS } from "./texts";
+import { BILHETE_GAVETA, CARTAO_MESTRA, CARTAO_REGISTRO, FALAS, MENSAGENS, PLAQUETA, RESERVA, RONDAS, RONDAS_ALA, VERBOS } from "./texts";
 
 /**
  * O jogo do Episódio 1 na camada `hotel` (T5b): os objetos interativos, o despacho do redutor (`episode.ts`) e o estado
@@ -86,6 +88,20 @@ export const docs = {
   bilhete: { id: "bilhete-gaveta", title: "bilhete", text: BILHETE_GAVETA, look: { tone: "#d9cdb0", seed: 58, ruled: false } } satisfies Doc,
 };
 
+/** A viagem pelo diário: a mão vai vazia; o resto do caminho é da camada da ala. */
+function startTrip(ctx: GameCtx) {
+  const { layer, place, ...rest } = enterTrip(ctx.save.get());
+  ctx.save.patch(rest);
+  ctx.switchLayer?.(layer ?? "ala", place ?? "porta-12");
+}
+
+/** Fato do Episódio 2 visto na portaria (o livro, as rondas): as flags que a ala lê (`ala/deduce.ts`). */
+function seeEp2(save: GameCtx["save"], f: "livro" | "rondas") {
+  const s = save.get();
+  const add = seeFact(s.flags, f);
+  if (Object.keys(add).length) save.patch({ flags: { ...s.flags, ...add } });
+}
+
 export const readEp1Save = (s: SaveV1): Ep1State => readEp1(s.puzzles[EP1_KEY], nightOf(s));
 
 /** O retrato desenhado no livro (D9): só neste navegador; `wipeGame` apaga junto (prefixo `lainciano:jogo:`). */
@@ -99,7 +115,7 @@ function saveFace(dataUrl: string) {
 }
 
 /** O livro de hóspedes aberto na linha da pessoa: as linhas antigas e o campo do nome com o retrato. */
-function guestbookDoc(s: Ep1State, sign: (name: string, face: string | null) => void, past: string | null = null): Doc {
+function guestbookDoc(s: Ep1State, sign: (name: string, face: string | null) => void, past: string | null = null, remember?: () => void): Doc {
   // da noite 2 em diante (Episódio 2 §3): duas linhas antigas na letra dela, com noites diferentes (a 3 vem "antes")
   const old = s.night >= 2 ? [`noite 1 · ${past ?? "hóspede 0451"} · 12 · (a mesma letra)`, `noite 3 · ${past ?? "hóspede 0451"} · 12 · (a mesma letra)`] : [];
   return {
@@ -108,10 +124,13 @@ function guestbookDoc(s: Ep1State, sign: (name: string, face: string | null) => 
     text: ["noite · nome · quarto · retrato", "", "— · Sr. e Sra. Avelar · 7 · (rabiscado)", "— · Dr. Nonato · 3 · (uma foto 3×4 arrancada)", "— · ilegível · 9 · —", "— · hóspede 0451 · 12 · (a letra é a mesma desta caneta)", ...old, "", s.name ? `esta noite · ${s.name} · 12` : "esta noite · ______ · 12"].join("\n"),
     look: { tone: "#e3d9c1", seed: 451, ruled: true },
     form: { kind: "guestbook", name: s.name, sign },
+    // a linha da noite 3 leva a ela (a viagem pelo diário, Episódio 2 §6)
+    ...(remember ? { actions: [{ label: VERBOS.lembrar, run: remember }] } : {}),
   };
 }
 
 export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHooks = {}, dog: PlayDog | null = null) {
+  const remember = () => startTrip(ctx);
   let endHook: (() => void) | null = null;
   const { padlock, drawer, drawerContents, clock, keyBoard, desk, copa, porch, pack, lockPieces, lockShackle } = scene;
   const reduced = () => ctx.reducedMotion?.() ?? false;
@@ -346,13 +365,14 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
       verb: (s) => (ep(s).name ? `${VERBOS.olhar} o livro de hóspedes` : `${VERBOS.escrever} no livro de hóspedes`),
       act: (api) => {
         dispatch(api, { type: "look", fact: "livro" });
+        if (nightOf(api.save.get()) >= 2) seeEp2(api.save, "livro");
         api.read(guestbookDoc(ep(api.save.get()), (name, face) => {
           dispatch(api, { type: "write-name", name });
           if (face) {
             dispatch(api, { type: "draw-face" });
             saveFace(face);
           }
-        }, ((api.save.get().puzzles.hospede ?? {}) as { name?: string | null }).name ?? null));
+        }, ((api.save.get().puzzles.hospede ?? {}) as { name?: string | null }).name ?? null, canTravel(api.save.get()) ? () => remember() : undefined));
       },
     }),
     obj({
@@ -363,7 +383,9 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
       verb: () => `${VERBOS.ler} o livro de rondas`,
       act: (api) => {
         dispatch(api, { type: "look", fact: "rondas" });
-        api.read(docs.rondas);
+        const night2 = nightOf(api.save.get()) >= 2;
+        if (night2) seeEp2(api.save, "rondas");
+        api.read(night2 ? { ...docs.rondas, text: `${docs.rondas.text}\n\n${RONDAS_ALA.join("\n")}` } : docs.rondas);
       },
     }),
     obj({

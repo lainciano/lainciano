@@ -25,6 +25,19 @@ export const RONDAS: readonly { night: number; lines: readonly string[] }[] = [
   { night: 7, lines: ["04:44."] },
 ];
 
+/**
+ * Da noite 2 em diante (Episódio 2 §5): uma página solta no fim do livro de rondas, em outra caneta, com os quartos da
+ * ala. RASCUNHO.
+ */
+export const RONDAS_ALA: readonly string[] = [
+  "página solta, outra caneta",
+  "",
+  "noite 2 · o 9 pediu café às 3h",
+  "noite 3 · o 11 deixou a luz acesa",
+  "noite 3 · o 12 trancado por dentro · ninguém lá · a janela da sacada estava aberta",
+  "noite 5 · o 10 fumou na sacada",
+];
+
 /** O cartão no gancho da mestra, no quadro de chaves. */
 export const CARTAO_MESTRA = "fica com o Vigia";
 
@@ -89,6 +102,7 @@ export const VERBOS = {
   soltar: "soltar a chave",
   sentar: "sentar",
   entrar: "entrar",
+  lembrar: "lembrar a noite 3",
   tentar: "tentar a porta",
   sentarPc: "sentar ao computador",
 } as const;

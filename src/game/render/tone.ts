@@ -38,6 +38,15 @@ export const GRADE = {
   aoRadius: 0.16,
 } as const;
 
+export type Mood = "lembranca" | null;
+type Grade = { exposure: number; shadowTint: readonly number[]; highlightTint: readonly number[]; grain: number };
+
+/** A graduação do quadro por clima: `null` é a de sempre; "lembrança" é a gravura (tinta sobre papel quente, D4). */
+export function gradeFor(mood: Mood): Grade {
+  if (mood === "lembranca") return { exposure: GRADE.exposure * 0.82, shadowTint: [1.08, 0.97, 0.82], highlightTint: [1.12, 1.02, 0.84], grain: GRADE.grain * 3.2 };
+  return { exposure: GRADE.exposure, shadowTint: GRADE.shadowTint, highlightTint: GRADE.highlightTint, grain: GRADE.grain };
+}
+
 export const TONE_GLSL = /* glsl */ `
 float uchimura(float x) {
   const float P = ${TONE.P.toFixed(2)}, a = ${TONE.a.toFixed(2)}, m = ${TONE.m.toFixed(2)}, l = ${TONE.l.toFixed(2)}, c = ${TONE.c.toFixed(2)}, b = ${TONE.b.toFixed(2)};

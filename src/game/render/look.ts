@@ -1,7 +1,7 @@
 import type * as THREE from "three";
 import { adaptiveScale, INITIAL_SCALE, LEVELS, pickLevel, targetFormat, targetSize, type Caps, type Level, type ScaleState } from "../runtime/level";
 import { AO_BLUR_FS, AO_FS, DOWN_FS, FINAL_FS, FULLSCREEN_VS, UP_FS } from "./look.glsl";
-import { GRADE } from "./tone";
+import { GRADE, gradeFor, type Mood } from "./tone";
 
 /**
  * Cadeia de quadro da alta fidelidade (spec do transplante §5), a mesma para jogo, cutscene, laboratório e foto:
@@ -28,6 +28,8 @@ export type Look = {
   setLevel(level: Level): void;
   setFade(v: number): void;
   setExposure(v: number): void;
+  /** Clima da graduação (E5: "lembranca" na viagem pelo diário; `null` volta ao de sempre). */
+  setMood(mood: Mood): void;
   info(): LookInfo;
   dispose(): void;
 };
@@ -227,6 +229,13 @@ export function createLook(three: typeof THREE, renderer: THREE.WebGLRenderer, o
     },
     setExposure(v) {
       if (Number.isFinite(v) && v > 0) exposure = v;
+    },
+    setMood(mood) {
+      const g = gradeFor(mood);
+      exposure = g.exposure;
+      final.u.uGrain.value = g.grain;
+      (final.u.uShadowTint.value as THREE.Vector3).set(g.shadowTint[0], g.shadowTint[1], g.shadowTint[2]);
+      (final.u.uHighTint.value as THREE.Vector3).set(g.highlightTint[0], g.highlightTint[1], g.highlightTint[2]);
     },
     info: () => ({ level, software: picked.software, scale: scaleState.scale, target: { ...size }, halfFloat: format.halfFloat, samples: format.samples, liveTargets: live.size }),
     dispose() {

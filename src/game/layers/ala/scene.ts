@@ -17,6 +17,10 @@ import { drawBoards, drawCarpet, drawCarpetPath, drawCeilingOld, drawDoorWood, d
 export type AlaScene = {
   /** Caixas de acerto invisíveis dos objetos (as folhas foram para o lote). */
   hits: { portaria: THREE.Mesh; door7: THREE.Mesh; door8: THREE.Mesh; door12: THREE.Mesh; window12: THREE.Mesh };
+  /** Os fatos dos quartos (E4): o mesmo maço no 9, no 10 e no 11; a foto 3×4 no 10; a máquina de escrever. */
+  facts: { maco9: THREE.Mesh; maco10: THREE.Mesh; maco11: THREE.Mesh; foto: THREE.Mesh; typewriter: THREE.Mesh; bilhete: THREE.Mesh; clock12: THREE.Mesh };
+  /** A dobradiça da porta do 12 (gira: 8 cm na corrente; aberta na noite 3). */
+  door12: THREE.Object3D;
   /** As folhas da janela do 12 (fechada até a viagem; E5/E6). */
   window12: THREE.Group;
   finish(): void;
@@ -201,7 +205,10 @@ export async function buildAlaScene(T: typeof THREE, kit: Maker["kit"], own: Own
   number(5 - 0.25, CORREDOR.maxZ, true, -1);
   jamb(CORREDOR.maxX, -6.65, 0.9, 2.4, false);
   transom(CORREDOR.maxX, -6.65, 0.9, false, 2.4);
-  leaf(CORREDOR.maxX, -6.65, 0.9, false, 0.09, -1);
+  // solta do lote: a corrente segura a 8 cm no agora; na noite 3 (a viagem) ela está aberta
+  const door12Leaf = leaf(CORREDOR.maxX, -6.65, 0.9, false, 0.09, -1);
+  door12Leaf.userData.dynamic = true;
+  const door12 = door12Leaf.children[0];
   number(CORREDOR.maxX, -6.65 + 0.25, false, -1);
   // passagens largas: saguão ↔ corredor, corredor ↔ sala de leitura; a porta da portaria (dupla, fechada)
   jamb(0, CORREDOR.maxZ, 1.2, 2.4, true);
@@ -321,8 +328,36 @@ export async function buildAlaScene(T: typeof THREE, kit: Maker["kit"], own: Own
     window12: hit("janela-12", 0.8, 2.1, 0.2, 8.6, 1.05, QUARTOS["12"].maxZ + 0.08),
   };
 
+  // 7. os fatos (E4): soltos do lote (interativos), com a luz assada deles na pose de repouso
+  const packMat = kit.phong({ color: 0xb8322a, shininess: 18, specular: 0x202020 });
+  const photoMat = kit.phong({ color: 0xd8d2c4, shininess: 4 });
+  const typeMat = kit.phong({ color: 0x1e2422, shininess: 40, specular: 0x303030 });
+  const fact = (name: string, mesh: THREE.Mesh) => {
+    mesh.name = name;
+    mesh.userData.interactive = true;
+    root.add(mesh);
+    return mesh;
+  };
+  const onStand = (p: readonly number[], dx: number, dz: number) => [p[0] + dx, p[1] - 0.05, p[2] + dz] as const;
+  const pack = (p: readonly number[], ry: number) => {
+    const [x, y, z] = onStand(p, -0.11, 0.08);
+    return base.box(0.055, 0.085, 0.022, packMat, new T.Group(), x, y + 0.012, z, { chamfer: 0.003, ry, rx: -Math.PI / 2 });
+  };
+  const facts = {
+    maco9: fact("maco-9", pack(BEDSIDE[0], 0.4)),
+    maco10: fact("maco-10", pack(BEDSIDE[1], -0.7)),
+    maco11: fact("maco-11", pack(BEDSIDE[2], 1.9)),
+    foto: fact("foto-3x4", base.box(0.03, 0.004, 0.04, photoMat, new T.Group(), BEDSIDE[1][0] + 0.1, BEDSIDE[1][1] - 0.048, BEDSIDE[1][2] + 0.1, { ry: 0.3, cast: false })),
+    // o 12: o bilhete em cima da cama (a coberta) e o relógio de cabeceira ao lado do abajur
+    bilhete: fact("bilhete-12", base.box(0.15, 0.003, 0.2, photoMat, new T.Group(), (beds[3].minX + beds[3].maxX) / 2 - 0.1, 0.56, (beds[3].minZ + beds[3].maxZ) / 2 + 0.35, { ry: 0.25, cast: false })),
+    clock12: fact("relogio-12", base.box(0.12, 0.08, 0.06, typeMat, new T.Group(), LAMP_12[0] - 0.04, LAMP_12[1] - 0.02, LAMP_12[2] - 0.14, { chamfer: 0.01, ry: -1.2 })),
+    typewriter: fact("maquina", base.box(0.34, 0.12, 0.3, typeMat, new T.Group(), (table.minX + table.maxX) / 2, 0.83, (table.minZ + table.maxZ) / 2, { chamfer: 0.03, ry: -0.2 })),
+  };
+
   fixtures.add(pieces);
   return {
+    facts,
+    door12,
     hits,
     window12,
     finish() {

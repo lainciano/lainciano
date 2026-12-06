@@ -113,3 +113,70 @@ test("noite 2 (E3): o cartão do fim leva à noite seguinte; a chegada na varand
   await use(page, "porta-norte", "entrar no saguão");
   await ready(page, "ala", "saguao-entrada");
 });
+
+const flags = (page: Page) => page.evaluate(() => (window as unknown as { __cripta: { save: { flags: Record<string, boolean> } } }).__cripta.save.flags);
+
+test("dedução 1 (E4): as rondas da noite 2 têm a página da ala; os três maços fecham 'todas as estadias são minhas' e a arandela firma", async ({ page }, testInfo) => {
+  await lightGame(page, testInfo, { layer: "hotel", place: "balcao", night: 2, flags: { "ep1:inicio": true, "chegada:vista": true, "ep2:livro": true } }, { once: true });
+  await page.goto("/?jogo=1&debug=1");
+  await ready(page, "hotel", "balcao");
+  await use(page, "rondas", "ler o livro de rondas");
+  const reader = page.locator("[data-game-reader]");
+  await expect(reader).toContainText("trancado por dentro", { timeout: 30_000 });
+  await page.keyboard.press("KeyE");
+  await expect(reader).toHaveCount(0, { timeout: 20_000 });
+  expect((await flags(page))["ep2:rondas"]).toBe(true);
+
+  // a ala (debug): os maços de quarto em quarto
+  await page.goto("/?jogo=1&debug=1&camada=ala");
+  await ready(page, "ala", "saguao-entrada");
+  for (const n of ["9", "10", "11"]) {
+    await goTo(page, `a cabeceira do ${n}`, `cabeceira-${n}`);
+    await use(page, `maco-${n}`, "olhar o maço");
+    // (o último maço fecha a dedução: a legenda da arandela pode tomar o lugar da do maço)
+    await expect.poll(async () => (await flags(page))[`ep2:maco${n}`] ?? false, { timeout: 30_000 }).toBe(true);
+  }
+  await expect.poll(async () => (await flags(page))["deducao:hospedes"] ?? false, { timeout: 30_000 }).toBe(true);
+  await expect(page.locator("[data-game-line]")).toContainText("para de piscar", { timeout: 30_000 });
+});
+
+test("a viagem (E5) e o 12 (E6): lembrar a noite 3 no livro; lá, destravar a janela do 12; de volta, a sacada entra no 12; o bilhete, o relógio, o apagão e o cartão", async ({ page }, testInfo) => {
+  await lightGame(page, testInfo, { layer: "hotel", place: "balcao", night: 2, items: ["chave-mestra"], flags: { "ep1:inicio": true, "chegada:vista": true } }, { once: true });
+  await page.goto("/?jogo=1&debug=1");
+  await ready(page, "hotel", "balcao");
+  await use(page, "livro", "livro de hóspedes");
+  const reader = page.locator("[data-game-reader]");
+  await expect(reader).toContainText("noite 3", { timeout: 30_000 });
+  await reader.getByRole("button", { name: "lembrar a noite 3" }).click();
+
+  // a noite 3: a porta do 12, a mão vazia, o 12 aberto
+  await ready(page, "ala", "porta-12");
+  const save = () => page.evaluate(() => (window as unknown as { __cripta: { save: { items: string[]; flags: Record<string, boolean> } } }).__cripta.save);
+  expect((await save()).items).toEqual([]);
+  await expect(page.locator("[data-game-line]")).toContainText("zumbido", { timeout: 30_000 });
+  await goTo(page, "o quarto 12", "quarto-12");
+  expect(await page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.aimAt("trinco-12") ?? false)).toBe(true);
+  await expect(page.locator("[data-game-prompt]")).toContainText("destravar a janela", { timeout: 40_000 });
+  await page.keyboard.down("KeyE");
+  await page.waitForTimeout(2500);
+  await page.keyboard.up("KeyE");
+
+  // de volta ao agora, diante do livro, com o que carregava; a janela entreaberta
+  await ready(page, "hotel", "balcao");
+  expect((await save()).items).toEqual(["chave-mestra"]);
+  expect((await save()).flags["janela12:entreaberta"]).toBe(true);
+
+  // a ala (debug) agora: pela sacada até o 12
+  await page.goto("/?jogo=1&debug=1&camada=ala");
+  await ready(page, "ala", "saguao-entrada");
+  await goTo(page, "o quarto 12", "quarto-12");
+  await use(page, "bilhete-12", "ler o bilhete");
+  await expect(reader).toContainText("Não deixe o relógio voltar.", { timeout: 30_000 });
+  await page.keyboard.press("KeyE");
+  await expect(reader).toHaveCount(0, { timeout: 20_000 });
+  await goTo(page, "a cabeceira do 12", "cabeceira-12");
+  await use(page, "relogio-12", "olhar o relógio");
+  await expect(page.locator("[data-game-line]")).toContainText("04:4", { timeout: 30_000 });
+  await expect(reader).toContainText("noite 2 · 04:44", { timeout: 60_000 });
+  expect((await save()).flags["ep2:fim"]).toBe(true);
+});

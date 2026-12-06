@@ -428,7 +428,10 @@ export async function createEngine(host: HTMLElement, opts: EngineOptions): Prom
         look.setLevel(levelOf(q));
         syncShadows();
       },
-      setPostMode() {},
+      // na alta fidelidade o modo 2 é o tom de lembrança (E5, a viagem pelo diário); os outros voltam ao de sempre
+      setPostMode(m) {
+        look.setMood(m === 2 ? "lembranca" : null);
+      },
       setFade(v) {
         look.setFade(Number.isFinite(v) ? v : 1);
       },
