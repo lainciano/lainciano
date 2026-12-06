@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formatHud } from "./hud";
 
-const base = { fps: { p50: 16.7, p95: 33.4 }, frame: { calls: 65, triangles: 37377 }, quality: 480, place: "balcao", layer: "antessala" };
+const base = { fps: { p50: 16.7, p95: 33.4 }, frame: { calls: 65, triangles: 37377 }, quality: { level: "alto", scale: 0.85 }, place: "balcao", layer: "antessala" };
 
 describe("formatHud", () => {
   it("mostra tempo de quadro, fps, calls, triângulos, qualidade e lugar", () => {
@@ -10,7 +10,7 @@ describe("formatHud", () => {
     expect(by.fps).toBe("p50 16,7 ms (60 fps) · p95 33,4 ms (30 fps)");
     expect(by.frame).toContain("65 calls");
     expect(by.frame.replace(/\D/g, "")).toBe("6537377");
-    expect(by.quality).toBe("480 linhas");
+    expect(by.quality).toBe("alto · 85%");
     expect(by.place).toBe("balcao");
   });
 

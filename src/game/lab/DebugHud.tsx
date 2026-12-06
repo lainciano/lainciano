@@ -9,13 +9,13 @@ import "./hud.css";
  * ferramenta de desenvolvimento. O botão copia o texto (no celular via http da rede local não há `navigator.clipboard`:
  * cai no `execCommand`).
  */
-const EMPTY: HudView = formatHud({ fps: { p50: 0, p95: 0 }, frame: { calls: 0, triangles: 0 }, quality: 0, place: null });
+const EMPTY: HudView = formatHud({ fps: { p50: 0, p95: 0 }, frame: { calls: 0, triangles: 0 }, quality: { level: "–", scale: 0 }, place: null });
 
 function read(): HudView {
   const c = window.__cripta;
   if (!c) return EMPTY;
   const { calls, triangles } = c.renderer.frame;
-  return formatHud({ fps: c.fps, frame: { calls, triangles }, quality: c.renderer.quality, place: c.place, layer: c.layer });
+  return formatHud({ fps: c.fps, frame: { calls, triangles }, quality: { level: c.renderer.hd.level, scale: c.renderer.hd.scale }, place: c.place, layer: c.layer });
 }
 
 async function copy(text: string): Promise<boolean> {

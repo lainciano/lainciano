@@ -18,7 +18,7 @@ import { createPlayer, type Player } from "../player/controller";
 import type { PhoneKey } from "../player/phone";
 import { disconnectGame } from "../save/disconnect";
 import { createSaveStore, type SaveApi } from "../save/store";
-import { debugEnabled, installDebug, layerShot, loadShot, phoneKindFrom, standaloneShot } from "./debug";
+import { debugEnabled, installDebug, layerShot, phoneKindFrom } from "./debug";
 import { levelFromSearch } from "./level";
 import { loadLight } from "../render/light/load";
 import { createEngine, type Engine } from "./engine";
@@ -40,7 +40,7 @@ import { memoryView } from "../interaction/oddities";
  * Sessão do jogo aberto (fora do React, carregada por `import()` com o three): engine, save, debug, a camada pelo
  * runner da T7, o jogador e a entrada. O shell só desenha o que a sessão manda (`SessionUi`) e repassa os cliques.
  *
- * Fluxo: engine → debug → (foto de referência `psx-ref`, que substitui a camada) ou camada pelo runner →
+ * Fluxo: engine → debug → camada pelo runner →
  * jogador no lugar salvo (ou na entrada) → entrada ligada → `engine.start()` (compileAsync com a sala e as mãos já
  * na cena) → "live". Falha de carga: "a porta emperrou" + tentar de novo (`retry`), sem derrubar o engine.
  * Qualquer erro depois que o engine existe (jogador, entrada, debug, compile) descarta TUDO antes de subir: o
@@ -265,7 +265,6 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     reduced: reducedMotion,
     signal,
     // T4: um caminho de render só, a alta fidelidade
-    pipeline: "hd",
     level: levelFromSearch(search, debugEnabled(search)),
     // O loop já parou. O mundo é descartado já; o engine perdido só espera o "continuar" (ou a restauração do
     // navegador), que descarta a sessão inteira e cria outra do save, sem reaproveitar nada deste contexto.
@@ -555,11 +554,11 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
         stop();
       });
       cleanups.push(stop);
-      eng.setQuality(eng.info().quality);
+      eng.setQualitySetting(eng.info().hd.level);
     } else if (shot) {
       eng.freezeTime(FROZEN_T);
-      // As fotos comparam pixel a pixel: a qualidade do aparelho fica presa.
-      eng.setQuality(eng.info().quality);
+      // As fotos comparam pixel a pixel: o nível do aparelho fica preso.
+      eng.setQualitySetting(eng.info().hd.level);
     }
     /** Ponto de cliente → NDC do palco. */
     const ndc = (cx: number, cy: number) => {
@@ -769,12 +768,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
         if (player) inviteRotate();
       }),
     );
-    if (standaloneShot(search)) {
-      // Cena de referência de debug (`psx-ref`): entra antes do start para ser compilada junto, sem camada.
-      const disposeShot = await loadShot(eng, search, signal);
-      if (disposeShot) cleanups.push(disposeShot);
-      if (!signal.aborted) await startLoop();
-    } else if (await enterLayer()) {
+    if (await enterLayer()) {
       await startLoop();
     }
   } catch (error) {

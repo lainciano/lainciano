@@ -1,5 +1,4 @@
 import type * as THREE from "three";
-import { applyPsx, createPsxUniforms } from "../render/psx";
 import { attachPatch, type LightUniforms } from "../render/surface";
 import type { Engine } from "../runtime/engine";
 
@@ -9,7 +8,7 @@ import type { Engine } from "../runtime/engine";
  *
  * - O que se examina é uma CÓPIA do modelo da sala (`clone(true)`: a geometria e a textura são as mesmas, nada é
  *   duplicado na GPU). O original fica escondido enquanto a cópia está na mão e volta ao fechar.
- * - Os materiais são copiados (o `emissive`, o `visible` e o PSX são por material) e as cópias — só elas — são
+ * - Os materiais são copiados (o `emissive` e o `visible` são por material) e as cópias — só elas — são
  *   descartadas ao fechar. Geometria, textura e material do original NUNCA são descartados aqui.
  * - A cópia não leva luz (uma luz a mais religaria e recompilaria todos os programas) e não projeta nem recebe
  *   sombra (a sombra de um objeto a 30 cm do olho cairia na sala).
@@ -88,8 +87,8 @@ export type Examine = {
   dispose(): void;
 };
 
-/** `hd` presente = caminho de alta fidelidade: a cópia na mão não leva PSX e usa a luz plana (não a assada). */
-type ExamineEngine = Pick<Engine, "three" | "camera"> & { hd?: { light: LightUniforms } | null };
+/** A cópia na mão usa a luz plana (não a assada: a pose dela não é a do assado). */
+type ExamineEngine = Pick<Engine, "three" | "camera"> & { hd: { light: LightUniforms } };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -104,11 +103,6 @@ function heldHd(m: THREE.Material, light: LightUniforms): THREE.Material {
 export function createExamine(engine: ExamineEngine, opts: { reduced?: () => boolean } = {}): Examine {
   const { three: T, camera } = engine;
   const reduced = opts.reduced ?? (() => false);
-  // PSX próprio das cópias: a 30 cm do olho o tremor de 280×160 faz as bordas saltarem e a UV afim entorta o texto.
-  // Mesmos programa e chave de cache (só os valores dos uniforms mudam: uSnap e uAff em 0).
-  const psxHeld = createPsxUniforms(T);
-  psxHeld.uSnap.value = 0;
-  psxHeld.uAff.value = 0;
 
   type Held = {
     rig: THREE.Group;
@@ -155,7 +149,7 @@ export function createExamine(engine: ExamineEngine, opts: { reduced?: () => boo
     const copy = (m: THREE.Material) => {
       let c = made.get(m);
       if (!c) {
-        c = engine.hd ? heldHd(m, engine.hd.light) : applyPsx(m.clone(), psxHeld);
+        c = heldHd(m, engine.hd.light);
         const lit = c as THREE.Material & { color?: THREE.Color; emissive?: THREE.Color };
         if (lit.color?.isColor && lit.emissive?.isColor) {
           const [wr, wg, wb] = EXAMINE.warm;

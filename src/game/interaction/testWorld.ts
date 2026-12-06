@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { cinzaLayer } from "../layers/cinza";
 import type { LayerInstance, Own } from "../layers/types";
 import type { MaterialKit } from "../render/materials";
-import { createPsxUniforms } from "../render/psx";
+import { createLightUniforms } from "../render/surface";
 import type { Engine } from "../runtime/engine";
 import { mergeSavePatch } from "../save/merge";
 import { initialSave, type SaveV1 } from "../save/schema";
@@ -29,8 +29,7 @@ export async function cinzaWorld(initial: Partial<SaveV1> = {}) {
   camera.rotation.order = "YXZ";
   scene.add(camera);
   const kit = fakeKit();
-  const psx = createPsxUniforms(THREE);
-  const engine = { three: THREE, scene, camera, kit, psx, setFade: () => {} } as unknown as Engine;
+  const engine = { three: THREE, scene, camera, kit, hd: { light: createLightUniforms(THREE) }, setFade: () => {} } as unknown as Engine;
   const own = Object.assign(<T,>(r: T) => r, { add() {} }) as unknown as Own;
   let state: SaveV1 = { ...initialSave(0), ...initial };
   const said: string[] = [];

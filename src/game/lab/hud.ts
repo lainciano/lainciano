@@ -7,7 +7,8 @@ export type HudInput = {
   /** Tempo de quadro em ms (o mesmo de `__cripta.fps`). */
   fps: { p50: number; p95: number };
   frame: { calls: number; triangles: number };
-  quality: number;
+  /** Nível da cadeia de quadro e a escala do alvo (0–1). */
+  quality: { level: string; scale: number };
   place: string | null;
   layer?: string;
 };
@@ -22,7 +23,7 @@ const int = (v: number) => (Number.isFinite(v) ? Math.round(v).toLocaleString("p
 export function formatHud(i: HudInput): HudView {
   const fps = `p50 ${ms1(i.fps.p50)} ms (${fpsOf(i.fps.p50)} fps) · p95 ${ms1(i.fps.p95)} ms (${fpsOf(i.fps.p95)} fps)`;
   const frame = `${int(i.frame.calls)} calls · ${int(i.frame.triangles)} tris`;
-  const quality = `${i.quality} linhas`;
+  const quality = `${i.quality.level} · ${Math.round(i.quality.scale * 100)}%`;
   const place = i.place ?? "–";
   const rows: HudRow[] = [
     { key: "fps", label: "quadro", value: fps },

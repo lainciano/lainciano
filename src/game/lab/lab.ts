@@ -9,7 +9,6 @@ import { isLabId, LAB_IDS, labMeta, loadBuilder, type LabBudget, type LabId, typ
 import { auditModel, type AuditResult } from "./audit";
 import { disposeModel } from "./dispose";
 import { measure, type ModelStats } from "./stats";
-import { POST_DEFAULTS } from "../render/post";
 import { buildRuler } from "./ruler";
 import { BAND_COLOR, densityBand, screenDensity, texelDensity, type DensityBand } from "./texel";
 import { viewPose, type LabView } from "./views";
@@ -272,7 +271,7 @@ export async function startLab(host: HTMLElement, opts: StartLabOptions): Promis
   const updateTexel = (force: boolean) => {
     const c = current;
     if (!c || !state.texel || silhouette()) return;
-    const screen = screenDensity(orbit.dist, camera.fov, POST_DEFAULTS.low[1]);
+    const screen = screenDensity(orbit.dist, camera.fov, engine.info().hd.target.height || 1080);
     const bands: Record<DensityBand, number> = { sem: 0, baixa: 0, ok: 0, alta: 0 };
     let changed = force || state.screenPxPerM === null;
     for (const mesh of c.meshes) {

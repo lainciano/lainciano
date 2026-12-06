@@ -1,28 +1,17 @@
 import * as THREE from "three";
-import { capDpr, createFpsGuard, webglBudget } from "@/rooms/shared/webgl";
+import { capDpr, webglBudget } from "@/rooms/shared/webgl";
 import { createHdKit, type HdKit } from "../render/hdKit";
 import { createLook, readCaps, type Look, type LookInfo } from "../render/look";
-import { createMaterialKit, protoColor, type MaterialKit } from "../render/materials";
-import { createPost } from "../render/post";
-import { createPsxUniforms, PSX_DEFAULTS, type PsxUniforms } from "../render/psx";
 import { createLightUniforms, type LightUniforms } from "../render/surface";
 import type { Settings } from "../save/schema";
 import { createClock } from "./clock";
 import { cameraFov } from "./fov";
 import { LEVELS, pickLevel, type Level } from "./level";
 import { createFailureStreak, createFrameMetrics, MAX_FAILED_FRAMES } from "./metrics";
-import { createQualityControl, initialQuality, LINES_OF, targetSize, type QualityLines } from "./quality";
-import { systemReducedMotion } from "./motion";
 
 export type PostMode = 0 | 1 | 2;
 
 export type DebugInfo = {
-  quality: QualityLines;
-  /** A qualidade desce sozinha (FpsGuard) só com o ajuste em "auto" e até alguém escolher uma (`setQuality`). */
-  autoQuality: boolean;
-  postMode: PostMode;
-  /** Render target da cena (linhas × aspecto). */
-  target: { width: number; height: number };
   /** Canvas final, em pixels de dispositivo. */
   canvas: { width: number; height: number };
   dpr: number;
@@ -42,10 +31,10 @@ export type DebugInfo = {
   frame: FrameStats;
   memory: { geometries: number; textures: number };
   programs: number;
-  /** Tempo do `compileAsync` (cena + pós) antes do primeiro quadro; null antes de `start()` terminar. */
+  /** Tempo da compilação da cena antes do primeiro quadro; null antes de `start()` terminar. */
   compileMs: number | null;
-  /** Caminho de alta fidelidade (T0): nível, escala, alvo; null no PSX. */
-  hd: LookInfo | null;
+  /** A cadeia de quadro: nível, escala, alvo. */
+  hd: LookInfo;
 };
 
 export type PassStats = { calls: number; triangles: number };
@@ -58,33 +47,26 @@ export type Engine = {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
-  /** Materiais e texturas compartilhados (PSX ligado); morrem no `dispose()` do engine. */
-  kit: MaterialKit;
-  /** Uniforms do PSX (snap, grade, afim), compartilhados por todos os materiais do kit. */
-  psx: PsxUniforms;
+  /** Materiais e texturas compartilhados (a superfície com luz assada); morrem no `dispose()` do engine. */
+  kit: HdKit;
   /**
-   * Compila a cena e o pós (`compileAsync`) e só então liga o loop: o primeiro quadro visível já tem os
+   * Compila a cena e só então liga o loop: o primeiro quadro visível já tem os
    * programas prontos. Quem chama mostra a tela de carregamento até resolver. Chamar de novo não faz nada.
    */
   start(): Promise<void>;
   /** Debug/fotos: prende o tempo dos callbacks e do pós em `t` (dt 0); `null` solta. */
   freezeTime(t: number | null): void;
-  /**
-   * Escolha manual: troca as linhas e desliga a descida automática (manual vence). A volta a "auto" é
-   * `setQualitySetting("auto")`.
-   */
-  setQuality(q: QualityLines): void;
-  /** Ajuste do jogador (celular): uma qualidade fixa, ou "auto" (degrau do aparelho e descida automática de volta). */
+  /** Ajuste do jogador: um nível fixo da cadeia de quadro, ou "auto" (o do aparelho; a escala adaptativa segura o quadro). */
   setQualitySetting(q: Settings["quality"]): void;
-  /** No caminho `hd` não faz nada (gravura e ASCII voltam como ruptura no T3/T4). */
+  /** Gravura e ASCII saíram com o PSX (T4); voltam como ruptura no T5/T6. Hoje não faz nada. */
   setPostMode(m: PostMode): void;
-  /** Alta fidelidade (`pipeline: "hd"`): o kit novo, os pesos da luz assada e a cadeia de quadro; null no PSX. */
-  hd: { kit: HdKit; light: LightUniforms; look: Look } | null;
+  /** O kit, os pesos da luz assada e a cadeia de quadro. */
+  hd: { kit: HdKit; light: LightUniforms; look: Look };
   /** Ajuste de campo de visão (vertical guardado no save); a câmera recebe o valor corrigido pela janela (fov.ts). */
   setFov(vertical: number): void;
   /**
-   * Compila de novo a cena (o que estiver visível agora) no alvo em que ela é desenhada: quem mostra algo pela 1ª vez
-   * (o celular) o deixa visível durante a chamada, e a 1ª abertura não engasga compilando no quadro.
+   * Compila de novo a cena (o que estiver visível agora): quem mostra algo pela 1ª vez o deixa visível durante a
+   * chamada, e a 1ª aparição não engasga compilando no quadro.
    */
   precompile(): Promise<void>;
   setFade(v: number): void;
@@ -115,21 +97,13 @@ export type EngineOptions = {
   onBroken?(): void;
   /** Abortado antes de nascer (desmontou, StrictMode): resolve null e não fica com o orçamento. */
   signal?: AbortSignal;
-  /** "hd" = alta fidelidade (T0, atrás de `?hd=1`); padrão "psx". */
-  pipeline?: "psx" | "hd";
   /** Nível forçado da alta fidelidade (`?nivel=`, debug); null = escolha automática. */
   level?: Level | null;
 };
 
-// Mundo 3D do protótipo 7 (aprovado): fundo e névoa quase pretos. Hex na convenção do protótipo (lineares,
-// ver render/materials.ts): com a gama do pós, o fundo sai na tela igual ao de lá.
-const BACKGROUND = 0x020202;
-const FOG_COLOR = 0x040404;
-const FOG_NEAR = 4.5;
-const FOG_FAR = 14;
 const CAMERA_NEAR = 0.02;
 const CAMERA_FAR = 60;
-/** Intervalo acima disso é pausa/retomada, não desempenho: fica fora das métricas e do FpsGuard. */
+/** Intervalo acima disso é pausa/retomada, não desempenho: fica fora das métricas e da escala adaptativa. */
 const PAUSE_MS = 250;
 /** Os primeiros erros de quadro vão ao console com a pilha; os demais só contam (info/debug). */
 const LOGGED_ERRORS = 3;
@@ -144,11 +118,10 @@ const LOGGED_ERRORS = 3;
  * - `webglcontextlost`: `preventDefault`, o loop para e `onLost` avisa. O contexto perdido NUNCA é reaproveitado:
  *   quem chamou descarta o engine (libera o slot e o canvas) e recria tudo do save (tocar em "continuar" ou
  *   `onRestored`, quando o navegador devolve o contexto).
- * - O loop só liga em `start()`, depois do `compileAsync` da cena e do pós (contrato §4).
+ * - O loop só liga em `start()`, depois de a cadeia de quadro compilar a cena (contrato §4).
  * - Loop por rAF com try/catch por callback e pelo render: o erro conta (info/debug), o loop segue.
- * - Pós da T6 (render/post.ts): modo 1 (PSX) lê o render target baixo (Nearest, linhas × aspecto) com o
- *   tremor de vértice ligado; gravura (0) e ASCII (2) leem um alvo do tamanho do canvas, sem tremor, como no
- *   protótipo. O alvo cheio só nasce quando um desses modos é pedido.
+ * - Um caminho só (T4): a superfície com luz assada (`render/surface.ts`, kit `render/hdKit.ts`) e a cadeia de quadro
+ *   (`render/look.ts`: HDR, AO, bloom, tom, grão), com níveis e escala adaptativa. O PSX saiu.
  * - Aba escondida para o loop; ao voltar o relógio é reiniciado (dt 0, sem salto).
  * - Cada recurso empilha o seu desfazer; `dispose` (ou uma falha no meio da montagem) desempilha na ordem
  *   inversa: render target, quad, listeners, renderer (com `forceContextLoss`), canvas e, por último, o slot.
@@ -229,13 +202,12 @@ export async function createEngine(host: HTMLElement, opts: EngineOptions): Prom
   }
 
   function mount(renderer: THREE.WebGLRenderer): Engine {
-    const hdMode = opts.pipeline === "hd";
     renderer.outputColorSpace = three.SRGBColorSpace;
     renderer.shadowMap.enabled = true;
-    // Alta fidelidade: a curva de tom é da cadeia de quadro (`render/look.ts`), não do three.
-    renderer.shadowMap.type = hdMode ? three.PCFShadowMap : three.BasicShadowMap;
-    if (hdMode) renderer.toneMapping = three.NoToneMapping;
-    // Dois passes por quadro (cena + pós): o info é zerado à mão no começo do quadro para somar os dois.
+    // A curva de tom é da cadeia de quadro (`render/look.ts`), não do three.
+    renderer.shadowMap.type = three.PCFShadowMap;
+    renderer.toneMapping = three.NoToneMapping;
+    // Os passes da cadeia somam no info: ele é zerado à mão no começo do quadro.
     renderer.info.autoReset = false;
     // Contador da passada de sombra (B3): o mapa é desenhado dentro do `render(scene)`; embrulhar o `render` do mapa
     // separa as chamadas dele das da cena sem custo (duas leituras do info por quadro).
@@ -252,93 +224,33 @@ export async function createEngine(host: HTMLElement, opts: EngineOptions): Prom
     const lastFrame = emptyFrame();
 
     const scene = new three.Scene();
-    scene.background = hdMode ? new three.Color(0, 0, 0) : protoColor(three, BACKGROUND);
-    scene.fog = hdMode ? null : new three.Fog(protoColor(three, FOG_COLOR), FOG_NEAR, FOG_FAR);
+    scene.background = new three.Color(0, 0, 0);
     const camera = new three.PerspectiveCamera(settings.fov, 1, CAMERA_NEAR, CAMERA_FAR);
     camera.rotation.order = "YXZ";
     scene.add(camera);
     undo.push(() => scene.clear());
 
-    const psx = createPsxUniforms(three);
-    const light = hdMode ? createLightUniforms(three) : null;
-    const hdKit = light ? createHdKit(three, light) : null;
-    const kit: MaterialKit = hdKit ?? createMaterialKit(three, psx);
+    const light = createLightUniforms(three);
+    const kit = createHdKit(three, light);
     undo.push(() => kit.dispose());
-    const look = hdMode ? createLook(three, renderer, { coarse, forced: opts.level ?? null }) : null;
-    undo.push(() => look?.dispose());
+    const look = createLook(three, renderer, { coarse, forced: opts.level ?? null });
+    undo.push(() => look.dispose());
     // Nível sem sombra da lanterna (o baixo): o mapa de sombras nem é desenhado (29 chamadas a menos na sala cinza).
-    if (look && LEVELS[look.info().level].lanternShadow === 0) renderer.shadowMap.enabled = false;
+    const syncShadows = () => {
+      renderer.shadowMap.enabled = LEVELS[look.info().level].lanternShadow !== 0;
+    };
+    syncShadows();
+    const levelOf = (q: Settings["quality"]): Level => (q === "auto" ? pickLevel(readCaps(renderer, coarse), opts.level ?? null).level : q);
+    if (settings.quality !== "auto" && !opts.level) {
+      look.setLevel(settings.quality);
+      syncShadows();
+    }
 
-    // A fonte do atlas ASCII é a JetBrains Mono do site (variável do next/font); sem ela, monospace.
-    const post = createPost(three, { font: getComputedStyle(host).getPropertyValue("--font-jetbrains").trim() });
-    const quadGeometry = new three.PlaneGeometry(2, 2);
-    const postScene = new three.Scene();
-    const postCamera = new three.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    postScene.add(new three.Mesh(quadGeometry, post.material));
-    undo.push(() => {
-      postScene.clear();
-      quadGeometry.dispose();
-      post.dispose();
-    });
-
-    const qualityControl = createQualityControl(initialQuality(coarse, settings.quality), settings.quality === "auto");
-    let target: THREE.WebGLRenderTarget | null = null;
-    /** Alvo do tamanho do canvas para gravura e ASCII (Linear, como o RT.full do protótipo). */
-    let fullTarget: THREE.WebGLRenderTarget | null = null;
     let aspect = 1;
     let fovSetting = settings.fov;
     let dpr = capDpr(window.devicePixelRatio, coarse);
-    let postMode: PostMode = 1;
-    let glitchLeft = 0;
     let frozenTime: number | null = null;
     let compileMs: number | null = null;
-    undo.push(() => {
-      target?.dispose();
-      target = null;
-      fullTarget?.dispose();
-      fullTarget = null;
-    });
-
-    const makeTarget = (width: number, height: number, filter: THREE.MagnificationTextureFilter) =>
-      new three.WebGLRenderTarget(width, height, {
-        minFilter: filter,
-        magFilter: filter,
-        generateMipmaps: false,
-        depthBuffer: true,
-      });
-
-    const rebuildTarget = () => {
-      // Na alta fidelidade os alvos são da cadeia de quadro.
-      if (hdMode) return;
-      const { width, height } = targetSize(qualityControl.quality, aspect);
-      if (target && target.width === width && target.height === height) return;
-      target?.dispose();
-      target = makeTarget(width, height, three.NearestFilter);
-      post.setLow(width, height);
-    };
-
-    const rebuildFullTarget = () => {
-      if (hdMode) return;
-      if (postMode === 1) {
-        // Só existe enquanto gravura/ASCII estão na tela.
-        fullTarget?.dispose();
-        fullTarget = null;
-        return;
-      }
-      const width = Math.max(2, canvas.width);
-      const height = Math.max(2, canvas.height);
-      if (fullTarget && fullTarget.width === width && fullTarget.height === height) return;
-      fullTarget?.dispose();
-      fullTarget = makeTarget(width, height, three.LinearFilter);
-    };
-
-    const applyPostMode = (m: PostMode) => {
-      postMode = m;
-      post.setMode(m);
-      // Tremor de vértice só no PSX (o protótipo desliga na gravura e no ASCII).
-      psx.uSnap.value = m === 1 ? 1 : 0;
-      rebuildFullTarget();
-    };
 
     /** O único lugar em que o FOV muda: resize e ajuste do jogador. */
     const applyFov = () => {
@@ -356,17 +268,11 @@ export async function createEngine(host: HTMLElement, opts: EngineOptions): Prom
       aspect = width / height;
       camera.aspect = aspect;
       applyFov();
-      // Como o protótipo: a grade do tremor tem 160 linhas e acompanha o aspecto na horizontal.
-      psx.uSnapRes.value.set(Math.round(PSX_DEFAULTS.snap[1] * aspect), PSX_DEFAULTS.snap[1]);
-      post.setOutput(canvas.width, canvas.height, dpr);
-      rebuildTarget();
-      rebuildFullTarget();
-      look?.resize(canvas.width, canvas.height);
+      look.resize(canvas.width, canvas.height);
     };
 
     const clock = createClock();
     const metrics = createFrameMetrics();
-    let guard = createFpsGuard();
     const callbacks = new Set<(dt: number, t: number) => void>();
     undo.push(() => callbacks.clear());
     let frames = 0;
@@ -390,13 +296,6 @@ export async function createEngine(host: HTMLElement, opts: EngineOptions): Prom
         if (ms > 0 && ms <= PAUSE_MS) {
           frameMs = ms;
           metrics.push(ms);
-          // Manual vence: só o ajuste "auto" desce sozinho, um degrau por vez, nunca sobe. Na alta fidelidade quem segura
-          // o quadro é a escala adaptativa da cadeia.
-          if (!hdMode && qualityControl.canDegrade && guard.sample(ms)) {
-            qualityControl.degrade();
-            guard = createFpsGuard();
-            rebuildTarget();
-          }
         }
       }
       lastNow = now;
@@ -410,31 +309,11 @@ export async function createEngine(host: HTMLElement, opts: EngineOptions): Prom
           report(error);
         }
       }
-      if (glitchLeft > 0) {
-        glitchLeft = Math.max(0, glitchLeft - dt);
-        if (glitchLeft === 0) post.setGlitch(0);
-      }
-      post.tick(t);
       try {
         renderer.info.reset();
         shadowPass.calls = 0;
         shadowPass.triangles = 0;
-        let sceneCalls: number;
-        let sceneTriangles: number;
-        if (look) {
-          const drawn = look.render(scene, camera, t, frameMs);
-          sceneCalls = drawn.sceneCalls;
-          sceneTriangles = drawn.sceneTriangles;
-        } else {
-          const source = postMode === 1 ? target : (fullTarget ?? target);
-          post.setInput(source?.texture ?? null);
-          renderer.setRenderTarget(source);
-          renderer.render(scene, camera);
-          sceneCalls = renderer.info.render.calls;
-          sceneTriangles = renderer.info.render.triangles;
-          renderer.setRenderTarget(null);
-          renderer.render(postScene, postCamera);
-        }
+        const { sceneCalls, sceneTriangles } = look.render(scene, camera, t, frameMs);
         const { calls, triangles } = renderer.info.render;
         lastFrame.calls = calls;
         lastFrame.triangles = triangles;
@@ -476,10 +355,6 @@ export async function createEngine(host: HTMLElement, opts: EngineOptions): Prom
     const snapshot = (): DebugInfo => {
       const { render, memory, programs } = renderer.info;
       return {
-        quality: qualityControl.quality,
-        autoQuality: qualityControl.auto,
-        postMode,
-        target: { width: target?.width ?? 0, height: target?.height ?? 0 },
         canvas: { width: canvas.width, height: canvas.height },
         dpr,
         fps: { p50: metrics.p50(), p95: metrics.p95() },
@@ -494,7 +369,7 @@ export async function createEngine(host: HTMLElement, opts: EngineOptions): Prom
         memory: { geometries: memory.geometries, textures: memory.textures },
         programs: programs?.length ?? 0,
         compileMs,
-        hd: look?.info() ?? null,
+        hd: look.info(),
       };
     };
     // Depois do dispose o info congela no último retrato (com `lost`), sem tocar no renderer descartado.
@@ -518,21 +393,7 @@ export async function createEngine(host: HTMLElement, opts: EngineOptions): Prom
       starting ??= (async () => {
         if (disposed || lost) return;
         const t0 = performance.now();
-        if (look) {
-          await look.compile(scene, camera);
-          if (disposed || lost) return;
-          compileMs = Math.round(performance.now() - t0);
-          started = true;
-          run();
-          return;
-        }
-        // O programa depende do alvo (a cor de saída muda entre render target e tela): compila cada cena
-        // com o alvo em que ela vai ser desenhada. O compile é síncrono; o await só espera o driver.
-        renderer.setRenderTarget(target);
-        const sceneReady = renderer.compileAsync(scene, camera);
-        renderer.setRenderTarget(null);
-        const postReady = renderer.compileAsync(postScene, postCamera);
-        await Promise.all([sceneReady, postReady]);
+        await look.compile(scene, camera);
         if (disposed || lost) return;
         compileMs = Math.round(performance.now() - t0);
         started = true;
@@ -547,18 +408,10 @@ export async function createEngine(host: HTMLElement, opts: EngineOptions): Prom
       camera,
       renderer,
       kit,
-      psx,
-      hd: hdKit && light && look ? { kit: hdKit, light, look } : null,
+      hd: { kit, light, look },
       start,
       freezeTime(t) {
         frozenTime = t === null || !Number.isFinite(t) ? null : t;
-      },
-      setQuality(q) {
-        if (disposed || hdMode) return;
-        // Manual vence: escolhida uma qualidade, o FpsGuard não a muda mais (ajustes, fotos de referência).
-        qualityControl.choose(q);
-        guard = createFpsGuard();
-        rebuildTarget();
       },
       setFov(vertical) {
         if (disposed) return;
@@ -567,37 +420,19 @@ export async function createEngine(host: HTMLElement, opts: EngineOptions): Prom
       },
       precompile() {
         if (disposed || lost) return Promise.resolve();
-        if (look) return look.compile(scene, camera);
-        renderer.setRenderTarget(target);
-        const ready = renderer.compileAsync(scene, camera);
-        renderer.setRenderTarget(null);
-        return ready.then(() => undefined);
+        return look.compile(scene, camera);
       },
       setQualitySetting(q) {
         if (disposed) return;
-        // alta fidelidade: o ajuste escolhe o nível da cadeia de quadro ("auto" volta ao do aparelho)
-        if (look) {
-          look.setLevel(q === "auto" ? pickLevel(readCaps(renderer, coarse), opts.level ?? null).level : q);
-          return;
-        }
-        if (q === "auto") qualityControl.resume(initialQuality(coarse, "auto"));
-        else qualityControl.choose(LINES_OF[q]);
-        guard = createFpsGuard();
-        rebuildTarget();
+        // o ajuste escolhe o nível da cadeia de quadro ("auto" volta ao do aparelho)
+        look.setLevel(levelOf(q));
+        syncShadows();
       },
-      setPostMode(m) {
-        if (disposed || hdMode || (m !== 0 && m !== 1 && m !== 2)) return;
-        applyPostMode(m);
-      },
+      setPostMode() {},
       setFade(v) {
-        if (look) look.setFade(Number.isFinite(v) ? v : 1);
-        else post.setFade(Number.isFinite(v) ? v : 1);
+        look.setFade(Number.isFinite(v) ? v : 1);
       },
-      glitch(seconds, strength) {
-        if (hdMode || (opts.reduced ?? systemReducedMotion)() || !(seconds > 0)) return;
-        glitchLeft = Math.max(glitchLeft, seconds);
-        post.setGlitch(strength);
-      },
+      glitch() {},
       onFrame(fn) {
         if (disposed) return () => {};
         callbacks.add(fn);

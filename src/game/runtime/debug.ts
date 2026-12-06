@@ -1,6 +1,7 @@
 import type { LayerId, SaveV1 } from "../save/schema";
 import type { DebugInfo, Engine, PostMode } from "./engine";
-import type { QualityLines } from "./quality";
+import type { Level } from "./level";
+import type { Settings } from "../save/schema";
 import { projectPoint } from "./project";
 import type { OddityDebugCommand, OdditiesDebug } from "../layers/types";
 
@@ -15,19 +16,18 @@ export type CriptaDebug = {
    * último quadro inteiro por passada (sombras, cena, pós) em chamadas de desenho e triângulos: o número do orçamento.
    */
   readonly renderer: DebugInfo;
-  readonly quality: QualityLines;
+  readonly quality: Level;
   readonly save: SaveV1;
   readonly lost: boolean;
   readonly errors: { count: number; last: string | null };
   readonly scene: unknown;
   setPostMode(m: PostMode): void;
-  setQuality(q: QualityLines): void;
+  /** Nível fixo da cadeia de quadro (ou "auto"), como o ajuste do jogador. */
+  setQuality(q: Settings["quality"]): void;
   /** Gancho de teste: um callback de quadro (ex.: um que lança, para provar que o loop segue e conta). */
   onFrame(fn: (dt: number, t: number) => void): () => void;
   /** Fotos em movimento: posiciona a câmera (metros; yaw/pitch em radianos, ordem YXZ). */
   setCamera(pose: CameraPose): void;
-  /** Liga/desliga o tremor e muda a afinidade (teste de nado de textura). Só os campos passados mudam. */
-  setPsx(o: { snap?: boolean; affine?: number }): void;
   /** Fotos de perto: mostra/esconde as mãos do jogador. */
   hands(visible: boolean): void;
   /**
@@ -127,11 +127,6 @@ declare global {
   }
 }
 
-/** Cenas de referência para fotos e comparação visual (`?debug=1&shot=<nome>`), cada uma num chunk próprio. */
-const SHOTS = {
-  "psx-ref": () => import("../render/shots/psxRef").then((m) => m.buildPsxRef),
-} satisfies Record<string, () => Promise<(engine: Engine) => () => void>>;
-
 /**
  * Fotos de referência montadas sobre uma camada de verdade (T8): o shell carrega a camada pedida, põe o jogador no
  * lugar pedido e prende o tempo. `?debug=1&shot=cinza-entrada`. As da Antessala (B8) são o plano de entrada da
@@ -151,13 +146,6 @@ export function layerShot(search: string): LayerShot | null {
   if (!debugEnabled(search)) return null;
   const name = new URLSearchParams(search).get("shot");
   return name && Object.hasOwn(LAYER_SHOTS, name) ? LAYER_SHOTS[name as keyof typeof LAYER_SHOTS] : null;
-}
-
-/** `?shot=` pede uma cena de referência própria (psx-ref), que substitui a camada. */
-export function standaloneShot(search: string): boolean {
-  if (!debugEnabled(search)) return false;
-  const name = new URLSearchParams(search).get("shot");
-  return !!name && Object.hasOwn(SHOTS, name);
 }
 
 /**
@@ -214,7 +202,7 @@ export function installDebug(engine: Engine, getLayer: () => string, getSave: ()
       return engine.info();
     },
     get quality() {
-      return engine.info().quality;
+      return engine.info().hd.level;
     },
     get save() {
       return getSave();
@@ -231,7 +219,7 @@ export function installDebug(engine: Engine, getLayer: () => string, getSave: ()
       return { count: frameErrors, last: lastError };
     },
     setPostMode: (m) => engine.setPostMode(m),
-    setQuality: (q) => engine.setQuality(q),
+    setQuality: (q) => engine.setQualitySetting(q),
     onFrame: (fn) => engine.onFrame(fn),
     setCamera({ x, y, z, yaw, pitch }) {
       if (![x, y, z, yaw, pitch].every(Number.isFinite)) return;
@@ -240,10 +228,6 @@ export function installDebug(engine: Engine, getLayer: () => string, getSave: ()
       engine.camera.position.set(x, y, z);
       engine.camera.rotation.set(pitch, yaw, 0, "YXZ");
       engine.camera.updateMatrixWorld();
-    },
-    setPsx({ snap, affine }) {
-      if (snap !== undefined) engine.psx.uSnap.value = snap ? 1 : 0;
-      if (affine !== undefined && Number.isFinite(affine)) engine.psx.uAff.value = Math.min(1, Math.max(0, affine));
     },
     hands: (visible) => hooks.hands?.(visible),
     setShadow({ light = "main", normalBias, bias, near }) {
@@ -298,20 +282,3 @@ export function installDebug(engine: Engine, getLayer: () => string, getSave: ()
   };
 }
 
-/**
- * Monta a cena de referência pedida em `?shot=` (só com o debug ligado) antes do `engine.start()`, para o
- * `compileAsync` já pegar os materiais dela. Devolve a remoção (o que a cena criou fora do kit) ou null.
- */
-export async function loadShot(engine: Engine, search: string, signal?: AbortSignal): Promise<(() => void) | null> {
-  if (!debugEnabled(search)) return null;
-  const name = new URLSearchParams(search).get("shot");
-  if (!name) return null;
-  if (!Object.hasOwn(SHOTS, name)) {
-    if (!Object.hasOwn(LAYER_SHOTS, name)) console.warn(`[jogo] cena de referência desconhecida: ${name}`);
-    return null;
-  }
-  const build = await SHOTS[name as keyof typeof SHOTS]();
-  // O shell pode ter desmontado (e descartado o engine) enquanto o chunk chegava: não monta nada.
-  if (signal?.aborted || engine.info().disposed) return null;
-  return build(engine);
-}

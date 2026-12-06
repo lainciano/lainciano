@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 import type { InteractiveObject } from "../layers/types";
-import { applyPsx } from "../render/psx";
 import { createExamine, EXAMINE, liftFor } from "./examine";
 import { cinzaWorld, run } from "./testWorld";
 
@@ -234,17 +233,7 @@ describe("exame · falha no meio de abrir", () => {
   });
 });
 
-describe("exame · luz e PSX próprios da cópia", () => {
-  /** Roda o `onBeforeCompile` da cópia com shaders mínimos e devolve os uniforms que ela ligou. */
-  function uniformsOf(m: THREE.Material) {
-    const shader = {
-      uniforms: {} as Record<string, { value: unknown }>,
-      vertexShader: "void main(){\n#include <project_vertex>\n}",
-      fragmentShader: "void main(){\n#include <map_fragment>\n}",
-    };
-    m.onBeforeCompile(shader as never, undefined as never);
-    return shader.uniforms;
-  }
+describe("exame · luz própria da cópia", () => {
   const copyMaterial = (camera: THREE.Camera) => {
     let found: THREE.MeshPhongMaterial | null = null;
     camera.traverse((n) => {
@@ -252,30 +241,6 @@ describe("exame · luz e PSX próprios da cópia", () => {
     });
     return found as unknown as THREE.MeshPhongMaterial;
   };
-
-  it("a cópia usa uniforms PSX próprios, com tremor e afim desligados; a sala continua com os dela", async () => {
-    const { ex, note, camera, engine } = await setup();
-    ex.open(note.roots[0], OPEN);
-    const ours = uniformsOf(copyMaterial(camera));
-    expect(ours.uSnap.value).toBe(0);
-    expect(ours.uAff.value).toBe(0);
-    expect(ours.uSnap).not.toBe(engine.psx.uSnap);
-    expect(engine.psx.uSnap.value).toBe(1);
-    // um material da sala (com o PSX do engine) liga os uniforms da sala
-    const roomLike = applyPsx(((note.roots[0] as THREE.Mesh).material as THREE.Material).clone(), engine.psx);
-    expect(uniformsOf(roomLike).uSnap).toBe(engine.psx.uSnap);
-    ex.close();
-  });
-
-  it("o programa é o mesmo: a chave de cache da cópia é a de um material da sala com o mesmo mapa", async () => {
-    const { ex, note, camera, engine } = await setup();
-    ex.open(note.roots[0], OPEN);
-    const copy = copyMaterial(camera);
-    const roomLike = applyPsx(((note.roots[0] as THREE.Mesh).material as THREE.Material).clone(), engine.psx);
-    expect(copy.customProgramCacheKey()).toBe(roomLike.customProgramCacheKey());
-    expect(copy.customProgramCacheKey()).toBe("psx-m");
-    ex.close();
-  });
 
   it("o emissivo da cópia é a base do original + cor·selfLit·quente, qualquer que seja a fase do brilho (determinístico)", async () => {
     const { ex, note, camera } = await setup();

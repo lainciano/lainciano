@@ -13,7 +13,7 @@ import * as tx from "./textures";
  * (`LATTICE`): onde o piso encontra a parede, ou duas paredes se encontram, os vértices coincidem.
  */
 
-/** Luzes do protótipo 7 recalibradas na T6 (luz física do 0.186; ver render/shots/psxRef.ts). */
+/** Luzes do protótipo 7 recalibradas na T6 (luz física do 0.186). */
 const LEGACY = Math.PI;
 export const CINZA_LIGHTS = {
   ambient: { color: 0x1e1c1a, intensity: 0.15 * LEGACY },
