@@ -30,6 +30,8 @@ export type DogBody = {
   symmetric: number;
   /** Trecho do índice da chave mestra e do mosquetão (no fim). */
   keyRange: { start: number; count: number };
+  /** Centro dos olhos (esquerdo, direito) na pose de repouso: a córnea vai aí. */
+  eyes: [V3, V3];
 };
 
 /* ------------------------------------------------------------------ pelagem */
@@ -192,7 +194,9 @@ export function buildDogBody(T: typeof THREE): DogBody {
     b.tube(
       [0, 1, 2, 3, 4].map((i) => {
         const a = (Math.PI * (i + 0.5)) / 5;
-        return S(0.031 + 0.0115 * Math.cos(a) * 0.7, 0.672, 0.524 + 0.0115 * Math.cos(a) * 0.7, 0.0115 * Math.sin(a), 0.0115 * Math.sin(a));
+        // assentado na órbita esculpida (o espelho cuida do lado direito)
+        const e = sculpted.eyes[0];
+        return S(e[0] + 0.0115 * Math.cos(a) * 0.7, e[1], e[2] + 0.0115 * Math.cos(a) * 0.7, 0.0115 * Math.sin(a), 0.0115 * Math.sin(a));
       }),
       8,
       wHead,
@@ -233,7 +237,7 @@ export function buildDogBody(T: typeof THREE): DogBody {
   const fur = new Float32Array((b.pos.length / 3) * 4);
   fur.set(sculpted.fur);
   g.setAttribute("aFur", new T.Float32BufferAttribute(fur, 4));
-  return { geometry: g, triangles: b.idx.length / 3, symmetric, keyRange: { start: keyStart, count: b.idx.length - keyStart } };
+  return { geometry: g, triangles: b.idx.length / 3, symmetric, keyRange: { start: keyStart, count: b.idx.length - keyStart }, eyes: sculpted.eyes };
 }
 
 /** Ossos planos (todos filhos do osso raiz), na posição de repouso; `applyFrame` os move. */

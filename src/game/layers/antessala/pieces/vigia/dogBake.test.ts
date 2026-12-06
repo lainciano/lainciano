@@ -6,6 +6,10 @@ import { sculptDog } from "./sculptDog";
 describe("Vigia assado", () => {
   it("codifica e decodifica sem perder a forma", () => {
     const d = {
+      eyes: [
+        [0.04, 0.68, 0.53],
+        [-0.04, 0.68, 0.53],
+      ] as [[number, number, number], [number, number, number]],
       positions: new Float32Array([0, 0, 0, 0.1, 0, 0, 0, 0.1, 0]),
       normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]),
       colors: new Float32Array([0.02, 0.02, 0.02, 0.3, 0.2, 0.1, 0.5, 0.5, 0.5]),
@@ -20,6 +24,7 @@ describe("Vigia assado", () => {
     expect(back.fur[3]).toBeCloseTo(0.5, 2);
     expect(back.skinWeight[1]).toBeCloseTo(0.3, 2);
     expect([...back.indices]).toEqual([0, 1, 2]);
+    expect(back.eyes[1][0]).toBeCloseTo(-0.04, 6);
   });
 
   // `pnpm game:dog`: esculpe e regrava `dogMesh.data.ts`

@@ -35,7 +35,6 @@ export function clampInput(degree: DogDegree, input: DogInput, distance: number)
   return { ...input, speed: 0, turn: 0, wag: 0, lookAt: null };
 }
 
-const EYES: readonly [number, number, number][] = [[0.036, 0.672, 0.529], [-0.036, 0.672, 0.529]];
 
 export function createDog(T: typeof THREE, kit: HdKit, own: Own, degree: DogDegree): Dog {
   const root = new T.Group();
@@ -65,7 +64,8 @@ export function createDog(T: typeof THREE, kit: HdKit, own: Own, degree: DogDegr
   const lens = own(new T.SphereGeometry(presence ? 0.006 : 0.0125, 10, 8));
   const eyeGeo = own(new T.BufferGeometry());
   {
-    const parts = EYES.map((e) => lens.clone().translate(e[0] - headRest[0], e[1] - headRest[1], e[2] - headRest[2]));
+    // a córnea envolve o olho assentado na órbita esculpida
+    const parts = built.eyes.map((e) => lens.clone().translate(e[0] - headRest[0], e[1] - headRest[1], e[2] - headRest[2]));
     const pos: number[] = [];
     const nor: number[] = [];
     const idx: number[] = [];

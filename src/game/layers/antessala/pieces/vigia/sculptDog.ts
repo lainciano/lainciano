@@ -1,4 +1,4 @@
-import { ellipsoid, noise3, polygonize, roundCone, settle, simplify, skinWeight, smin, v3, type Field, type Part, type Vec3 } from "../../../../player/sculpt";
+import { ellipsoid, noise3, polygonize, roundCone, settle, simplify, skinWeight, smax, smin, v3, type Field, type Part, type Vec3 } from "../../../../player/sculpt";
 import { BONE_INDEX, BONES, type BoneId } from "./skeleton";
 
 /**
@@ -14,6 +14,8 @@ import { BONE_INDEX, BONES, type BoneId } from "./skeleton";
  */
 
 export type SculptedDog = {
+  /** Centro dos olhos (esquerdo, direito), assentados nas órbitas esculpidas. */
+  eyes: [Vec3, Vec3];
   positions: Float32Array;
   normals: Float32Array;
   colors: Float32Array;
@@ -98,8 +100,11 @@ function primitives(): Prim[] {
       // bochecha e orelha semicaída: sobe da base e dobra para a frente e para baixo
       ell(X([0.04, 0.664, 0.498]), [0.042, 0.036, 0.044], B("head"), 0.018),
       // orelha semicaída: a base sobe para fora, o terço de cima dobra para a frente e para baixo
-      flap(X([0.044, 0.726, 0.448]), X([0.063, 0.754, 0.463]), 0.026, 0.021, X([0.5, -0.1, 0.85]), 0.3, id("ear"), 0.008),
-      flap(X([0.063, 0.754, 0.463]), X([0.08, 0.722, 0.497]), 0.021, 0.011, X([0.45, 0.5, 0.75]), 0.36, id("ear"), 0.008),
+      // uma folha só, com a mesma normal nos dois trechos (duas abas de normais diferentes se cruzavam em "X" de perfil)
+      // orelha semicaída: a base sobe para fora e o terço de cima dobra para a frente; ponta grossa e junção macia
+      // (fina, a ponta dobrada virava espinho de perfil)
+      flap(X([0.044, 0.726, 0.448]), X([0.063, 0.755, 0.463]), 0.027, 0.022, X([0.5, -0.1, 0.85]), 0.32, id("ear"), 0.012),
+      flap(X([0.063, 0.755, 0.463]), X([0.079, 0.726, 0.494]), 0.022, 0.015, X([0.45, 0.5, 0.75]), 0.42, id("ear"), 0.014),
     ];
   };
   mid.push(
@@ -171,19 +176,39 @@ function furLength(x: number, y: number, z: number): number {
 export const DOG_CELL = 0.0042;
 export const DOG_TRIANGLES = 26000;
 
+/** Raio do olho (a esfera da `body.ts`) e da órbita cavada em volta dele. */
+const EYE_R = 0.0115;
+const SOCKET_R = 0.0135;
+
 export function sculptDog(cell = DOG_CELL, triangles = DOG_TRIANGLES): SculptedDog {
   const prims = primitives();
-  const field: Field = (x, y, z) => {
+  const solid: Field = (x, y, z) => {
     let d = Infinity;
     for (const p of prims) {
       if (Math.hypot(x - p.ball.c[0], y - p.ball.c[1], z - p.ball.c[2]) - p.ball.r > d + p.k) continue;
       d = smin(d, p.d(x, y, z), p.k);
     }
+    return d;
+  };
+  // olhos: onde a superfície da cabeça cruza a linha dos olhos (de dentro do crânio para fora e para a frente); o
+  // centro fica um pouco para dentro e a órbita é cavada em volta (a bochecha crescida os enterrava)
+  const head: Vec3 = [0, 0.69, 0.47];
+  const eyeAt = (s: 1 | -1): Vec3 => {
+    const dir = v3.norm([0.6 * s, 0.06, 0.8]);
+    let t = 0;
+    while (t < 0.2 && solid(head[0] + dir[0] * t, head[1] + dir[1] * t, head[2] + dir[2] * t) < 0) t += 0.0005;
+    return v3.add(head, v3.scale(dir, t - 0.0055));
+  };
+  const eyes: [Vec3, Vec3] = [eyeAt(1), eyeAt(-1)];
+  const field: Field = (x, y, z) => {
+    let d = solid(x, y, z);
+    for (const e of eyes) d = smax(d, SOCKET_R - Math.hypot(x - e[0], y - e[1], z - e[2]), 0.004);
     // relevo leve do pelo (mechas largas): o fio fino é do shader
     if (d < 0.01) d += 0.0012 * noise3(x * 45, y * 45, z * 45);
     // nada passa do chão
     return Math.max(d, -y);
   };
+  void EYE_R;
   const raw = polygonize(field, { min: [-0.15, 0, -0.5], max: [0.15, 0.78, 0.67], cell, raw: true });
   const keep = (x: number, y: number, z: number) => (z > 0.42 && y > 0.58 ? 1 : y < 0.06 ? 0.5 : 0);
   const simple = simplify(raw.positions, raw.indices, triangles, keep);
@@ -225,5 +250,5 @@ export function sculptDog(cell = DOG_CELL, triangles = DOG_TRIANGLES): SculptedD
     dir = v3.norm(v3.add(dir, [0, -0.35, -0.25]));
     fur.set([dir[0], dir[1], dir[2], furLength(x, y, z) * (1 - nose)], v * 4);
   }
-  return { positions, normals, colors, fur, skinIndex: si, skinWeight: sw, indices: simple.indices };
+  return { eyes, positions, normals, colors, fur, skinIndex: si, skinWeight: sw, indices: simple.indices };
 }

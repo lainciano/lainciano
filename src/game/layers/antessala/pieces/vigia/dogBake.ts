@@ -5,9 +5,9 @@ import type { SculptedDog } from "./sculptDog";
  * gerados pelo nosso código, como a luz assada). Mudou a escultura (`sculptDog.ts`)? Suba `DOG_SCULPT_VERSION`:
  * com a versão errada o jogo esculpe ao vivo (lento, com aviso) até assar de novo.
  */
-export const DOG_SCULPT_VERSION = 6;
+export const DOG_SCULPT_VERSION = 9;
 
-export type BakedDog = { version: number; vertices: number; indices: number; data: string };
+export type BakedDog = { version: number; eyes: [number, number, number][]; vertices: number; indices: number; data: string };
 
 const toBase64 = (bytes: Uint8Array) => {
   let s = "";
@@ -47,7 +47,7 @@ export function encodeDog(d: SculptedDog): BakedDog {
     bytes[o++] = d.indices[i] & 0xff;
     bytes[o++] = d.indices[i] >> 8;
   }
-  return { version: DOG_SCULPT_VERSION, vertices: n, indices: m, data: toBase64(bytes) };
+  return { version: DOG_SCULPT_VERSION, eyes: d.eyes.map((e) => [...e] as [number, number, number]), vertices: n, indices: m, data: toBase64(bytes) };
 }
 
 export function decodeDog(b: BakedDog): SculptedDog {
@@ -78,5 +78,5 @@ export function decodeDog(b: BakedDog): SculptedDog {
   }
   const indices = new Uint32Array(m);
   for (let i = 0; i < m; i++) indices[i] = bytes[o++] | (bytes[o++] << 8);
-  return { positions, normals, colors, fur, skinIndex, skinWeight, indices };
+  return { eyes: [b.eyes[0], b.eyes[1]] as SculptedDog["eyes"], positions, normals, colors, fur, skinIndex, skinWeight, indices };
 }
