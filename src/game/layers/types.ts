@@ -256,7 +256,7 @@ export type LayerInstance = {
   /** Puzzle opcional (B18): escada própria, sem prender a camada; a memória o anota por `id`. */
   optional?: LayerPuzzle;
   /** Provas de aparência (só debug): os dígitos que o cadeado mostra de frente, lidos da cena. */
-  debug?: { lockDigits(): number[] | null; oddities?(): OdditiesDebug; oddity?(cmd: OddityDebugCommand): void };
+  debug?: { lockDigits(): number[] | null; oddities?(): OdditiesDebug; oddity?(cmd: OddityDebugCommand): void; game?(): unknown; gameAct?(a: unknown): void };
   objects: InteractiveObject[];
   /**
    * Alta fidelidade (T0): a luz da sala e as malhas estáticas (com `name` único e estável) que recebem luz assada; o

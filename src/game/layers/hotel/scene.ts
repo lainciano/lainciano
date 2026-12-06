@@ -17,12 +17,13 @@ import { buildHeater } from "../antessala/models/heater";
 import { buildLivingRug, HEATER_AT, SIDE_TABLE_AT, SOFA_AT } from "../antessala/models/living";
 import { buildMug, type MugParts } from "../antessala/models/mug";
 import { GUESTBOOK_AT, MUG_AT } from "../antessala/models/onCounter";
-import { buildPadlock, type PadlockParts } from "../antessala/models/padlock";
+import { buildPadlock, PADLOCK, WHEELS, wheelCenter, type PadlockParts } from "../antessala/models/padlock";
+import { buildDrawerContents, type WindingParts } from "../antessala/models/winding";
 import { buildSideTable } from "../antessala/models/sideTable";
 import { buildSofa } from "../antessala/models/sofa";
 import { buildAntessalaVitrine } from "../antessala/models/vitrine";
 import { CORKBOARD_AT } from "../antessala/models/walls";
-import { LAMP, ROOM } from "../antessala/places";
+import { LAMP, NORTH_DOOR, ROOM } from "../antessala/places";
 import { ANTESSALA_ROOM } from "../antessala/scene";
 import { buildCeilingFixtures, buildNorthDoor, buildSouthDoor, buildWindow, shellMaterials, type ShellMaterials } from "../antessala/shell";
 
@@ -37,9 +38,16 @@ export type HotelScene = {
   mats: ShellMaterials;
   lampPivot: THREE.Group;
   northLeaves: THREE.Group[];
+  /** Caixa de acerto invisível da porta norte: a mira no meio da porta dupla passava pela fresta entre as folhas. */
+  northHit: THREE.Mesh;
   mist: THREE.Texture;
   drawer: THREE.Group;
   padlock: PadlockParts;
+  /** Dentro da gaveta: a chave do relógio e o bilhete (T5). */
+  drawerContents: WindingParts;
+  /** Alvos invisíveis do painel de foco do cadeado: um por roda e a argola. */
+  lockPieces: THREE.Object3D[];
+  lockShackle: THREE.Object3D;
   guestbook: GuestbookParts;
   mug: MugParts;
   desk: DeskParts;
@@ -109,6 +117,30 @@ export async function buildHotelScene(m: Maker, root: THREE.Group, step: () => P
   padlock.root.position.set(PADLOCK_AT.x, PADLOCK_AT.y, PADLOCK_AT.z);
   padlock.root.rotation.y = PADLOCK_AT.ry;
   root.add(padlock.root);
+  const drawerContents = buildDrawerContents(m, drawer);
+  // alvos do painel de foco do cadeado: uma caixa invisível por roda (um pouco à frente, para o raio pegar) e uma na argola
+  const lockMat = m.own(new m.T.MeshBasicMaterial({ visible: false }));
+  const lockPieces: THREE.Object3D[] = [];
+  for (let i = 0; i < WHEELS; i++) {
+    const [wx, wy, wz] = wheelCenter(i);
+    const box = new m.T.Mesh(m.own(new m.T.BoxGeometry(PADLOCK.wheel.pitch * 0.94, PADLOCK.wheel.r * 2.2, PADLOCK.wheel.r * 2.2)), lockMat);
+    box.position.set(wx, wy, wz + 0.006);
+    box.name = `alvo:roda-${i}`;
+    box.userData.lit = false;
+    padlock.root.add(box);
+    lockPieces.push(box);
+  }
+  const lockShackle = new m.T.Mesh(m.own(new m.T.BoxGeometry(PADLOCK.shackle.legX * 2.3, 0.024, 0.016)), lockMat);
+  lockShackle.position.set(0, PADLOCK.shackle.topY - 0.004, 0);
+  lockShackle.name = "alvo:argola";
+  lockShackle.userData.lit = false;
+  padlock.root.add(lockShackle);
+  const northHit = new m.T.Mesh(m.own(new m.T.BoxGeometry(NORTH_DOOR.x1 - NORTH_DOOR.x0 - 0.12, NORTH_DOOR.top - 0.1, 0.04)), lockMat);
+  northHit.position.set((NORTH_DOOR.x0 + NORTH_DOOR.x1) / 2, (NORTH_DOOR.top - 0.1) / 2 + 0.02, NORTH_DOOR.wallZ - 0.08);
+  northHit.name = "alvo:porta-norte";
+  northHit.userData.lit = false;
+  northHit.userData.dynamic = true;
+  root.add(northHit);
   const pose = (obj: THREE.Object3D, at: { x: number; y: number; z: number; ry: number }) => {
     obj.position.set(at.x, at.y, at.z);
     obj.rotation.y = at.ry;
@@ -156,9 +188,13 @@ export async function buildHotelScene(m: Maker, root: THREE.Group, step: () => P
     mats,
     lampPivot: pivot,
     northLeaves: north.leaves,
+    northHit,
     mist: win.mist,
     drawer,
     padlock,
+    drawerContents,
+    lockPieces,
+    lockShackle,
     guestbook,
     mug,
     desk,

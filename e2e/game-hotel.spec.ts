@@ -1,0 +1,126 @@
+import { expect, test, type Page } from "@playwright/test";
+import { lightGame } from "./helpers/light";
+
+// T5b: o Episódio 1 jogado no hotel com o teclado de verdade (mira por `aimAt`, ações por E e pelo painel de foco do
+// cadeado). O estado vem de `__cripta.game` (o redutor do episódio). Quadro leve (helpers/light.ts).
+
+type Ep1 = { seen: string[]; digits: number[]; drawer: boolean; clockKey: boolean; hatch: boolean; key12: boolean; clock: boolean; rain: boolean; tape: number };
+type CriptaWindow = Window & {
+  __cripta?: {
+    place: string | null;
+    game: Ep1 | null;
+    aimAt(id: string): boolean;
+    renderer: { frames: number };
+    save: { items: string[] };
+    interact: { mode: string } | null;
+    focus: { open: boolean; focused: string | null } | null;
+  };
+};
+
+test.describe.configure({ timeout: 240_000 });
+test.skip(({ isMobile }) => isMobile, "teclado: desktop");
+
+test.beforeEach(async ({ page }) => {
+  await page.route("**/api/run", (route) =>
+    route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ runId: "e2e", issuedAt: 0, token: "e2e" }) }));
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("lainciano:som:v1")) localStorage.setItem("lainciano:som:v1", "off");
+  });
+});
+
+const cripta = (page: Page) => page.evaluate(() => {
+  const c = (window as unknown as CriptaWindow).__cripta;
+  return c ? { frames: c.renderer.frames, place: c.place, items: c.save.items, focus: c.focus } : null;
+});
+const game = (page: Page) => page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.game ?? null);
+
+async function openAt(page: Page, place: string) {
+  await page.goto("/?jogo=1&debug=1");
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("[data-game-loading]")).toHaveCount(0, { timeout: 60_000 });
+  await expect.poll(() => cripta(page).then((c) => c?.frames ?? 0), { timeout: 60_000 }).toBeGreaterThan(3);
+  await expect.poll(() => cripta(page).then((c) => c?.place ?? null), { timeout: 20_000 }).toBe(place);
+}
+
+/** Vira para o objeto, espera o aviso com o verbo e aperta E. */
+async function use(page: Page, id: string, verb: string) {
+  expect(await page.evaluate((i) => (window as unknown as CriptaWindow).__cripta?.aimAt(i) ?? false, id)).toBe(true);
+  await expect(page.locator("[data-game-prompt]")).toContainText(verb, { timeout: 40_000 });
+  await page.keyboard.press("KeyE");
+}
+
+const reader = (page: Page) => page.locator("[data-game-reader]");
+async function readAndClose(page: Page, text: string) {
+  await expect(reader(page)).toBeVisible({ timeout: 30_000 });
+  await expect(reader(page)).toContainText(text);
+  await page.keyboard.press("KeyE");
+  await expect(reader(page)).toHaveCount(0, { timeout: 20_000 });
+}
+
+test("balcão: a tela mostra a reserva 0451, o livro de rondas termina em 04:44 e a secretária toca a 1ª mensagem", async ({ page }, testInfo) => {
+  await lightGame(page, testInfo, { place: "balcao" });
+  await openAt(page, "balcao");
+  await use(page, "monitor", "ler a tela");
+  await readAndClose(page, "hóspede: 0451");
+  await use(page, "rondas", "ler o livro de rondas");
+  await readAndClose(page, "04:44.");
+  await use(page, "secretaria", "ouvir");
+  await expect(page.locator("[data-game-line]")).toContainText("Grande Hotel das Águas", { timeout: 30_000 });
+  const g = await game(page);
+  expect(g?.seen).toEqual(expect.arrayContaining(["reserva", "rondas"]));
+  expect(g?.tape).toBe(1);
+});
+
+test("o relógio: portinhola trancada; 0444 no cadeado (painel de foco pelo teclado) abre a gaveta; a chave 12 sai do pêndulo e o relógio anda; a chuva vem", async ({ page }, testInfo) => {
+  await lightGame(page, testInfo, { place: "atras-balcao" });
+  await openAt(page, "atras-balcao");
+  // o cadeado: foco na 1ª roda; direita e 4× cima nas rodas 2–4; E puxa a argola
+  await use(page, "cadeado", "girar as rodas");
+  await expect.poll(() => cripta(page).then((c) => c?.focus?.open ?? false), { timeout: 30_000 }).toBe(true);
+  for (let wheel = 1; wheel < 4; wheel++) {
+    await page.keyboard.press("ArrowRight");
+    for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowUp");
+  }
+  await expect.poll(async () => (await game(page))?.digits, { timeout: 60_000 }).toEqual([0, 4, 4, 4]);
+  // E puxa a argola de qualquer roda (cima/baixo numa roda a giram)
+  await page.keyboard.press("KeyE");
+  await expect.poll(async () => (await game(page))?.drawer, { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => cripta(page).then((c) => c?.focus?.open ?? false), { timeout: 30_000 }).toBe(false);
+  await use(page, "gaveta", "pegar a chave");
+  await expect.poll(async () => (await game(page))?.clockKey, { timeout: 30_000 }).toBe(true);
+  expect((await cripta(page))?.items).toContain("chave-relogio");
+  await use(page, "gaveta", "ler o bilhete");
+  await readAndClose(page, "Era a hora de ir.");
+
+  // o relógio fica do outro lado da sala: a lista de lugares leva até ele
+  await page.evaluate(() => (window as unknown as { __cripta: { gameAct(a: unknown): void } }).__cripta.gameAct({ type: "look", fact: "relogio" }));
+  await page.keyboard.press("KeyL");
+  await page.locator("[data-game-places]").getByRole("button", { name: "o relógio alto" }).click();
+  await expect.poll(() => cripta(page).then((c) => c?.place ?? null), { timeout: 60_000 }).toBe("relogio");
+  await use(page, "relogio", "abrir a portinhola");
+  await expect.poll(async () => (await game(page))?.hatch, { timeout: 30_000 }).toBe(true);
+  await use(page, "relogio", "pegar a chave do pêndulo");
+  await expect.poll(async () => (await game(page))?.clock, { timeout: 30_000 }).toBe(true);
+  expect((await cripta(page))?.items).toContain("chave-12");
+  // o pêndulo balança (o relógio anda) e, alguns segundos depois, chove
+  const z0 = await page.evaluate(() => (window as unknown as { __cripta: { rotationZ(n: string): number | null } }).__cripta.rotationZ("pendulo"));
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __cripta: { rotationZ(n: string): number | null } }).__cripta.rotationZ("pendulo")), { timeout: 30_000 }).not.toBe(z0);
+  await expect.poll(async () => (await game(page))?.rain, { timeout: 90_000 }).toBe(true);
+});
+
+test("porta norte: sem chave, trancada; com a chave 12, entra e não gira", async ({ page }, testInfo) => {
+  await lightGame(page, testInfo, { place: "porta-norte" });
+  await openAt(page, "porta-norte");
+  await use(page, "porta-norte", "tentar a porta");
+  await expect(page.locator("[data-game-line]")).toContainText("Trancada.", { timeout: 30_000 });
+  // atalho: a chave 12 já na mão pelo redutor (o caminho até ela é o teste de cima)
+  await page.evaluate(() => {
+    const c = (window as unknown as { __cripta: { gameAct(a: unknown): void } }).__cripta;
+    for (const a of [1, 2, 3].flatMap((i) => Array.from({ length: 4 }, () => ({ type: "wheel", index: i, dir: 1 })))) c.gameAct(a);
+    for (const type of ["open-drawer", "take-clock-key", "open-hatch", "take-key12"]) c.gameAct({ type });
+  });
+  await expect.poll(async () => (await game(page))?.key12, { timeout: 20_000 }).toBe(true);
+  await page.waitForTimeout(3500);
+  await use(page, "porta-norte", "tentar a porta");
+  await expect.poll(async () => (await game(page))?.seen, { timeout: 30_000 }).toContain("chave12-nao-gira");
+});

@@ -707,6 +707,8 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
         lockDigits: () => runner?.current()?.debug?.lockDigits() ?? null,
         oddities: () => runner?.current()?.debug?.oddities?.() ?? null,
         oddity: (cmd) => runner?.current()?.debug?.oddity?.(cmd),
+        game: () => runner?.current()?.debug?.game?.() ?? null,
+        gameAct: (a) => runner?.current()?.debug?.gameAct?.(a),
         focusState: () => {
           const f = focus?.state();
           return f ? { open: f.open, id: f.id, focused: f.focused, moving: f.moving } : null;

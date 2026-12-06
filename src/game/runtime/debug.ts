@@ -55,6 +55,9 @@ export type CriptaDebug = {
   /** Estranhezas (B19): o que aconteceu, o gato, o tubo, o café e o livro; `oddity` força uma ou prende o gato. */
   readonly oddities: OdditiesDebug | null;
   oddity(cmd: OddityDebugCommand): void;
+  /** Estado de jogo da camada (o redutor do episódio, T5) e uma ação direta nele (atalho dos e2e de ponta a ponta). */
+  readonly game: unknown;
+  gameAct(a: unknown): void;
   /** Painel de foco aberto: id, peça focada, pose da câmera (provas de B18). */
   readonly focus: { open: boolean; id: string | null; focused: string | null; moving: boolean } | null;
   /** NDC (x, y em [-1, 1], y para cima) de um ponto do mundo na câmera atual: prova de composição sem olhar pixel. */
@@ -116,6 +119,8 @@ export type DebugHooks = {
   lockDigits?(): number[] | null;
   oddities?(): OdditiesDebug | null;
   oddity?(cmd: OddityDebugCommand): void;
+  game?(): unknown;
+  gameAct?(a: unknown): void;
   focusState?(): { open: boolean; id: string | null; focused: string | null; moving: boolean } | null;
 };
 
@@ -272,6 +277,10 @@ export function installDebug(engine: Engine, getLayer: () => string, getSave: ()
       return hooks.oddities?.() ?? null;
     },
     oddity: (cmd) => hooks.oddity?.(cmd),
+    get game() {
+      return hooks.game?.() ?? null;
+    },
+    gameAct: (a) => hooks.gameAct?.(a),
     get focus() {
       return hooks.focusState?.() ?? null;
     },
