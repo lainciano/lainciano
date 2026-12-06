@@ -134,33 +134,4 @@ export function paintedSurface(kit: HdKit, key: string, set: PaintedSet, size: 5
 /** Repetição do reboco: a UV da parede vai de 0 a 1 na largura inteira (4 m) e na altura (2,6 m). */
 export const PLASTER_REPEAT: [number, number] = [(ROOM.maxX - ROOM.minX) / ROOM.h, 1];
 
-/* ------------------------------------------------------------------ chave de luz */
-
-/**
- * Dá a cada malha de `root` uma chave de luz estável (`userData.lightKey`, pelo caminho de índices desde a raiz), sem
- * mexer no nome (outras partes procuram malhas pelo nome). Malha do lote usa o próprio nome (já único). Geometria
- * compartilhada por duas malhas é separada (`cloneGeo`): cada malha guarda a própria luz nos atributos.
- */
-export function nameStatic(root: THREE.Object3D, prefix: string, cloneGeo: (g: THREE.BufferGeometry) => THREE.BufferGeometry): void {
-  const seen = new Set<THREE.BufferGeometry>();
-  const walk = (o: THREE.Object3D, path: string) => {
-    o.children.forEach((c, i) => {
-      const p = path ? `${path}.${i}` : String(i);
-      const mesh = c as THREE.Mesh;
-      if (mesh.isMesh) {
-        mesh.userData.lightKey = mesh.name.startsWith(`${prefix}:lote:`) ? mesh.name : `${prefix}:${p}`;
-        if (seen.has(mesh.geometry)) mesh.geometry = cloneGeo(mesh.geometry);
-        seen.add(mesh.geometry);
-      }
-      walk(c, p);
-    });
-  };
-  walk(root, "");
-}
-
-/** O material (ou algum da lista) recebe luz assada? Emissor (`lit: false`) nunca: não é superfície que reflete. */
-export const receivesBaked = (mesh: THREE.Mesh): boolean =>
-  (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).some((m) => {
-    const surface = m.userData.surface as { lit?: boolean; baked?: boolean } | undefined;
-    return surface?.lit === true && surface.baked === true;
-  });
+export { nameStatic, receivesBaked } from "../hdLight";

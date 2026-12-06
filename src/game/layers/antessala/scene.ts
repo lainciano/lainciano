@@ -390,9 +390,10 @@ function buildLights(m: Maker, root: THREE.Object3D, lampPivot: THREE.Group, bul
  * Monta a casca no `root` privado da camada (Ruling 7: nada aqui toca a cena), cedendo o quadro entre as partes.
  * `light`: o estado da janela (hora local, ou o de debug); `placeholders`: as caixas cinza de debug.
  */
-export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () => Promise<void>, o: { light: WindowLight; placeholders: boolean; blockout?: boolean; seedlingStage?: SeedlingStage }): Promise<AntessalaScene> {
+export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () => Promise<void>, o: { light: WindowLight; placeholders: boolean; blockout?: boolean; seedlingStage?: SeedlingStage; hd?: boolean }): Promise<AntessalaScene> {
   const bake = antessalaBake(o.light);
-  const batch = createStaticBatch(m.T, m.own, { material: (mat) => m.kit.baked(mat), bake, name: "antessala-lote" });
+  // Alta fidelidade (`o.hd`): sem as luzes do three e com nomes de lote estáveis; a luz vem assada (`hd.ts`, `hdLight.ts`).
+  const batch = createStaticBatch(m.T, m.own, { material: (mat) => m.kit.baked(mat), bake, name: "antessala-lote", nameOf: o.hd ? (key) => `antessala:lote:${key}` : undefined });
   // blockout (V0.2.2): os modelos ficam soltos (sem lote) e o material deles vira invisível no fim; a casca (piso, paredes, teto, rodapé) segue no lote
   const toLot = (obj: THREE.Object3D) => {
     if (!o.blockout) batch.add(obj);
@@ -428,7 +429,7 @@ export async function buildAntessalaScene(m: Maker, root: THREE.Group, step: () 
   const { pivot, bulbY } = buildLamp(m, LAMP.x, ROOM.h, LAMP.z, LAMP.bulbY, { cord: 0.006 });
   pivot.userData.dynamic = true;
   root.add(pivot);
-  const lamp = buildLights(m, root, pivot, bulbY);
+  const lamp = o.hd ? m.own(new m.T.SpotLight(0xffffff, 0)) : buildLights(m, root, pivot, bulbY);
   // balcão em L: o corpo e o tampo vão para o lote; a gaveta e o cadeado (as rodas giram) ficam soltos, `dynamic`
   const counter = buildCounter(m);
   root.add(counter.root);

@@ -35,6 +35,8 @@ import {
 } from "./texts";
 import { ANTESSALA_GRAPH, FURNITURE_COLLIDERS, SOFA_FRONT, SOFA_SEATED_LOOK, SURFACES, WALL_COLLIDERS, windowLightAt, type WindowLight } from "./places";
 import { buildAntessalaScene } from "./scene";
+import { lightUpRoom } from "../hdLight";
+import { ANTESSALA_LIGHT, ANTESSALA_LIGHT_URL } from "./hd";
 import { systemReducedMotion } from "../../runtime/motion";
 
 /**
@@ -129,7 +131,9 @@ export const antessalaLayer: Layer = {
       signal.throwIfAborted();
     };
     await step();
-    const built = await buildAntessalaScene(maker, root, step, { light: windowLightFor(search, new Date()), placeholders: placeholdersRequested(search), blockout: blockoutRequested(search) });
+    const built = await buildAntessalaScene(maker, root, step, { light: windowLightFor(search, new Date()), placeholders: placeholdersRequested(search), blockout: blockoutRequested(search), hd: !!ctx.hd });
+    // Alta fidelidade: a luz assada da sala (lâmpada do balcão, luar da janela, aquecedor) no lugar das luzes do three.
+    const light = ctx.hd ? await lightUpRoom(ctx.three, ctx.hd, root, own, signal, { prefix: "antessala", url: ANTESSALA_LIGHT_URL, spec: ANTESSALA_LIGHT }) : undefined;
     signal.throwIfAborted();
 
     // ajuste do jogo ou sistema, ao vivo (a sessão manda; sem ela, o sistema)
@@ -528,6 +532,7 @@ export const antessalaLayer: Layer = {
     let buzzT = -1;
     const seatRest = parts.seat.position.clone();
     const instance: LayerInstance = {
+      light,
       places: ANTESSALA_GRAPH,
       catalog: {
         docs: [carta, diario, livro, noteDoc],
@@ -647,11 +652,17 @@ export const antessalaLayer: Layer = {
         }
         const amp = reduced() ? 0.2 : 1;
         // a lâmpada que ele pendurou balança devagar (sombras que respiram)
-        lampPivot.rotation.z = Math.sin(t * 0.7) * 0.04 * amp;
-        lampPivot.rotation.x = Math.sin(t * 0.5 + 1) * 0.028 * amp;
         // respiração da lâmpada (sem Math.random: a foto com o tempo preso é reproduzível)
         const dip = Math.sin(t * 2.3) * Math.sin(t * 7.1) > 0.92 ? 0.84 : 1;
-        lamp.intensity = baseIntensity * dip * (1 + Math.sin(t * 13) * 0.012);
+        const breath = dip * (1 + Math.sin(t * 13) * 0.012);
+        if (ctx.hd) {
+          // alta fidelidade: a luz da lâmpada está assada; ela não balança, mas respira pelo peso do grupo A
+          ctx.hd.light.uGroupA.value.setScalar(breath);
+        } else {
+          lampPivot.rotation.z = Math.sin(t * 0.7) * 0.04 * amp;
+          lampPivot.rotation.x = Math.sin(t * 0.5 + 1) * 0.028 * amp;
+          lamp.intensity = baseIntensity * breath;
+        }
         // a névoa do lago passa diante da janela
         mist.offset.x = (t * 0.006 * amp) % 1;
         // shape: um E sozinho vira (depois da janela do toque duplo); o kickflip gira a tábua inteira e a devolve à parede
