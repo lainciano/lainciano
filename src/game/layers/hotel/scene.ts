@@ -1,5 +1,7 @@
 import type * as THREE from "three";
 import { createStaticBatch } from "../../render/batch";
+import type { HdKit } from "../../render/hdKit";
+import { buildDesk, type DeskParts } from "./pieces/desk";
 import { buildCeiling, buildFloor, buildLamp, buildSkirting, buildWalls, type Maker } from "../../render/kit";
 import { buildAnnex } from "../antessala/annex.scene";
 import { buildCoatRack, type CoatRackParts } from "../antessala/models/coatRack";
@@ -36,6 +38,7 @@ export type HotelScene = {
   padlock: PadlockParts;
   guestbook: GuestbookParts;
   mug: MugParts;
+  desk: DeskParts;
   coatRack: CoatRackParts;
   /** O lote da portaria ainda aberto: as peças do T3 entram nele antes do `finish`. */
   addStatic(obj: THREE.Object3D): void;
@@ -93,10 +96,16 @@ export async function buildHotelScene(m: Maker, root: THREE.Group, step: () => P
     root.add(obj);
     return obj;
   };
+  // o livro de hóspedes aberto na linha em branco, de frente para quem chega; a caneca de horas ao lado do monitor
   const guestbook = buildGuestbook(m);
-  pose(guestbook.root, GUESTBOOK_AT);
+  pose(guestbook.root, { ...GUESTBOOK_AT, x: 0.9, z: -0.2 });
   const mug = buildMug(m);
-  pose(mug.root, MUG_AT);
+  pose(mug.root, { ...MUG_AT, x: 1.27, z: -0.72 });
+  // o canto do balcão (T3): o que o jogo mexe fica solto; o resto vai para o lote
+  const desk = buildDesk(m, m.kit as HdKit);
+  root.add(desk.root);
+  for (const o of [desk.screen, desk.machineLed, ...desk.machineReels, desk.printerCard, desk.bell, desk.logbook]) o.userData.interactive = true;
+  batch.add(desk.root);
   await step();
   // o estar e o lado sul/leste
   const rug = buildLivingRug(m);
@@ -120,6 +129,7 @@ export async function buildHotelScene(m: Maker, root: THREE.Group, step: () => P
     padlock,
     guestbook,
     mug,
+    desk,
     coatRack,
     addStatic: (obj) => batch.add(obj),
     finish() {
