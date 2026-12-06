@@ -444,7 +444,7 @@ test.describe("celular de 2005", () => {
   for (const [name, lid] of [["fechado", 0], ["aberto", 1]] as const) {
     test(`@slow estúdio do slider ${name}`, async ({ page }, testInfo) => {
       // a foto aceita é anterior à V0.3.3: mesmo FOV dela
-      await lightGame(page, testInfo, { place: "mesa", settings: { ...DEFAULT_SETTINGS, quality: 240, fov: BASELINE_FOV } });
+      await lightGame(page, testInfo, { place: "mesa", settings: { ...DEFAULT_SETTINGS, quality: "baixo", fov: BASELINE_FOV } });
       await openGame(page);
       await page.evaluate((l) => (window as unknown as { __cripta: { handsDebug(o: unknown): void } }).__cripta.handsDebug({ still: true, paused: true, view: { hand: "phone", angle: "front", lid: l } }), lid);
       await page.evaluate(() => (window as unknown as { __cripta: { handsDebug(o: unknown): void } }).__cripta.handsDebug({ step: 1 / 60 }));

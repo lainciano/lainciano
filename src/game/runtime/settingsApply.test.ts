@@ -20,10 +20,10 @@ describe("ajustes aplicados na hora (T11, revisão I1)", () => {
 
   it("qualidade só quando muda; voltar a auto chama com auto", () => {
     const { target, apply } = setup();
-    apply({ ...DEFAULT_SETTINGS, quality: 480 });
-    apply({ ...DEFAULT_SETTINGS, quality: 480, fov: 70 });
+    apply({ ...DEFAULT_SETTINGS, quality: "alto" });
+    apply({ ...DEFAULT_SETTINGS, quality: "alto", fov: 70 });
     apply({ ...DEFAULT_SETTINGS, quality: "auto", fov: 70 });
-    expect(target.quality.mock.calls).toEqual([[480], ["auto"]]);
+    expect(target.quality.mock.calls).toEqual([["alto"], ["auto"]]);
     expect(target.fov.mock.calls).toEqual([[70]]);
   });
 

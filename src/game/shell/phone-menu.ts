@@ -97,7 +97,7 @@ const BOOL = [true, false] as const;
 export const SETTING_STEPS: Record<SettingKey, readonly Settings[SettingKey][]> = {
   volume: range(0, 10),
   fov: FOV_STEPS_H,
-  quality: ["auto", 480, 360, 240],
+  quality: ["auto", "alto", "medio", "baixo"],
   motion: ["system", "full", "reduced"],
   bob: BOOL,
   inertia: BOOL,

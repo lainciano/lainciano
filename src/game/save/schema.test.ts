@@ -4,8 +4,8 @@ import { DEFAULT_SETTINGS, SAVE_VERSION, initialSave, isValidSave, migrate, pars
 const NOW = 1_700_000_000_000;
 
 describe("save schema", () => {
-  it("usa a versão 1 e os ajustes padrão do contrato", () => {
-    expect(SAVE_VERSION).toBe(1);
+  it("usa a versão 2 e os ajustes padrão do contrato", () => {
+    expect(SAVE_VERSION).toBe(2);
     expect(DEFAULT_SETTINGS).toEqual({
       fov: 63.1,
       bob: true,
@@ -26,10 +26,10 @@ describe("save schema", () => {
   });
 
   it("volume (T11) é opcional no save gravado antes dele: entra como 1, sem virar save quebrado", () => {
-    const old = { ...initialSave(NOW), settings: { fov: 70, bob: false, scares: true, subtitles: true, quality: 360, sensitivity: 1.5 } };
+    const old = { ...initialSave(NOW), settings: { fov: 70, bob: false, scares: true, subtitles: true, quality: "medio", sensitivity: 1.5 } };
     const { save, broken } = parseSave(JSON.stringify(old), NOW);
     expect(broken).toBeNull();
-    expect(save.settings).toEqual({ fov: 70, bob: false, scares: true, subtitles: true, quality: 360, sensitivity: 1.5, volume: 1, touchSensitivity: 1, bigReticle: false, holdMode: "hold", keyPreset: "wasd", motion: "system", inertia: true, invertY: false, sprintMode: "hold" });
+    expect(save.settings).toEqual({ fov: 70, bob: false, scares: true, subtitles: true, quality: "medio", sensitivity: 1.5, volume: 1, touchSensitivity: 1, bigReticle: false, holdMode: "hold", keyPreset: "wasd", motion: "system", inertia: true, invertY: false, sprintMode: "hold" });
     const bad = { ...initialSave(NOW), settings: { ...DEFAULT_SETTINGS, volume: 2 } };
     expect(parseSave(JSON.stringify(bad), NOW).broken).not.toBeNull();
   });
@@ -45,7 +45,7 @@ describe("save schema", () => {
 
   it("estado inicial: o hotel, na varanda, sem progresso", () => {
     expect(initialSave(NOW)).toEqual({
-      version: 1,
+      version: 2,
       layer: "hotel",
       place: "varanda",
       items: [],
@@ -87,7 +87,7 @@ describe("save schema", () => {
     expect(withFov(49).broken).not.toBeNull();
   });
 
-  it("qualidade fora de auto/480/360/240 é rejeitada", () => {
+  it("qualidade fora de auto/alto/medio/baixo é rejeitada", () => {
     const bad = { ...initialSave(NOW), settings: { ...DEFAULT_SETTINGS, quality: 720 } };
     const raw = JSON.stringify(bad);
     expect(parseSave(raw, NOW).broken).toBe(raw);
@@ -101,13 +101,13 @@ describe("save schema", () => {
   it("save válido volta igual", () => {
     const save = {
       ...initialSave(NOW),
-      layer: "antessala" as const,
+      layer: "hotel" as const,
       place: "mesa",
       items: ["chave"],
       flags: { porta: true },
       puzzles: { gaveta: { digits: [1, 2, 3] } },
       relics: [{ id: "limiar", clean: true }],
-      settings: { ...DEFAULT_SETTINGS, quality: 360 as const, fov: 70 },
+      settings: { ...DEFAULT_SETTINGS, quality: "medio" as const, fov: 70 },
       playMs: 1234,
     };
     expect(parseSave(JSON.stringify(save), NOW)).toEqual({ save, broken: null });
@@ -120,7 +120,20 @@ describe("save schema", () => {
     expect(save).toEqual(initialSave(NOW));
   });
 
-  it("migrate devolve o mesmo objeto na versão 1", () => {
+  it("v1 → v2: ajustes ficam (qualidade numérica vira auto), o progresso da sala antiga zera, nasce no hotel", () => {
+    const v1 = { version: 1, layer: "antessala", place: "balcao", items: ["cartao"], flags: { "lido:carta": true }, puzzles: { antessalaMain: {} }, relics: [{ id: "limiar", clean: true }], settings: { ...DEFAULT_SETTINGS, quality: 360, fov: 70, volume: 0.3 }, startedAt: 5, playMs: 900 };
+    const out = migrate(v1) as Record<string, unknown>;
+    expect(out).toMatchObject({ version: 2, layer: "hotel", place: "varanda", items: [], flags: {}, puzzles: {}, relics: [{ id: "limiar", clean: true }], startedAt: 5, playMs: 900 });
+    expect(out.settings).toMatchObject({ quality: "auto", fov: 70, volume: 0.3 });
+    expect(parseSave(JSON.stringify(v1), 0).broken).toBeNull();
+  });
+
+  it("a qualidade v2 é auto, alto, medio ou baixo", () => {
+    expect(isValidSave({ ...initialSave(0), settings: { ...DEFAULT_SETTINGS, quality: "baixo" } })).toBe(true);
+    expect(isValidSave({ ...initialSave(0), settings: { ...DEFAULT_SETTINGS, quality: 240 } })).toBe(false);
+  });
+
+  it("migrate devolve o mesmo objeto na versão atual", () => {
     const data = { ...initialSave(NOW) };
     expect(migrate(data)).toBe(data);
   });

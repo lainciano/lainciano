@@ -12,7 +12,7 @@ import { DEFAULT_SETTINGS, initialSave } from "../../src/game/save/schema";
  */
 export async function lightGame(page: Page, testInfo: TestInfo, extra: Partial<ReturnType<typeof initialSave>> = {}, opts: { once?: boolean } = {}) {
   if (testInfo.project.name === "desktop") await page.setViewportSize({ width: 800, height: 500 });
-  const save = { ...initialSave(0), settings: { ...DEFAULT_SETTINGS, quality: 240 as const }, ...extra };
+  const save = { ...initialSave(0), settings: { ...DEFAULT_SETTINGS, quality: "baixo" as const }, ...extra };
   // `once`: só grava se ainda não há save (recarregar a página mantém o que o jogo gravou, ex.: o FOV dos ajustes).
   await page.addInitScript(
     ([json, once]) => {

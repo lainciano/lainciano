@@ -49,11 +49,11 @@ describe("mergeSavePatch", () => {
     expect(s).not.toBe(start);
   });
 
-  it("ignora chaves undefined e mantém version 1", () => {
+  it("ignora chaves undefined e mantém a versão atual", () => {
     const start = { ...base(), place: "mesa" };
-    const s = mergeSavePatch(start, { place: undefined, version: 2 as unknown as 1 });
+    const s = mergeSavePatch(start, { place: undefined, version: 3 as unknown as 2 });
     expect(s.place).toBe("mesa");
-    expect(s.version).toBe(1);
+    expect(s.version).toBe(2);
   });
 
   it("patch vazio devolve um save igual", () => {

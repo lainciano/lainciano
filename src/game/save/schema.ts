@@ -6,7 +6,8 @@ import { DEFAULT_SETTINGS } from "./defaults";
 /** `hotel`: o térreo do Episódio 1 em alta fidelidade (T3+); `antessala` é a sala da 1B (sai no T4 com o PSX). */
 export type LayerId = "cinza" | "antessala" | "hotel";
 
-export const SAVE_VERSION = 1;
+/** v2 (T4): o hotel do Episódio 1 e a qualidade por nível. O tipo continua `SaveV1` no código (nome histórico). */
+export const SAVE_VERSION = 2;
 
 const settingsSchema = z.object({
   /** Vertical em graus (os ajustes falam no horizontal de 16:9, ver runtime/fov.ts). V0.3.3: o piso baixou de 55 a 50. */
@@ -14,7 +15,7 @@ const settingsSchema = z.object({
   bob: z.boolean(),
   scares: z.boolean(),
   subtitles: z.boolean(),
-  quality: z.union([z.literal("auto"), z.literal(480), z.literal(360), z.literal(240)]),
+  quality: z.union([z.literal("auto"), z.literal("alto"), z.literal("medio"), z.literal("baixo")]),
   sensitivity: z.number().check(z.positive()),
   /** T11: volume do jogo (0..1). Saves de antes dele não o têm: entra 1. */
   volume: z._default(z.number().check(z.minimum(0), z.maximum(1)), 1),
@@ -56,7 +57,7 @@ const saveV1Schema = z.object({
 });
 
 export type SaveV1 = {
-  version: 1;
+  version: 2;
   layer: LayerId;
   place: string | null;
   items: string[];
@@ -91,9 +92,17 @@ export function isValidSave(candidate: unknown): boolean {
   return saveV1Schema.safeParse(candidate).success;
 }
 
-/** Sobe versões antigas uma a uma. Na v1 não há o que subir; o que não se reconhece passa intacto e o schema decide. */
+/**
+ * Sobe versões antigas uma a uma; o que não se reconhece passa intacto e o schema decide.
+ * v1 → v2 (T4): os ajustes ficam (a qualidade em linhas do PSX vira "auto") e as relíquias também; a camada, o lugar,
+ * os itens, as flags e os puzzles zeram (a história da sala mudou) e o jogo nasce no hotel, na varanda.
+ */
 export function migrate(data: unknown): unknown {
-  return data;
+  const d = data as { version?: unknown; settings?: Record<string, unknown> } | null;
+  if (!d || typeof d !== "object" || d.version !== 1) return data;
+  const settings = { ...(d.settings ?? {}) };
+  if (typeof settings.quality === "number") settings.quality = "auto";
+  return { ...d, version: 2, layer: "hotel", place: "varanda", items: [], flags: {}, puzzles: {}, settings };
 }
 
 /** Ausente → inicial. Inválido ou de versão desconhecida → inicial, e `broken` carrega o texto original para ser guardado. */

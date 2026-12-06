@@ -108,7 +108,7 @@ describe("celular · ajustes", () => {
     expect(phoneRows(s)[1]).toMatchObject({ value: 67.7 });
   });
 
-  it("FOV gira pelos degraus horizontais (guardando o vertical) e dá a volta; qualidade passa por auto, 480, 360, 240", () => {
+  it("FOV gira pelos degraus horizontais (guardando o vertical) e dá a volta; qualidade passa por auto, alto, medio, baixo", () => {
     const fovs: number[] = [];
     let st = DEFAULT_SETTINGS;
     for (let i = 0; i < 6; i++) fovs.push((st = cycleSetting(st, "fov")).fov);
@@ -117,7 +117,7 @@ describe("celular · ajustes", () => {
     const q: unknown[] = [];
     st = DEFAULT_SETTINGS;
     for (let i = 0; i < 4; i++) q.push((st = cycleSetting(st, "quality")).quality);
-    expect(q).toEqual([480, 360, 240, "auto"]);
+    expect(q).toEqual(["alto", "medio", "baixo", "auto"]);
     // vertical de save antigo (62 v = 94 h; 80 v passa do teto): vai ao próximo degrau, ou dá a volta
     expect(cycleSetting({ ...DEFAULT_SETTINGS, fov: 62 }, "fov").fov).toBe(63.1);
     expect(cycleSetting({ ...DEFAULT_SETTINGS, fov: 80 }, "fov").fov).toBe(50.5);
@@ -196,8 +196,8 @@ describe("celular · ajustes que voltam (V0.3.6b, controles §5.4)", () => {
     expect(turn("volume", "right", { ...DEFAULT_SETTINGS, volume: 0.5 }).volume).toBe(0.6);
     expect(turn("fov", "left").fov).toBe(58.7);
     expect(turn("fov", "right").fov).toBe(67.7);
-    expect(turn("quality", "left").quality).toBe(240);
-    expect(turn("quality", "right").quality).toBe(480);
+    expect(turn("quality", "left").quality).toBe("baixo");
+    expect(turn("quality", "right").quality).toBe("alto");
     expect(turn("motion", "right").motion).toBe("full");
     expect(turn("motion", "left").motion).toBe("reduced");
     expect(turn("touchSensitivity", "left").touchSensitivity).toBe(0.9);

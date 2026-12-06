@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { capDpr, createFpsGuard, webglBudget } from "@/rooms/shared/webgl";
 import { createHdKit, type HdKit } from "../render/hdKit";
-import { createLook, type Look, type LookInfo } from "../render/look";
+import { createLook, readCaps, type Look, type LookInfo } from "../render/look";
 import { createMaterialKit, protoColor, type MaterialKit } from "../render/materials";
 import { createPost } from "../render/post";
 import { createPsxUniforms, PSX_DEFAULTS, type PsxUniforms } from "../render/psx";
@@ -9,9 +9,9 @@ import { createLightUniforms, type LightUniforms } from "../render/surface";
 import type { Settings } from "../save/schema";
 import { createClock } from "./clock";
 import { cameraFov } from "./fov";
-import { LEVELS, type Level } from "./level";
+import { LEVELS, pickLevel, type Level } from "./level";
 import { createFailureStreak, createFrameMetrics, MAX_FAILED_FRAMES } from "./metrics";
-import { createQualityControl, initialQuality, targetSize, type QualityLines } from "./quality";
+import { createQualityControl, initialQuality, LINES_OF, targetSize, type QualityLines } from "./quality";
 import { systemReducedMotion } from "./motion";
 
 export type PostMode = 0 | 1 | 2;
@@ -574,9 +574,14 @@ export async function createEngine(host: HTMLElement, opts: EngineOptions): Prom
         return ready.then(() => undefined);
       },
       setQualitySetting(q) {
-        if (disposed || hdMode) return;
+        if (disposed) return;
+        // alta fidelidade: o ajuste escolhe o nível da cadeia de quadro ("auto" volta ao do aparelho)
+        if (look) {
+          look.setLevel(q === "auto" ? pickLevel(readCaps(renderer, coarse), opts.level ?? null).level : q);
+          return;
+        }
         if (q === "auto") qualityControl.resume(initialQuality(coarse, "auto"));
-        else qualityControl.choose(q);
+        else qualityControl.choose(LINES_OF[q]);
         guard = createFpsGuard();
         rebuildTarget();
       },

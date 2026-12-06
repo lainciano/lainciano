@@ -5,9 +5,12 @@ export type QualityLines = 480 | 360 | 240;
 
 /** Desktop começa em 480 e toque em 360; um ajuste manual vence o aparelho. */
 export function initialQuality(coarse: boolean, setting: Settings["quality"]): QualityLines {
-  if (setting !== "auto") return setting;
+  if (setting !== "auto") return LINES_OF[setting];
   return coarse ? 360 : 480;
 }
+
+/** Nível do ajuste (save v2) → linhas do PSX (o PSX sai no T4, passo 4). */
+export const LINES_OF: Record<Exclude<Settings["quality"], "auto">, QualityLines> = { alto: 480, medio: 360, baixo: 240 };
 
 /** Um degrau por vez (o FpsGuard aciona); nunca sobe sozinho e para no 240. */
 export function downgrade(q: QualityLines): QualityLines {

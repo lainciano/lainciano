@@ -8,9 +8,9 @@ describe("qualidade", () => {
   });
 
   it("o ajuste manual vence o aparelho", () => {
-    expect(initialQuality(true, 240)).toBe(240);
-    expect(initialQuality(true, 480)).toBe(480);
-    expect(initialQuality(false, 360)).toBe(360);
+    expect(initialQuality(true, "baixo")).toBe(240);
+    expect(initialQuality(true, "alto")).toBe(480);
+    expect(initialQuality(false, "medio")).toBe(360);
   });
 
   it("desce um degrau por vez e para no 240", () => {

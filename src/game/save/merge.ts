@@ -17,6 +17,6 @@ export function mergeSavePatch(save: SaveV1, patch: Partial<SaveV1>): SaveV1 {
   }
   if (patch.flags) next.flags = { ...save.flags, ...patch.flags };
   if (patch.puzzles) next.puzzles = { ...save.puzzles, ...patch.puzzles };
-  next.version = 1;
+  next.version = 2;
   return next;
 }
