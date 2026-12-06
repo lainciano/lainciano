@@ -36,27 +36,33 @@ export const SACADA: Rect = { minX: 6.6, maxX: 10.2, minZ: -4.9, maxZ: -4.0 };
 export const LEITURA: Rect = { minX: -11.5, maxX: -7, minZ: -9.5, maxZ: -5 };
 
 /** Portas (vãos) e janelas que viram passagem: centro e largura no lado dado de um retângulo. */
-type Gap = { side: "n" | "s" | "e" | "w"; at: number; w: number };
+export type Gap = { side: "n" | "s" | "e" | "w"; at: number; w: number };
 const DOOR = 0.9;
 /** Vãos de cada cômodo (as portas dos quartos dão para o corredor; o 12, para o fim leste dele). */
-const GAPS: { rect: Rect; gaps: Gap[] }[] = [
-  { rect: SAGUAO, gaps: [{ side: "s", at: 0, w: 1.2 }, { side: "n", at: 0, w: 1.2 }] },
+export type AlaRoomId = "saguao" | "corredor" | "q7" | "q8" | "q9" | "q10" | "q11" | "q12" | "sacada" | "leitura";
+export type AlaRoom = { id: AlaRoomId; rect: Rect; h: number; gaps: Gap[] };
+const doorOf = (n: "7" | "8" | "9" | "10") => (QUARTOS[n].minX + QUARTOS[n].maxX) / 2;
+export const ALA_ROOMS: AlaRoom[] = [
+  { id: "saguao", rect: SAGUAO, h: H.saguao, gaps: [{ side: "s", at: 0, w: 1.2 }, { side: "n", at: 0, w: 1.2 }] },
   {
+    id: "corredor",
     rect: CORREDOR,
+    h: H.corredor,
     gaps: [
-      ...(["7", "8", "9", "10"] as const).map((n) => ({ side: "n" as const, at: (QUARTOS[n].minX + QUARTOS[n].maxX) / 2, w: DOOR })),
+      ...(["7", "8", "9", "10"] as const).map((n) => ({ side: "n" as const, at: doorOf(n), w: DOOR })),
       { side: "s", at: 0, w: 1.2 },
       { side: "s", at: 5, w: DOOR },
       { side: "e", at: -6.65, w: DOOR },
       { side: "w", at: -6.65, w: 1.1 },
     ],
   },
-  ...(["7", "8", "9", "10"] as const).map((n) => ({ rect: QUARTOS[n], gaps: [{ side: "s" as const, at: (QUARTOS[n].minX + QUARTOS[n].maxX) / 2, w: DOOR }] })),
-  { rect: QUARTOS["11"], gaps: [{ side: "n", at: 5, w: DOOR }, { side: "e", at: -4.45, w: 0.8 }] },
-  { rect: QUARTOS["12"], gaps: [{ side: "w", at: -6.65, w: DOOR }, { side: "s", at: 8.6, w: 0.8 }] },
-  { rect: SACADA, gaps: [{ side: "w", at: -4.45, w: 0.8 }, { side: "n", at: 8.6, w: 0.8 }] },
-  { rect: LEITURA, gaps: [{ side: "e", at: -6.65, w: 1.1 }] },
+  ...(["7", "8", "9", "10"] as const).map((n) => ({ id: `q${n}` as AlaRoomId, rect: QUARTOS[n], h: H.quarto, gaps: [{ side: "s" as const, at: doorOf(n), w: DOOR }] })),
+  { id: "q11", rect: QUARTOS["11"], h: H.quarto, gaps: [{ side: "n", at: 5, w: DOOR }, { side: "e", at: -4.45, w: 0.8 }] },
+  { id: "q12", rect: QUARTOS["12"], h: H.quarto, gaps: [{ side: "w", at: -6.65, w: DOOR }, { side: "s", at: 8.6, w: 0.8 }] },
+  { id: "sacada", rect: SACADA, h: H.quarto, gaps: [{ side: "w", at: -4.45, w: 0.8 }, { side: "n", at: 8.6, w: 0.8 }] },
+  { id: "leitura", rect: LEITURA, h: H.leitura, gaps: [{ side: "e", at: -6.65, w: 1.1 }] },
 ];
+const GAPS = ALA_ROOMS;
 
 /** As quatro paredes de um retângulo como caixas, com os vãos abertos. */
 export function wallsOf(r: Rect, gaps: readonly Gap[], t = WALL): Box2[] {
@@ -98,7 +104,16 @@ export const FURNITURE: Box2[] = [
   { minX: SAGUAO.maxX - 1.1, maxX: SAGUAO.maxX - 0.3, minZ: -4.2, maxZ: -2.2 },
 ];
 
-export const ALA_COLLIDERS: Box2[] = [...GAPS.flatMap((g) => wallsOf(g.rect, g.gaps)), ...FURNITURE];
+/** Folha fechada num vão (a espessura da parede): as portas 7 e 8 (trancadas), a do 12 (corrente) e a janela do 12. */
+const leafX = (x: number, z: number, w: number): Box2 => ({ minX: x - w / 2, maxX: x + w / 2, minZ: z - WALL / 2, maxZ: z + WALL / 2 });
+const leafZ = (x: number, z: number, w: number): Box2 => ({ minX: x - WALL / 2, maxX: x + WALL / 2, minZ: z - w / 2, maxZ: z + w / 2 });
+const mid = (r: Rect) => (r.minX + r.maxX) / 2;
+/** As portas 7 e 8 nunca abrem neste episódio (maçaneta gira em falso). */
+export const DOORS_SHUT: Box2[] = [leafX(mid(QUARTOS["7"]), CORREDOR.minZ, DOOR), leafX(mid(QUARTOS["8"]), CORREDOR.minZ, DOOR)];
+export const DOOR12_BOX: Box2 = leafZ(QUARTOS["12"].minX, -6.65, DOOR);
+export const WINDOW12_BOX: Box2 = leafX(8.6, QUARTOS["12"].maxZ, 0.8);
+
+export const ALA_COLLIDERS: Box2[] = [...GAPS.flatMap((g) => wallsOf(g.rect, g.gaps)), ...FURNITURE, ...DOORS_SHUT];
 
 const dir = (x: number, z: number) => {
   const l = Math.hypot(x, z) || 1;
@@ -119,6 +134,14 @@ export const WINDOW12_FLAG = "janela12:entreaberta";
 /** A corrente do 12 solta por dentro (quem entrou pela janela a solta; dali a porta abre). */
 export const DOOR12_FLAG = "porta12:aberta";
 const window12Shut = (s: SaveV1) => s.flags[WINDOW12_FLAG] !== true;
+
+/** O que fecha o 12 pelo estado do save (a camada soma isso às paredes a cada mudança; andar livre não atravessa). */
+export function alaBlockers(s: SaveV1): Box2[] {
+  const out: Box2[] = [];
+  if (s.flags[DOOR12_FLAG] !== true) out.push(DOOR12_BOX);
+  if (window12Shut(s)) out.push(WINDOW12_BOX);
+  return out;
+}
 
 export const ALA_PLACES: Record<string, Place> = {
   "saguao-entrada": P("saguao-entrada", 0, -0.7, 0, -1, -0.05, "a porta da portaria"),

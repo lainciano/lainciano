@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS } from "./defaults";
 
 /** Camadas do jogo. A T7 reaproveita este tipo (hoje só as duas da Fase 1A). */
 /** `hotel`: o térreo do Episódio 1 em alta fidelidade (T3+); `antessala` é a sala da 1B (saiu no T4; o id fica para saves v2 já gravados). */
-export type LayerId = "cinza" | "antessala" | "hotel";
+export type LayerId = "cinza" | "antessala" | "hotel" | "ala";
 
 /** v2 (T4): o hotel do Episódio 1 e a qualidade por nível. O tipo continua `SaveV1` no código (nome histórico). */
 export const SAVE_VERSION = 2;
@@ -44,7 +44,7 @@ export { DEFAULT_SETTINGS };
 // Sem `.strict()`: campos extras são ignorados para tolerar versões futuras da mesma major.
 const saveV1Schema = z.object({
   version: z.literal(SAVE_VERSION),
-  layer: z.enum(["cinza", "antessala", "hotel"]),
+  layer: z.enum(["cinza", "antessala", "hotel", "ala"]),
   place: z.nullable(z.string()),
   items: z.array(z.string()),
   flags: z.record(z.string(), z.boolean()),

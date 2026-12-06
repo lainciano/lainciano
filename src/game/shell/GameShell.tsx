@@ -237,6 +237,12 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
         // O navegador devolveu o contexto: mesmo caminho do toque em "continuar".
         if (!signal.aborted) resume();
       },
+      relaunch: () => {
+        // troca de camada (E1): reabre a sessão do save; não gasta o teto de recuperações do contexto perdido
+        if (signal.aborted) return;
+        setStatus("loading");
+        setAttempt((n) => n + 1);
+      },
       places: (list: PlaceItem[] | null) => {
         if (!signal.aborted) setPlaces(list);
       },

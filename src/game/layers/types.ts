@@ -106,6 +106,11 @@ export type GameCtx = {
   travel?(place: string): void;
   /** Abre um documento no leitor fora de um gesto (o cartão do fim do episódio). Ausente em testes. */
   read?(doc: Doc): void;
+  /**
+   * Troca de camada no meio da sessão (Episódio 2, E1: a porta norte leva à ala; a porta do saguão traz de volta).
+   * Escurece, grava a camada e o lugar de chegada no save e reabre o mundo do save. Ausente em testes.
+   */
+  switchLayer?(layer: LayerId, place: string): void;
 };
 
 export type SiteInfo = { projects: { slug: string; title: string; year: number; kind?: string }[]; email: string; availability: string };

@@ -4,11 +4,13 @@ import type { LayerId, SaveV1 } from "../save/schema";
  * Rota → camada (1B): toda rota abre a Antessala. A sala cinza (prova do motor da 1A) só abre por debug:
  * `?debug=1&camada=cinza` (decisão 10 do dono). `debug` é o `debugEnabled` da URL (quem chama passa; aqui fica puro).
  */
-export function layerForPath(pathname: string, search = "", debug = false): LayerId {
+export function layerForPath(pathname: string, search = "", debug = false, saved?: LayerId): LayerId {
   void pathname;
   // T4: o jogo é o hotel (Episódio 1); a sala cinza fica só por debug, como sala de engenharia
-  if (debug && new URLSearchParams(search).get("camada") === "cinza") return "cinza";
-  return "hotel";
+  const asked = debug ? new URLSearchParams(search).get("camada") : null;
+  if (asked === "cinza" || asked === "ala") return asked;
+  // Episódio 2 (E1): a porta norte troca de camada gravando a ala no save; reabrir o jogo volta para ela
+  return saved === "ala" ? "ala" : "hotel";
 }
 
 /** Flag do save: esta pessoa já chegou à Antessala (o save não é mais um save velho da sala cinza). */
@@ -29,6 +31,7 @@ export type LayerEntry = { kind: "keep" } | { kind: "patch"; patch: Partial<Save
 
 export function layerEntry(save: SaveV1, target: LayerId): LayerEntry {
   if (target === "cinza") return save.layer === "cinza" ? { kind: "keep" } : { kind: "patch", patch: { layer: "cinza" } };
+  if (target === "ala") return save.layer === "ala" ? { kind: "keep" } : { kind: "patch", patch: { layer: "ala", place: "saguao-entrada" } };
   // o hotel nasce na varanda; quem já está nele fica onde estava
   return save.layer === "hotel" ? { kind: "keep" } : { kind: "patch", patch: { layer: "hotel", place: "varanda" } };
 }

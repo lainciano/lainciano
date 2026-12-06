@@ -88,6 +88,7 @@ export const VERBOS = {
   carinho: "fazer carinho",
   soltar: "soltar a chave",
   sentar: "sentar",
+  entrar: "entrar",
   tentar: "tentar a porta",
   sentarPc: "sentar ao computador",
 } as const;

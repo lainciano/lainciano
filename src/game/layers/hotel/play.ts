@@ -434,8 +434,9 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
       place: "porta-norte",
       roots: [scene.northHit, ...scene.northLeaves],
       material: "madeira",
-      verb: (s) => (ep(s).north ? `${VERBOS.olhar} o saguão` : VERBOS.tentar),
-      act: (api) => void dispatch(api, { type: "try-north" }),
+      verb: (s) => (ep(s).north ? `${VERBOS.entrar} no saguão` : VERBOS.tentar),
+      // aberta (o fim do Episódio 1 já passou): atravessar troca de camada para a ala dos quartos (Episódio 2, E1)
+      act: (api) => (ep(api.save.get()).north ? ctx.switchLayer?.("ala", "saguao-entrada") : void dispatch(api, { type: "try-north" })),
     }),
     obj({
       id: "filtro",

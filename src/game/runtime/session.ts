@@ -66,6 +66,8 @@ export type SessionUi = Omit<InteractionUi, "announce"> &
     status(s: SessionStatus): void;
     /** O navegador devolveu o contexto perdido: a casca segue o mesmo caminho do "continuar". */
     restored(): void;
+    /** Troca de camada (E1): a casca reabre a sessão a partir do save, sem contar como recuperação de contexto. */
+    relaunch(): void;
     paused(on: boolean): void;
     /** O mundo parou ou voltou (aba escondida ou "pausado", controles R17): a fila de legendas para junto. */
     hold(on: boolean): void;
@@ -191,6 +193,8 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
   /** Camada em uso: prefixa os ids da memória (`a:balcao`). */
   let layerId: string = save.get().layer;
   let disconnected = false;
+  /** Troca de camada em curso (E1): uma só por sessão; a próxima sessão nasce na camada nova. */
+  let switching = false;
   const cleanups: (() => void)[] = [];
   /** Sentou/levantou: a trilha baixa e volta, e a casca mostra o "levantar" no toque (também quando o controlador levanta sozinho). */
   const seat = createSeatWatch((on) => {
@@ -403,6 +407,18 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     hd: eng.hd ? { kit: eng.hd.kit, light: eng.hd.light, loadLight: (url, sig) => loadLight(url, sig) } : undefined,
     travel: (place) => player?.placeAt(place),
     read: (doc) => panels.openReader(doc),
+    switchLayer: (layer, place) => {
+      if (switching || disposed) return;
+      switching = true;
+      // escurece já; o save muda e a casca reabre o mundo depois do fade (movimento reduzido: corte curto)
+      post.fade(0, reducedMotion() ? 0.15 : 0.6);
+      const wait = reducedMotion() ? 180 : 700;
+      window.setTimeout(() => {
+        if (signal.aborted) return;
+        save.patch({ layer, place });
+        ui.relaunch();
+      }, wait);
+    },
   };
 
   const onAction = (a: Action) => {
@@ -434,13 +450,18 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
   const enterLayer = async (): Promise<boolean> => {
     runner ??= createLayerRunner(ctx);
     // o hotel (episódio 1); a sala cinza (prova do motor) só por `?debug=1&camada=cinza` ou pela foto dela, em chunk próprio.
-    const target = shot?.layer ?? layerForPath(window.location.pathname, search, debugEnabled(search));
+    const target = shot?.layer ?? layerForPath(window.location.pathname, search, debugEnabled(search), save.get().layer);
     const entry = layerEntry(save.get(), target);
     if (entry.kind === "fresh") save.reset();
     if (entry.kind !== "keep") save.patch(entry.patch);
     // foto de referência com estado (V0.2.3): a porta norte aberta entra no save antes da camada abrir
     if (shot?.flags) save.patch({ flags: { ...shot.flags } });
-    const base = target === "cinza" ? (await import("../layers/cinza")).cinzaLayer : (await import("../layers/hotel")).hotelLayer;
+    const base =
+      target === "cinza"
+        ? (await import("../layers/cinza")).cinzaLayer
+        : target === "ala"
+          ? (await import("../layers/ala")).alaLayer
+          : (await import("../layers/hotel")).hotelLayer;
     if (signal.aborted || disposed) return false;
     const layer = debugFailure(search, "camada") && !enteredOnce ? failingOnce(base) : base;
     layerId = layer.id;
