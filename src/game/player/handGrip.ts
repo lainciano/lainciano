@@ -29,7 +29,7 @@ export type GripParams = {
  * Pegada clássica (retorno do dono 06/12: a de dedos por cima "esquisita"): dorso para cima, polegar deitado no alto do
  * tubo, desvio do pulso no limite natural; o `grip` inteiro gira para o antebraço vir do canto de baixo à direita.
  */
-export const GRIP: GripParams = { diagonal: 0.6, roll: 4.6, extension: 0, deviation: 0.7, z0: 0.012, thumbRoll: 0.8 };
+export const GRIP: GripParams = { diagonal: 0.6, roll: 4.6, extension: 0, deviation: 0.7, z0: 0.016, thumbRoll: -0.1 };
 
 export type FingerSize = { r0: number; r1: number; l: readonly number[] };
 
@@ -120,15 +120,23 @@ export function solveGrip(sizes: readonly FingerSize[], tubeR: number, p: GripPa
   // polegar: deitado ao longo do tubo, à frente do indicador, com a polpa na superfície
   const iTip = fingers[0].phal[0].a;
   const sOf = (q: Vec3) => v3.dot(v3.sub(q, c), a);
-  const sThumb = sOf(iTip) + 0.012;
   const onAxis = (s: number) => v3.add(c, v3.scale(a, s));
   const cmcPerp = v3.norm(v3.sub(v3.sub(CMC, c), v3.scale(a, sOf(CMC))));
   // a polpa pousa um pouco para o dorso em relação à base do polegar
   const surfDir = v3.norm(rot(cmcPerp, a, p.thumbRoll ?? -0.55));
-  const tip = v3.add(onAxis(sThumb), v3.scale(surfDir, tubeR + 0.0075));
-  // o metacarpo do polegar vai rente à palma (não salta para fora): pouco do `cmcPerp`
-  const mcpDir = v3.norm(v3.add(v3.scale(v3.norm(v3.sub(tip, CMC)), 0.9), v3.scale(cmcPerp, 0.12)));
-  const mcp = v3.add(CMC, v3.scale(mcpDir, THUMB.meta));
+  // a ponta vai longe o bastante para o polegar deitar quase reto no tubo (93 % do comprimento das duas falanges):
+  // perto demais, a cadeia sobrava e a junta dobrava para cima, um toco espetado (retorno do dono 06/12)
+  const reach = (THUMB.prox + THUMB.dist) * 0.93;
+  let sThumb = sOf(iTip);
+  let tip: Vec3 = [0, 0, 0];
+  let mcp: Vec3 = [0, 0, 0];
+  for (let it = 0; it < 8; it++) {
+    tip = v3.add(onAxis(sThumb), v3.scale(surfDir, tubeR + 0.0072));
+    // o metacarpo do polegar vai rente à palma (não salta para fora): pouco do `cmcPerp`
+    const mcpDir = v3.norm(v3.add(v3.scale(v3.norm(v3.sub(tip, CMC)), 0.9), v3.scale(cmcPerp, 0.12)));
+    mcp = v3.add(CMC, v3.scale(mcpDir, THUMB.meta));
+    sThumb += reach - v3.len(v3.sub(tip, mcp));
+  }
   // dois ossos até a ponta; a junta (IP) dobra para fora do tubo
   const toTip = v3.sub(tip, mcp);
   const dist = Math.min(v3.len(toTip), THUMB.prox + THUMB.dist - 1e-4);

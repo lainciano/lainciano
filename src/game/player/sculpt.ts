@@ -498,8 +498,11 @@ export function simplify(positions: Float32Array, indices: Uint32Array, target: 
   return { positions: new Float32Array(pos), indices: new Uint32Array(idx) };
 }
 
-/** Projeta os vértices na superfície do campo (1 passo de Newton) e devolve as normais pelo gradiente. */
-export function settle(field: Field, positions: Float32Array, eps: number): Float32Array {
+/**
+ * Normais pelo gradiente do campo; com `project`, antes projeta cada vértice na superfície (1 passo de Newton).
+ * Depois de simplificar, não projete: o empurrão em triângulos grandes dobra alguns ao contrário (marquinhas).
+ */
+export function settle(field: Field, positions: Float32Array, eps: number, project = false): Float32Array {
   const normals = new Float32Array(positions.length);
   const g = (x: number, y: number, z: number): Vec3 => {
     const gx = field(x + eps, y, z) - field(x - eps, y, z);
@@ -512,12 +515,14 @@ export function settle(field: Field, positions: Float32Array, eps: number): Floa
     let x = positions[v];
     let y = positions[v + 1];
     let z = positions[v + 2];
-    const d = field(x, y, z);
     let n = g(x, y, z);
-    x -= n[0] * d;
-    y -= n[1] * d;
-    z -= n[2] * d;
-    n = g(x, y, z);
+    if (project) {
+      const d = field(x, y, z);
+      x -= n[0] * d;
+      y -= n[1] * d;
+      z -= n[2] * d;
+      n = g(x, y, z);
+    }
     positions[v] = x;
     positions[v + 1] = y;
     positions[v + 2] = z;

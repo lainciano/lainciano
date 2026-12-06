@@ -134,12 +134,13 @@ export const FLASH_SHADOW = { mapSize: 512, near: 0.1, far: 8, bias: -0.0005, no
 
 /** Lanterna no grupo `grip` (eixo −z para a frente), em metros. */
 export const TORCH = {
-  r: 0.0165,
-  knurl: [-0.02, 0.045],
-  band: [-0.046, -0.02],
-  head: [-0.092, -0.046],
-  headR: 0.024,
-  tail: [0.045, 0.058],
+  // 25 % maior que a da T8 (retorno do dono 06/12: "a lanterna é muito pequena para a mão")
+  r: 0.0206,
+  knurl: [-0.025, 0.056],
+  band: [-0.0575, -0.025],
+  head: [-0.115, -0.0575],
+  headR: 0.03,
+  tail: [0.056, 0.0725],
   button: { angle: 1.75, z: -0.033 },
 } as const;
 
@@ -173,7 +174,8 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
 
   // pele um pouco mais clara e com um leve brilho próprio: a silhueta lê contra o fundo escuro. Pele, dorso e unha
   // dividem um atlas (um material, uma chamada de desenho); o mesmo para a manga e o punho e para o corpo da lanterna.
-  const sleeve = kit.phong({ map: kit.texture("jogador:manga", drawSleeveAtlas, ATLAS), shininess: 4, emissive: 0x050505 });
+  // dois lados: por dentro da manga se vê o forro escuro, não o fundo da cena
+  const sleeve = kit.phong({ map: kit.texture("jogador:manga", drawSleeveAtlas, ATLAS), shininess: 4, emissive: 0x050505, side: 2 });
   const torchBody = kit.phong({ map: kit.texture("jogador:lanterna", drawTorchAtlas, ATLAS), shininess: 45, specular: 0x202024 });
   // alumínio anodizado: metal de verdade (reflete o ambiente), não plástico fosco
   if ((torchBody as unknown as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
@@ -226,7 +228,7 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
   btn.rotation.z = ba - Math.PI / 2;
   btn.updateMatrix();
   grip.add(btn);
-  torchPiece(cbox(0.013, 0.004, 0.02, 0.0012), TORCH_TILES.anodized, { at: [0, 0.0015, 0] }, TORCH_BODY, btn.matrix);
+  torchPiece(cbox(0.016, 0.005, 0.024, 0.0015), TORCH_TILES.anodized, { at: [0, 0.002, 0] }, TORCH_BODY, btn.matrix);
   const torchMerged = mergePieces(T, torchPieces, false);
   for (const p of torchPieces) p.geo.dispose();
   const torch = new T.Mesh(g(torchMerged.geometry), [torchBody, lens]);
@@ -360,9 +362,9 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
     carve: TORCH.r + 0.0007,
   });
   const rightPiece = skinR.piece(rightSculpt.geometry, handR, { ...skinPiece(), skin: rightSculpt.skin });
-  skinR.piece(sleeveMouth(0.023, 0.046, 0.0135), wrist, { ...sleevePiece(SLEEVE_TILES.cuff), at: [0, 0, 0.0255], rot: [along, 0, 0] });
-  skinR.piece(new T.CylinderGeometry(0.0465, 0.048, 0.034, 48, 3, true), wrist, { ...sleevePiece(SLEEVE_TILES.cuff), at: [0, 0, 0.045], rot: [along, 0, 0] });
-  skinR.piece(sleeveGeo(T, 0.044, 0.052, 0.32), wrist, { ...sleevePiece(SLEEVE_TILES.sleeve), at: [0, 0, 0.2], rot: [along, 0, 0] });
+  skinR.piece(sleeveMouth(0.029, 0.04, 0.0135), wrist, { ...sleevePiece(SLEEVE_TILES.cuff), at: [0, 0, 0.0255], rot: [along, 0, 0] });
+  skinR.piece(new T.CylinderGeometry(0.0395, 0.041, 0.034, 48, 3, true), wrist, { ...sleevePiece(SLEEVE_TILES.cuff), at: [0, 0, 0.045], rot: [along, 0, 0] });
+  skinR.piece(sleeveGeo(T, 0.0385, 0.05, 0.32), wrist, { ...sleevePiece(SLEEVE_TILES.sleeve), at: [0, 0, 0.2], rot: [along, 0, 0] });
 
   /* ------------------------------------------------ mão esquerda (livre, relaxada) */
   const left = new T.Group();
@@ -371,9 +373,9 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
   camera.add(left);
   const skinL = createSkinBuilder(T);
   const handL = skinL.bone(left);
-  skinL.piece(sleeveGeo(T, 0.044, 0.052, 0.34), handL, { ...sleevePiece(SLEEVE_TILES.sleeve), at: [0, -0.004, 0.21], rot: [along, 0, 0] });
-  skinL.piece(new T.CylinderGeometry(0.0475, 0.048, 0.035, 10, 1, true), handL, { ...sleevePiece(SLEEVE_TILES.cuff), at: [0, -0.004, 0.035], rot: [along, 0, 0] });
-  skinL.piece(sleeveMouth(0.0255, 0.047, 0.0135), handL, { ...sleevePiece(SLEEVE_TILES.cuff), at: [0, -0.004, 0.01725], rot: [along, 0, 0] });
+  skinL.piece(sleeveGeo(T, 0.0385, 0.05, 0.34), handL, { ...sleevePiece(SLEEVE_TILES.sleeve), at: [0, -0.004, 0.21], rot: [along, 0, 0] });
+  skinL.piece(new T.CylinderGeometry(0.0395, 0.041, 0.035, 48, 3, true), handL, { ...sleevePiece(SLEEVE_TILES.cuff), at: [0, -0.004, 0.035], rot: [along, 0, 0] });
+  skinL.piece(sleeveMouth(0.029, 0.04, 0.0135), handL, { ...sleevePiece(SLEEVE_TILES.cuff), at: [0, -0.004, 0.01725], rot: [along, 0, 0] });
   const leftTips: THREE.Object3D[] = [];
   const leftChains: THREE.Bone[][] = [];
   for (let i = 0; i < 4; i++) {

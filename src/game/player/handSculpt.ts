@@ -152,9 +152,11 @@ function nailCoord(g: DigitGeo, x: number, y: number, z: number): [number, numbe
   const s = g.digit.segs[last];
   const p = local(f, x, y, z);
   const r = s.ra + (s.rb - s.ra) * Math.min(1, Math.max(0, p[0] / f.len));
-  if (p[1] <= 0 || Math.hypot(p[1], p[2]) > r * 1.3 || p[0] < f.len * 0.15) return [-9, -9];
   const s0 = f.len * 0.42;
   const s1 = f.len + s.rb * 0.5;
+  // só no dorso da ponta, entre o meio da falange e um pouco além da borda livre (sem limite à frente, o eixo
+  // prolongado atravessava a mão e desenhava contornos de unha no dorso)
+  if (p[1] <= 0 || Math.hypot(p[1], p[2]) > r * 1.3 || p[0] < f.len * 0.15 || p[0] > s1 + 0.003) return [-9, -9];
   return [(p[0] - s0) / (s1 - s0), p[2] / (r * 0.66)];
 }
 
@@ -162,7 +164,6 @@ function nailCoord(g: DigitGeo, x: number, y: number, z: number): [number, numbe
 const SKIN: Vec3 = [0.74, 0.53, 0.42];
 const FLUSH: Vec3 = [0.72, 0.4, 0.34];
 const PALM: Vec3 = [0.8, 0.58, 0.5];
-const VEIN: Vec3 = [0.52, 0.48, 0.52];
 const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 
 export function sculptHand(spec: HandSpec): SculptedHand {
@@ -226,14 +227,15 @@ export function sculptHand(spec: HandSpec): SculptedHand {
 
   const base: Field = (x, y, z) => {
     const p = palm(x, y, z);
-    let d = Infinity;
-    // cada dedo funde com a palma, mas dois dedos só se encostam (sem membrana entre eles)
-    d = p;
+    // os dedos entre si: dobra macia e estreita (1,2 mm), sem membrana; o descarte só pula um dedo quando ele não
+    // muda o resultado (assim o campo não tem degrau, que vira dobrinha na malha)
+    let f = Infinity;
     for (let i = 0; i < digitFields.length; i++) {
-      if (lower(digitBalls[i], x, y, z) > Math.min(d, p) + 0.009) continue;
-      d = Math.min(d, smin(p, digitFields[i](x, y, z), 0.009));
+      if (lower(digitBalls[i], x, y, z) > Math.min(f, p) + 0.0095) continue;
+      f = smin(f, digitFields[i](x, y, z), 0.0012);
     }
-    return d;
+    // e o conjunto funde com a palma
+    return smin(p, f, 0.009);
   };
 
   const carve = spec.carve;
@@ -292,14 +294,17 @@ export function sculptHand(spec: HandSpec): SculptedHand {
     sw[v * 4 + 1] = w.wb;
     // cavidade: o campo a 1,5 e 5 mm para fora da superfície (perto de outra parte = fechado)
     let ao = 1;
-    for (const h of [0.0015, 0.005]) ao *= Math.min(1, Math.max(0.15, base(x + nx * h, y + ny * h, z + nz * h) / h)) ** 0.6;
+    // amostras a 4 e 9 mm: mais perto, o relevo dos tendões escurecia pontos soltos no dorso
+    for (const h of [0.004, 0.009]) ao *= Math.min(1, Math.max(0.3, base(x + nx * h, y + ny * h, z + nz * h) / h)) ** 0.5;
     let nail = 0;
     let flush = 0;
     for (const g of digits) {
-      const [u, w] = nailCoord(g, x, y, z);
-      if (u > -9 && (nailUV[v * 2] <= -9 || Math.abs(w) < Math.abs(nailUV[v * 2 + 1]))) {
+      // só a unha do dedo dono do vértice (senão o triângulo da emenda cruza para a unha do vizinho)
+      if (g.digit.segs[g.digit.segs.length - 1].bone !== w.a) continue;
+      const [u, w2] = nailCoord(g, x, y, z);
+      if (u > -9 && (nailUV[v * 2] <= -9 || Math.abs(w2) < Math.abs(nailUV[v * 2 + 1]))) {
         nailUV[v * 2] = u;
-        nailUV[v * 2 + 1] = w;
+        nailUV[v * 2 + 1] = w2;
       }
     }
     let volar = 0;
@@ -322,14 +327,11 @@ export function sculptHand(spec: HandSpec): SculptedHand {
         volar = Math.max(volar, smooth(0.1, -0.7, p[1] / s.ra) * win);
       }
     }
-    const back = Math.max(0, nx * spec.back[0] + ny * spec.back[1] + nz * spec.back[2]);
     const mottle = noise3(x * 260 + n, y * 260, z * 260) * 0.5 + noise3(x * 90, y * 90 + n, z * 90) * 0.5;
     const palmSide = smooth(0.1, -0.6, nx * spec.back[0] + ny * spec.back[1] + nz * spec.back[2]);
     let c: Vec3 = v3.lerp(SKIN, PALM, Math.max(volar * 0.7, palmSide * 0.6) * (1 - nail));
     c = v3.lerp(c, FLUSH, Math.min(1, flush) * 0.55);
-    // veias do dorso: faixas finas e azuladas, bem sutis
-    const vein = Math.max(0, 1 - Math.abs(noise3(x * 120 + 7, y * 120, z * 120 - n)) * 9) * back * (1 - volar) * smooth(0.0, 0.5, 1 - flush);
-    c = v3.lerp(c, VEIN, vein * 0.22);
+    // (as veias pintadas por vértice saíram: na malha simplificada viravam marquinhas em "v" no dorso)
     c = v3.scale(c, 1 + mottle * 0.06);
     c = v3.scale(c, 0.55 + 0.45 * ao);
     col[v * 3] = toLinear(Math.min(1, c[0]));
