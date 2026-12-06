@@ -17,5 +17,7 @@ self.onmessage = (e: MessageEvent) => {
   }
   if (!state) return;
   const r = traceIrradiance(state.geo, state.bvh, state.light, state.rec, { samples: m.samples, bounces: m.bounces, seed: m.seed, from: m.from, to: m.to });
-  self.postMessage({ type: "done", from: m.from, r }, [r.A.buffer, r.B.buffer, r.dirA.buffer, r.dirB.buffer, r.S.buffer]);
+  const transfer: ArrayBuffer[] = [r.A.buffer, r.B.buffer, r.dirA.buffer, r.dirB.buffer, r.S.buffer].map((b) => b as ArrayBuffer);
+  if (r.direct) transfer.push(...[r.direct.A.buffer, r.direct.B.buffer, r.direct.S.buffer].map((b) => b as ArrayBuffer));
+  self.postMessage({ type: "done", from: m.from, r }, transfer);
 };

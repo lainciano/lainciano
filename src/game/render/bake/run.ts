@@ -41,7 +41,14 @@ export async function runBake(light: BakeSource, quality: BakeQuality, onProgres
     normals.set(r.normals, at * 3);
     at += r.positions.length / 3;
   }
-  const all: TraceResult = { A: new Float32Array(total * 3), B: new Float32Array(total * 3), dirA: new Float32Array(total * 3), dirB: new Float32Array(total * 3), S: new Float32Array(total * 4) };
+  const all: TraceResult = {
+    A: new Float32Array(total * 3),
+    B: new Float32Array(total * 3),
+    dirA: new Float32Array(total * 3),
+    dirB: new Float32Array(total * 3),
+    S: new Float32Array(total * 4),
+    direct: { A: new Float32Array(total * 3), B: new Float32Array(total * 3), S: new Float32Array(total * 4) },
+  };
   const jobs: { from: number; to: number }[] = [];
   for (let f = 0; f < total; f += JOB) jobs.push({ from: f, to: Math.min(total, f + JOB) });
   const count = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 2) - 1));
@@ -69,6 +76,11 @@ export async function runBake(light: BakeSource, quality: BakeQuality, onProgres
               all.dirA.set(r.dirA, from * 3);
               all.dirB.set(r.dirB, from * 3);
               all.S.set(r.S, from * 4);
+              if (r.direct && all.direct) {
+                all.direct.A.set(r.direct.A, from * 3);
+                all.direct.B.set(r.direct.B, from * 3);
+                all.direct.S.set(r.direct.S, from * 4);
+              }
               done += r.A.length / 3;
               onProgress?.(done, total);
               next();
@@ -81,7 +93,9 @@ export async function runBake(light: BakeSource, quality: BakeQuality, onProgres
     for (const w of workers) w.terminate();
   }
 
-  const clean = smoothReceivers(positions, normals, all, q.smooth);
+  const group = new Uint32Array(total);
+  recs.forEach((r, i) => group.fill(i, offsets[i], offsets[i] + r.positions.length / 3));
+  const clean = smoothReceivers(positions, normals, all, q.smooth, group);
   const chunks = meshes.map((m, i) => {
     const n = recs[i].positions.length / 3;
     const o = offsets[i];

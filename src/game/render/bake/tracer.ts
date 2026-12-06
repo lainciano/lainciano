@@ -17,7 +17,15 @@ import { cosineHemisphere, luminance, pointInTriangle, pointOnSphere, powerHeuri
 export type BakeGeometry = { positions: Float32Array; indices: Uint32Array; albedo: Float32Array /* rgb por triângulo, linear */ };
 export type Receivers = { positions: Float32Array; normals: Float32Array };
 export type TraceOptions = { samples: number; bounces: number; seed: number; from?: number; to?: number };
-export type TraceResult = { A: Float32Array; B: Float32Array; dirA: Float32Array; dirB: Float32Array; S: Float32Array };
+/** `direct`: só a luz que chega direto dos emissores (sem rebote); a coleta final suaviza só o resto. */
+export type TraceResult = {
+  A: Float32Array;
+  B: Float32Array;
+  dirA: Float32Array;
+  dirB: Float32Array;
+  S: Float32Array;
+  direct?: { A: Float32Array; B: Float32Array; S: Float32Array };
+};
 
 /** Deslocamento do ponto de partida ao longo da normal. */
 const OFFSET = 0.001;
@@ -128,7 +136,14 @@ export function traceIrradiance(geo: BakeGeometry, bvhOpaque: unknown, light: Ro
   const from = Math.max(0, o.from ?? 0);
   const to = Math.min(total, o.to ?? total);
   const n = Math.max(0, to - from);
-  const res: TraceResult = { A: new Float32Array(n * 3), B: new Float32Array(n * 3), dirA: new Float32Array(n * 3), dirB: new Float32Array(n * 3), S: new Float32Array(n * 4) };
+  const res: TraceResult = {
+    A: new Float32Array(n * 3),
+    B: new Float32Array(n * 3),
+    dirA: new Float32Array(n * 3),
+    dirB: new Float32Array(n * 3),
+    S: new Float32Array(n * 4),
+    direct: { A: new Float32Array(n * 3), B: new Float32Array(n * 3), S: new Float32Array(n * 4) },
+  };
   const ems = prepare(light);
   const secLum = light.secondaryColor.map((c) => luminance(c[0], c[1], c[2]) || 1);
   const ray = new THREE.Ray();
@@ -138,10 +153,18 @@ export function traceIrradiance(geo: BakeGeometry, bvhOpaque: unknown, light: Ro
 
   // Acumuladores por receptor: rgb por balde (A, B), escalar por secundário, direção ponderada por grupo principal.
   const acc = new Float64Array(6 + 4);
+  const direct = new Float64Array(6 + 4);
   const dacc = new Float64Array(6);
 
-  const add = (bucket: number, r: number, g: number, b: number, d: Vec) => {
+  const add = (bucket: number, r: number, g: number, b: number, d: Vec, isDirect = false) => {
     if (!(r >= 0 && g >= 0 && b >= 0) || !Number.isFinite(r + g + b)) return;
+    if (isDirect) {
+      if (bucket < 2) {
+        direct[bucket * 3] += r;
+        direct[bucket * 3 + 1] += g;
+        direct[bucket * 3 + 2] += b;
+      } else direct[6 + bucket - 2] += luminance(r, g, b) / secLum[bucket - 2];
+    }
     if (bucket < 2) {
       acc[bucket * 3] += r;
       acc[bucket * 3 + 1] += g;
@@ -164,6 +187,7 @@ export function traceIrradiance(geo: BakeGeometry, bvhOpaque: unknown, light: Ro
     const n0 = norm(n0raw);
     const rng = mulberry((o.seed ^ Math.imul(i, 0x9e3779b1)) >>> 0);
     acc.fill(0);
+    direct.fill(0);
     dacc.fill(0);
 
     for (let s = 0; s < o.samples; s++) {
@@ -212,7 +236,7 @@ export function traceIrradiance(geo: BakeGeometry, bvhOpaque: unknown, light: Ro
                 const pdfB = cosX / Math.PI;
                 const L = radianceOf(pick.e, w);
                 const k = (cosX / pdfL) * powerHeuristic(pdfL, pdfB);
-                add(pick.bucket, tr * L[0] * k, tg * L[1] * k, tb * L[2] * k, first ?? w);
+                add(pick.bucket, tr * L[0] * k, tg * L[1] * k, tb * L[2] * k, first ?? w, depth === 0);
               }
             }
           }
@@ -235,7 +259,7 @@ export function traceIrradiance(geo: BakeGeometry, bvhOpaque: unknown, light: Ro
           const pdfL = (e.prob * h.t * h.t) / (e.area * h.cosE);
           const L = radianceOf(e.e, w);
           const k = Math.PI * powerHeuristic(pdfB, pdfL);
-          add(e.bucket, tr * L[0] * k, tg * L[1] * k, tb * L[2] * k, arrive);
+          add(e.bucket, tr * L[0] * k, tg * L[1] * k, tb * L[2] * k, arrive, depth === 0);
         }
         if (!hit || depth === o.bounces) break;
         if (first === null) first = w;
@@ -266,6 +290,12 @@ export function traceIrradiance(geo: BakeGeometry, bvhOpaque: unknown, light: Ro
       res.B[out * 3 + c] = acc[3 + c] * inv;
     }
     for (let k = 0; k < 4; k++) res.S[out * 4 + k] = acc[6 + k] * inv;
+    const dr = res.direct!;
+    for (let c = 0; c < 3; c++) {
+      dr.A[out * 3 + c] = direct[c] * inv;
+      dr.B[out * 3 + c] = direct[3 + c] * inv;
+    }
+    for (let k = 0; k < 4; k++) dr.S[out * 4 + k] = direct[6 + k] * inv;
     for (let g = 0; g < 2; g++) {
       const v: Vec = [dacc[g * 3], dacc[g * 3 + 1], dacc[g * 3 + 2]];
       const l = Math.hypot(v[0], v[1], v[2]);

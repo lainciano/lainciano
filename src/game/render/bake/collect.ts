@@ -89,7 +89,34 @@ export function collectReceivers(mesh: THREE.Mesh): Receivers {
   const p = mesh.geometry.attributes.position;
   const n = mesh.geometry.attributes.normal;
   const e = mesh.matrixWorld.elements;
+  // Material de lado de trás (o interior de uma cúpula): a face que se vê olha para o outro lado.
+  const mat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+  const flip = mat?.side === 1 ? -1 : 1;
   // Matriz das normais = inversa transposta do 3×3 do mundo; para rotação e escala uniforme basta o 3×3 e normalizar.
+  // Sentido das faces (enrolamento), somado por vértice: é o que o three desenha como frente. Normal de vértice que
+  // discorda dele (perfis torneados invertidos, por exemplo) é virada, senão o receptor sai para o lado de dentro.
+  const wind = new Float32Array(p.count * 3);
+  const idx = mesh.geometry.index;
+  const tri = idx ? idx.count : p.count;
+  for (let t = 0; t + 2 < tri; t += 3) {
+    const a = idx ? idx.getX(t) : t;
+    const b = idx ? idx.getX(t + 1) : t + 1;
+    const c = idx ? idx.getX(t + 2) : t + 2;
+    const ux = p.getX(b) - p.getX(a);
+    const uy = p.getY(b) - p.getY(a);
+    const uz = p.getZ(b) - p.getZ(a);
+    const vx = p.getX(c) - p.getX(a);
+    const vy = p.getY(c) - p.getY(a);
+    const vz = p.getZ(c) - p.getZ(a);
+    const fx = uy * vz - uz * vy;
+    const fy = uz * vx - ux * vz;
+    const fz = ux * vy - uy * vx;
+    for (const v of [a, b, c]) {
+      wind[v * 3] += fx;
+      wind[v * 3 + 1] += fy;
+      wind[v * 3 + 2] += fz;
+    }
+  }
   const positions = new Float32Array(p.count * 3);
   const normals = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) {
@@ -99,13 +126,18 @@ export function collectReceivers(mesh: THREE.Mesh): Receivers {
     positions[i * 3] = e[0] * x + e[4] * y + e[8] * z + e[12];
     positions[i * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
     positions[i * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
-    const a = n ? n.getX(i) : 0;
-    const b = n ? n.getY(i) : 0;
-    const c = n ? n.getZ(i) : 0;
+    let a = n ? n.getX(i) : wind[i * 3];
+    let b = n ? n.getY(i) : wind[i * 3 + 1];
+    let c = n ? n.getZ(i) : wind[i * 3 + 2];
+    if (a * wind[i * 3] + b * wind[i * 3 + 1] + c * wind[i * 3 + 2] < 0) {
+      a = -a;
+      b = -b;
+      c = -c;
+    }
     const nx = e[0] * a + e[4] * b + e[8] * c;
     const ny = e[1] * a + e[5] * b + e[9] * c;
     const nz = e[2] * a + e[6] * b + e[10] * c;
-    const l = Math.hypot(nx, ny, nz) || 1;
+    const l = (Math.hypot(nx, ny, nz) || 1) * flip;
     normals[i * 3] = nx / l;
     normals[i * 3 + 1] = ny / l;
     normals[i * 3 + 2] = nz / l;
@@ -191,13 +223,17 @@ export function deserializeLight(w: WireLight): RoomLight {
 /**
  * Passo final de coleta (spec do transplante §3.3): cada receptor vira a média ponderada dos vizinhos a menos de
  * `radius` com a normal quase igual (cosseno > 0,8), peso 1 − d/r. Tira o ruído de baixa frequência da luz indireta
- * sem misturar faces opostas (os dois lados de uma parede fina) nem coisas longe. Determinístico.
+ * sem misturar faces opostas (os dois lados de uma parede fina) nem coisas longe; com `group` (a malha de cada
+ * receptor), só dentro da mesma malha (a lâmpada não contamina a cúpula). Só a indireta entra na média. Determinístico.
  */
-export function smoothReceivers(positions: Float32Array, normals: Float32Array, r: TraceResult, radius: number): TraceResult {
+export function smoothReceivers(positions: Float32Array, normals: Float32Array, r: TraceResult, radius: number, group?: Uint32Array): TraceResult {
   const n = positions.length / 3;
   if (!(radius > 0) || n === 0) return r;
   const out: TraceResult = { A: new Float32Array(n * 3), B: new Float32Array(n * 3), dirA: new Float32Array(n * 3), dirB: new Float32Array(n * 3), S: new Float32Array(n * 4) };
   const cell = (v: number) => Math.floor(v / radius);
+  const dA = r.direct?.A;
+  const dB = r.direct?.B;
+  const dS = r.direct?.S;
   const grid = new Map<string, number[]>();
   for (let i = 0; i < n; i++) {
     const k = `${cell(positions[i * 3])},${cell(positions[i * 3 + 1])},${cell(positions[i * 3 + 2])}`;
@@ -222,26 +258,27 @@ export function smoothReceivers(positions: Float32Array, normals: Float32Array, 
           const list = grid.get(`${cx + dx},${cy + dy},${cz + dz}`);
           if (!list) continue;
           for (const j of list) {
+            // só a indireta entra na média: a direta (sem ruído com amostragem do emissor) fica onde está
             const dist = Math.hypot(positions[j * 3] - px, positions[j * 3 + 1] - py, positions[j * 3 + 2] - pz);
             if (dist > radius) continue;
             const cos = normals[i * 3] * normals[j * 3] + normals[i * 3 + 1] * normals[j * 3 + 1] + normals[i * 3 + 2] * normals[j * 3 + 2];
-            if (j !== i && cos <= 0.8) continue;
+            if (j !== i && (cos <= 0.8 || (group && group[j] !== group[i]))) continue;
             const w = j === i ? 1 : 1 - dist / radius;
             wsum += w;
             for (let c = 0; c < 3; c++) {
-              a[c] += r.A[j * 3 + c] * w;
-              a[3 + c] += r.B[j * 3 + c] * w;
+              a[c] += (r.A[j * 3 + c] - (dA?.[j * 3 + c] ?? 0)) * w;
+              a[3 + c] += (r.B[j * 3 + c] - (dB?.[j * 3 + c] ?? 0)) * w;
               d[c] += r.dirA[j * 3 + c] * w;
               d[3 + c] += r.dirB[j * 3 + c] * w;
             }
-            for (let k = 0; k < 4; k++) s[k] += r.S[j * 4 + k] * w;
+            for (let k = 0; k < 4; k++) s[k] += (r.S[j * 4 + k] - (dS?.[j * 4 + k] ?? 0)) * w;
           }
         }
     for (let c = 0; c < 3; c++) {
-      out.A[i * 3 + c] = a[c] / wsum;
-      out.B[i * 3 + c] = a[3 + c] / wsum;
+      out.A[i * 3 + c] = Math.max(0, a[c] / wsum + (dA?.[i * 3 + c] ?? 0));
+      out.B[i * 3 + c] = Math.max(0, a[3 + c] / wsum + (dB?.[i * 3 + c] ?? 0));
     }
-    for (let k = 0; k < 4; k++) out.S[i * 4 + k] = s[k] / wsum;
+    for (let k = 0; k < 4; k++) out.S[i * 4 + k] = Math.max(0, s[k] / wsum + (dS?.[i * 4 + k] ?? 0));
     for (let g = 0; g < 2; g++) {
       const l = Math.hypot(d[g * 3], d[g * 3 + 1], d[g * 3 + 2]);
       const target = g === 0 ? out.dirA : out.dirB;

@@ -133,3 +133,51 @@ describe("albedo de material com textura", () => {
     expect(albedoOf(new THREE.MeshStandardMaterial({ color: 0x000000 }))[0]).toBe(0);
   });
 });
+
+describe("face de trás", () => {
+  it("material de lado de trás vira a normal do receptor (a face que se vê)", () => {
+    const m = placed();
+    (m.material as THREE.Material).side = THREE.BackSide;
+    expect(collectReceivers(m).normals[1]).toBeCloseTo(-1, 6);
+  });
+});
+
+describe("normal do receptor segue o sentido das faces", () => {
+  it("normal de vértice invertida em relação ao enrolamento é corrigida", () => {
+    const m = placed();
+    const n = m.geometry.attributes.normal as THREE.BufferAttribute;
+    for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
+    expect(collectReceivers(m).normals[1]).toBeCloseTo(1, 6);
+  });
+});
+
+describe("coleta final só na indireta", () => {
+  it("a parte direta não se espalha para os vizinhos", async () => {
+    const { smoothReceivers } = await import("./collect");
+    const pts = new Float32Array([0, 0, 0, 0.05, 0, 0]);
+    const nor = new Float32Array([0, 1, 0, 0, 1, 0]);
+    const r: TraceResult = {
+      A: new Float32Array([10, 10, 10, 0.2, 0.2, 0.2]),
+      B: new Float32Array(6),
+      dirA: new Float32Array(6),
+      dirB: new Float32Array(6),
+      S: new Float32Array(8),
+      direct: { A: new Float32Array([9.8, 9.8, 9.8, 0, 0, 0]), B: new Float32Array(6), S: new Float32Array(8) },
+    };
+    const out = smoothReceivers(pts, nor, r, 0.15);
+    expect(out.A[3]).toBeLessThan(0.3);
+    expect(out.A[0]).toBeGreaterThan(9.8);
+  });
+});
+
+describe("coleta final por malha", () => {
+  it("não mistura vizinhos de malhas diferentes", async () => {
+    const { smoothReceivers } = await import("./collect");
+    const pts = new Float32Array([0, 0, 0, 0.05, 0, 0]);
+    const nor = new Float32Array([0, 1, 0, 0, 1, 0]);
+    const r: TraceResult = { A: new Float32Array([5, 5, 5, 0.1, 0.1, 0.1]), B: new Float32Array(6), dirA: new Float32Array(6), dirB: new Float32Array(6), S: new Float32Array(8) };
+    const out = smoothReceivers(pts, nor, r, 0.15, new Uint32Array([0, 1]));
+    expect(out.A[3]).toBeCloseTo(0.1, 6);
+    expect(out.A[0]).toBeCloseTo(5, 6);
+  });
+});

@@ -57,3 +57,14 @@ describe("chave de luz estável", () => {
     expect(x.m1.geometry).not.toBe(x.m2.geometry);
   });
 });
+
+describe("quem recebe luz assada", () => {
+  it("material sem luz (emissor) não recebe, mesmo com a marca de assado", async () => {
+    const { receivesBaked } = await import("./hd");
+    const m = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    m.material.userData.surface = { lit: false, baked: true };
+    expect(receivesBaked(m)).toBe(false);
+    m.material.userData.surface = { lit: true, baked: true };
+    expect(receivesBaked(m)).toBe(true);
+  });
+});

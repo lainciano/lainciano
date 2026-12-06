@@ -19,6 +19,7 @@ export type CriptaDebug = {
   readonly save: SaveV1;
   readonly lost: boolean;
   readonly errors: { count: number; last: string | null };
+  readonly scene: unknown;
   setPostMode(m: PostMode): void;
   setQuality(q: QualityLines): void;
   /** Gancho de teste: um callback de quadro (ex.: um que lança, para provar que o loop segue e conta). */
@@ -230,6 +231,10 @@ export function installDebug(engine: Engine, getLayer: () => string, getSave: ()
     },
     get lost() {
       return engine.info().lost;
+    },
+    /** A cena do three (só debug): inspeção de malhas, materiais e luz assada no console. */
+    get scene() {
+      return engine.scene;
     },
     get errors() {
       const { frameErrors, lastError } = engine.info();

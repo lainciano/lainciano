@@ -39,7 +39,7 @@ export const CINZA_LIGHT: RoomLight = {
     { kind: "sphere", group: "A", center: [LAMP.x, LAMP.bulbY, LAMP.z], radius: BULB_R, radiance: scale(K2700, BULB_L) },
     { kind: "rect", group: "B", corners: gap, radiance: [1.4, 1.8, 2.4] },
   ],
-  ambient: [0.004, 0.004, 0.005],
+  ambient: [0.015, 0.015, 0.017],
 };
 
 export type HdPiece = { id: string; order: number; label: string };
@@ -158,6 +158,9 @@ export function nameStatic(root: THREE.Object3D, prefix: string, cloneGeo: (g: T
   walk(root, "");
 }
 
-/** O material (ou algum da lista) recebe luz assada? */
+/** O material (ou algum da lista) recebe luz assada? Emissor (`lit: false`) nunca: não é superfície que reflete. */
 export const receivesBaked = (mesh: THREE.Mesh): boolean =>
-  (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).some((m) => (m.userData.surface as { baked?: boolean } | undefined)?.baked === true);
+  (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).some((m) => {
+    const surface = m.userData.surface as { lit?: boolean; baked?: boolean } | undefined;
+    return surface?.lit === true && surface.baked === true;
+  });
