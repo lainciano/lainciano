@@ -1,13 +1,9 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { LAB_MODELS, type LabGroup } from "../../lab/registry";
 import { placesWithinReach, REACH_FLOOR } from "../../world/reach";
 import { CONTRACTS } from "./contracts";
 import { ANTESSALA_GRAPH, ANTESSALA_PLACES } from "./places";
 
-const DIR = __dirname;
-const read = (file: string) => readFileSync(join(DIR, file), "utf8");
 const byId = new Map(CONTRACTS.map((c) => [c.id, c]));
 
 /** Os ids do registro que o contrato cobre: a Antessala inteira e, do jogador, as mãos e o celular slider (o flip é prova do motor). */
@@ -67,46 +63,6 @@ describe("contratos · heróis (pergunta 6)", () => {
       .map((c) => c.id)
       .sort();
     expect(heroes).toEqual(["cadeado", "cartao", "gato", "gaveta", "leitor", "maos", "maquina", "porta-norte", "relogio"]);
-  });
-});
-
-describe("contratos · nós móveis nomeados", () => {
-  const allNames = () => new Set(CONTRACTS.flatMap((c) => [c.id, ...c.nos]));
-  const sources = ["puzzleMain.ts", "puzzleClock.ts", "index.ts"].map(read);
-
-  /** Alça do `index.ts` → nome do nó no modelo (a alça é o que o código mexe; o nome é o contrato). */
-  const HANDLE_NODE: Record<string, string[]> = {
-    counterDrawer: ["gaveta"],
-    "clockParts.door": ["relogio-portinhola"],
-    "clockParts.pendulum": ["relogio-pendulo"],
-    "padlock.wheels": ["cadeado-rodas"],
-    lockShackle: ["alvo:argola"],
-    "walls.basementDoor": ["porta-porao-dobradica"],
-  };
-  const HANDLES = /\b(counterDrawer|clockParts\.\w+|padlock\.wheels|lockShackle|walls\.basementDoor)\b/g;
-
-  it("o index.ts só mexe em alças que têm nome de nó conhecido (alça nova sem contrato reprova)", () => {
-    const found = new Set([...sources[2].matchAll(HANDLES)].map((m) => m[1]));
-    expect(found.size).toBeGreaterThan(3);
-    for (const h of found) expect(Object.hasOwn(HANDLE_NODE, h), `alça sem nome de nó: ${h}`).toBe(true);
-  });
-
-  it("cada nome de nó mapeado existe no código dos modelos (`.name = ...`)", () => {
-    const models = ["models/counter.ts", "models/clock.ts", "models/padlock.ts", "models/basementDoor.ts", "scene.ts"].map(read).join("\n");
-    for (const names of Object.values(HANDLE_NODE)) for (const n of names) expect(models.includes(`.name = "${n}"`), n).toBe(true);
-  });
-
-  it("nos cobre o que puzzleMain, puzzleClock e index procuram", () => {
-    const names = allNames();
-    const wanted: string[] = [];
-    for (const src of sources.slice(0, 2)) for (const m of src.matchAll(/\b(?:OPEN_\w+|DOOR_TARGET)\s*=\s*"([^"]+)"/g)) wanted.push(m[1]);
-    expect(wanted).toEqual(expect.arrayContaining(["gaveta", "portinhola", "porta-norte"]));
-    for (const m of sources[2].matchAll(HANDLES)) wanted.push(...(HANDLE_NODE[m[1]] ?? []));
-    const shell = read("shell.ts").match(/NORTH_LEAF = \{ left: "([^"]+)", right: "([^"]+)" \}/);
-    expect(shell).toBeTruthy();
-    wanted.push(shell![1], shell![2]);
-    // o alvo de um efeito (`portinhola`) vale pelo nó que termina nele (`relogio-portinhola`)
-    for (const w of new Set(wanted)) expect([...names].some((n) => n === w || n.endsWith(`-${w}`)), `nenhum contrato nomeia o nó "${w}"`).toBe(true);
   });
 });
 

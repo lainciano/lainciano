@@ -1,16 +1,9 @@
-import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { silentAudio } from "../../audio/types";
-import type { MaterialKit } from "../../render/materials";
-import { initialSave } from "../../save/schema";
-import type { SaveApi } from "../../save/store";
 import { segmentClear, type Box2 } from "../../world/collision";
 import { pathBetween } from "../../world/places";
 import { placesWithinReach, REACH_FLOOR } from "../../world/reach";
 import { surfaceAt } from "../../world/surfaces";
-import type { GameCtx, Own } from "../types";
-import { HOTEL_COLLIDERS, HOTEL_GRAPH, HOTEL_SURFACES } from "./annex";
-import { antessalaLayer } from "./index";
+import { initialSave } from "../../save/schema";
 import {
   ANTESSALA_GRAPH,
   ANTESSALA_PLACES,
@@ -155,110 +148,5 @@ describe("antessala · planta e lugares", () => {
     expect(windowLightAt(4.73)).toBe("noite");
     expect(windowLightAt(-1)).toBe("noite");
     expect(windowLightAt(30)).toBe("dia");
-  });
-});
-
-/* ------------------------------------------------------------------ a camada carregada (three em Node, kit falso) */
-
-function fakeKit(): MaterialKit {
-  return {
-    phong: (o) => new THREE.MeshPhongMaterial(o),
-    basic: (o) => new THREE.MeshBasicMaterial(o),
-    baked: (m: THREE.Material) => m,
-    texture: () => new THREE.CanvasTexture(undefined as unknown as HTMLCanvasElement),
-    dispose: () => {},
-  };
-}
-
-function fakeCtx(): GameCtx {
-  let state = initialSave(0);
-  const save: SaveApi = { get: () => state, patch: (p) => (state = { ...state, ...p }), reset: () => {}, wipeGame: () => {} };
-  return { three: THREE, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), kit: fakeKit(), audio: silentAudio, say() {}, save, post: { mode() {}, glitch() {}, fade() {}, reset() {} } };
-}
-
-function collector() {
-  const owned = new Set<unknown>();
-  const own = (<T extends { dispose(): void }>(r: T): T => {
-    owned.add(r);
-    return r;
-  }) as Own;
-  own.add = () => {};
-  return { own, owned };
-}
-
-async function load() {
-  const ctx = fakeCtx();
-  const { own, owned } = collector();
-  const instance = await antessalaLayer.load(ctx, new AbortController().signal, own);
-  return { ctx, instance, owned };
-}
-
-describe("antessala · a camada", () => {
-  it("expõe a planta: lugares, colisão e superfícies", async () => {
-    const { instance } = await load();
-    // o térreo do episódio (T2): a portaria com a copa e a varanda em volta
-    expect(instance.places).toBe(HOTEL_GRAPH);
-    expect(instance.colliders).toEqual(HOTEL_COLLIDERS);
-    expect(instance.surfaces).toEqual(HOTEL_SURFACES);
-  });
-
-  it("load não toca ctx.scene; enter anexa o grupo raiz e dispose solta", async () => {
-    const { ctx, instance } = await load();
-    expect(ctx.scene.children).toHaveLength(0);
-    instance.enter(ctx.save.get());
-    expect(ctx.scene.children).toHaveLength(1);
-    instance.dispose();
-    expect(ctx.scene.children).toHaveLength(0);
-  });
-
-  it("toda geometria e toda luz criadas passam pelo coletor own", async () => {
-    const { ctx, instance, owned } = await load();
-    instance.enter(ctx.save.get());
-    let meshes = 0;
-    ctx.scene.traverse((o) => {
-      if (o instanceof THREE.Mesh) {
-        meshes += 1;
-        expect(owned.has(o.geometry), `geometria de ${o.name || o.parent?.name || "?"}`).toBe(true);
-      }
-      if (o instanceof THREE.Light && !(o instanceof THREE.AmbientLight)) expect(owned.has(o), `luz ${o.name}`).toBe(true);
-    });
-    expect(meshes).toBeGreaterThan(10);
-  });
-
-  it("a lâmpada âmbar é a única luz com sombra e segue a receita (mapa 1024, near 0,5, bias −0,0005)", async () => {
-    const { ctx, instance } = await load();
-    instance.enter(ctx.save.get());
-    const lights: THREE.SpotLight[] = [];
-    ctx.scene.traverse((o) => {
-      if (o instanceof THREE.Light && o.castShadow) lights.push(o as THREE.SpotLight);
-    });
-    expect(lights).toHaveLength(1);
-    const [lamp] = lights;
-    expect(lamp.userData.mainLight).toBe(true);
-    expect(lamp.shadow.mapSize.x).toBe(1024);
-    expect(lamp.shadow.camera.near).toBe(0.5);
-    expect(lamp.shadow.bias).toBe(-0.0005);
-    expect(lamp.shadow.normalBias).toBeGreaterThan(0.003);
-    expect(lamp.shadow.normalBias).toBeLessThan(0.008);
-  });
-
-  it("no jogo normal não há caixa de placeholder na cena", async () => {
-    const { ctx, instance } = await load();
-    instance.enter(ctx.save.get());
-    let placeholders = 0;
-    ctx.scene.traverse((o) => {
-      if (o.userData.placeholder) placeholders += 1;
-    });
-    expect(placeholders).toBe(0);
-  });
-
-  it("abortar no meio da carga rejeita sem deixar nada na cena", async () => {
-    const ctx = fakeCtx();
-    const { own } = collector();
-    const controller = new AbortController();
-    const pending = antessalaLayer.load(ctx, controller.signal, own);
-    controller.abort();
-    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
-    expect(ctx.scene.children).toHaveLength(0);
   });
 });

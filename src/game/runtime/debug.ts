@@ -142,20 +142,8 @@ const SHOTS = {
 type LayerShot = { layer: LayerId; place: string; act?: string; flags?: Readonly<Record<string, boolean>> };
 const LAYER_SHOTS = {
   "cinza-entrada": { layer: "cinza", place: "entrada" },
-  "antessala-entrada": { layer: "antessala", place: "entrada" },
-  "antessala-balcao": { layer: "antessala", place: "balcao" },
-  "antessala-janela": { layer: "antessala", place: "janela" },
-  "antessala-atras-balcao": { layer: "antessala", place: "atras-balcao" },
-  "antessala-relogio": { layer: "antessala", place: "relogio" },
-  "antessala-quadro": { layer: "antessala", place: "quadro" },
-  "antessala-sofa": { layer: "antessala", place: "sofa" },
-  "antessala-cabideiro": { layer: "antessala", place: "cabideiro" },
-  "antessala-vitrine": { layer: "antessala", place: "vitrine" },
-  "antessala-porta-norte": { layer: "antessala", place: "porta-norte" },
-  "antessala-porta-porao": { layer: "antessala", place: "porta-porao" },
-  "antessala-sofa-sentado": { layer: "antessala", place: "sofa", act: "sofa" },
-  "antessala-cadeado": { layer: "antessala", place: "atras-balcao", act: "cadeado" },
-  "antessala-porta-aberta": { layer: "antessala", place: "porta-norte", flags: { "antessala:porta-norte": true } },
+  "hotel-varanda": { layer: "hotel", place: "varanda" },
+  "hotel-portaria": { layer: "hotel", place: "centro" },
 } as const satisfies Record<string, LayerShot>;
 
 /** A foto de camada pedida em `?shot=` (só com o debug ligado) ou null. */

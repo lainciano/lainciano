@@ -5,7 +5,6 @@ import { bindInput, type InputBinding } from "../input/adapters";
 import { keyLabels, loadLayoutMap, type KeyNames, type LayoutMap } from "../input/keyLabels";
 import { createPointerMode } from "../input/pointerMode";
 import { isRelease, type Action } from "../input/actions";
-import { antessalaLayer } from "../layers/antessala";
 import { browserEnv, createMemoryStore } from "../memory/store";
 import { createHesitationTracker, createPlaceClock, memId } from "../memory/track";
 import { createExamine, type Examine } from "../interaction/examine";
@@ -434,14 +433,14 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
   /** Entra na camada; em sucesso cria o jogador e liga a entrada. Devolve se deu certo. */
   const enterLayer = async (): Promise<boolean> => {
     runner ??= createLayerRunner(ctx);
-    // 1B: a Antessala; a sala cinza (prova do motor) só por `?debug=1&camada=cinza` ou pela foto dela, em chunk próprio.
+    // o hotel (episódio 1); a sala cinza (prova do motor) só por `?debug=1&camada=cinza` ou pela foto dela, em chunk próprio.
     const target = shot?.layer ?? layerForPath(window.location.pathname, search, debugEnabled(search));
     const entry = layerEntry(save.get(), target);
     if (entry.kind === "fresh") save.reset();
     if (entry.kind !== "keep") save.patch(entry.patch);
     // foto de referência com estado (V0.2.3): a porta norte aberta entra no save antes da camada abrir
     if (shot?.flags) save.patch({ flags: { ...shot.flags } });
-    const base = target === "cinza" ? (await import("../layers/cinza")).cinzaLayer : target === "hotel" ? (await import("../layers/hotel")).hotelLayer : antessalaLayer;
+    const base = target === "cinza" ? (await import("../layers/cinza")).cinzaLayer : (await import("../layers/hotel")).hotelLayer;
     if (signal.aborted || disposed) return false;
     const layer = debugFailure(search, "camada") && !enteredOnce ? failingOnce(base) : base;
     layerId = layer.id;
