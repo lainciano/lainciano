@@ -1,4 +1,4 @@
-import { CROSSFADE, cueFor, midiHz, MOMENT_SHAPE, SALAO, type Cue, type MusicMoment, type MusicStyle, type MusicWeather } from "./score";
+import { CROSSFADE, cueFor, ENTRY, midiHz, MOMENT_SHAPE, pivotIndex, SALAO_ROOMS, SUSPENSE_CHORD, type Arrangement, type Chord, type Cue, type MusicMoment, type MusicStyle, type MusicWeather, type ThemeVoice } from "./score";
 import type { SoundZone } from "./zones";
 
 /**
@@ -23,7 +23,23 @@ export type Music = {
   readonly zone: SoundZone | null;
 };
 
-type Scene = { key: string; gain: GainNode; stoppers: AudioScheduledSourceNode[]; nodes: AudioNode[]; next: number; clock: number; bar: number; stop?: LoopStop; cue: Cue };
+type Scene = {
+  key: string;
+  gain: GainNode;
+  /** O filtro da porta: abre quando a sala chega, fecha quando ela fica para trás da parede. */
+  door: BiquadFilterNode;
+  into: AudioNode;
+  stoppers: AudioScheduledSourceNode[];
+  nodes: AudioNode[];
+  next: number;
+  clock: number;
+  bar: number;
+  stop?: LoopStop;
+  cue: Cue;
+  arr: Arrangement;
+  /** Segundos em que a cena ainda toca depois de fechada (a frase termina enquanto a sala se afasta). */
+  closing: number;
+};
 
 /** Reverbo de sala: ruído estéreo que decai (cauda `seconds`), gerado uma vez por cena. */
 function impulse(ctx: BaseAudioContext, seconds: number, rand: () => number): AudioBuffer {
@@ -208,6 +224,255 @@ export function createMusic(
     src.stop(at + 0.1);
   };
 
+  /** Envelope de nota longa: sobe em `attack`, segura, solta em `release`. */
+  const swell = (at: number, peak: number, attack: number, dur: number, release: number) => {
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(peak, at + attack);
+    g.gain.setValueAtTime(peak, at + Math.max(attack, dur));
+    g.gain.linearRampToValueAtTime(0, at + Math.max(attack, dur) + release);
+    return g;
+  };
+  /** Vibrato próprio da nota (cents), que só entra depois do ataque, como o arco. */
+  const vibrato = (oscs: OscillatorNode[], at: number, end: number, rate: number, cents: number) => {
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = rate * (0.92 + rand() * 0.16);
+    const d = ctx.createGain();
+    d.gain.setValueAtTime(0, at);
+    d.gain.linearRampToValueAtTime(cents, at + 0.7);
+    lfo.connect(d);
+    for (const o of oscs) d.connect(o.detune);
+    lfo.start(at);
+    lfo.stop(end);
+  };
+  /** Cordas (violino, naipe, violoncelo): dois dentes de serra desafinados num passa-baixa de corpo de madeira. */
+  const strings = (
+    into: AudioNode,
+    freq: number,
+    at: number,
+    dur: number,
+    peak: number,
+    o: { attack?: number; cutoff?: number; tremolo?: boolean; glideFrom?: number; vib?: number } = {},
+  ) => {
+    const attack = o.attack ?? 1.2;
+    const release = 1.4;
+    const end = at + Math.max(attack, dur) + release + 0.1;
+    const body = ctx.createBiquadFilter();
+    body.type = "lowpass";
+    body.frequency.value = o.cutoff ?? 2400;
+    body.Q.value = 0.9;
+    const e = swell(at, peak, attack, dur, release);
+    const oscs = [-9, 8].map((cents) => {
+      const osc = detuned(ctx.createOscillator());
+      osc.type = "sawtooth";
+      osc.detune.value = cents;
+      if (o.glideFrom) {
+        osc.frequency.setValueAtTime(o.glideFrom, at);
+        osc.frequency.exponentialRampToValueAtTime(freq, at + 0.6);
+      } else osc.frequency.value = freq;
+      osc.connect(body);
+      osc.start(at);
+      osc.stop(end);
+      return osc;
+    });
+    vibrato(oscs, at, end, 5.3, o.vib ?? 9);
+    if (o.tremolo) {
+      // trêmulo de arco: o volume pulsa rápido e irregular
+      const trem = ctx.createGain();
+      trem.gain.value = 0.55;
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 9 + rand() * 3;
+      const d = ctx.createGain();
+      d.gain.value = 0.45;
+      lfo.connect(d).connect(trem.gain);
+      lfo.start(at);
+      lfo.stop(end);
+      body.connect(trem).connect(e).connect(into);
+    } else body.connect(e).connect(into);
+  };
+  /** Pizzicato / contrabaixo: corda beliscada, grave e curta. */
+  const pluck = (into: AudioNode, freq: number, at: number, peak: number, decay = 0.7) => {
+    const o = detuned(ctx.createOscillator());
+    o.type = "triangle";
+    o.frequency.value = freq;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.setValueAtTime(freq * 6, at);
+    lp.frequency.exponentialRampToValueAtTime(freq * 1.5, at + decay);
+    const e = env(at, peak, 0.006, decay);
+    o.connect(lp).connect(e).connect(into);
+    o.start(at);
+    o.stop(at + decay + 0.1);
+  };
+  /** Vassourinha na caixa: um sopro de ruído curto. */
+  const brush = (into: AudioNode, at: number, peak: number) => {
+    const src = ctx.createBufferSource();
+    src.buffer = opts.noise;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 3800 + rand() * 1200;
+    bp.Q.value = 0.8;
+    const e = env(at, peak, 0.035, 0.16 + rand() * 0.08);
+    src.connect(bp).connect(e).connect(into);
+    src.start(at, rand() * 1.5);
+    src.stop(at + 0.35);
+  };
+  /** Clarinete: onda quadrada (só os harmônicos ímpares) num passa-baixa, com vibrato discreto. */
+  const clarinet = (into: AudioNode, freq: number, at: number, dur: number, peak: number) => {
+    const o = detuned(ctx.createOscillator());
+    o.type = "square";
+    o.frequency.value = freq;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 1500;
+    const e = swell(at, peak, 0.07, dur, 0.18);
+    o.connect(lp).connect(e).connect(into);
+    const end = at + dur + 0.3;
+    vibrato([o], at, end, 4.8, 6);
+    o.start(at);
+    o.stop(end);
+  };
+  /** Vibrafone: barra de metal (fundamental e o parcial 4×) com o motor do trêmulo. */
+  const vibes = (into: AudioNode, freq: number, at: number, peak: number) => {
+    const trem = ctx.createGain();
+    trem.gain.value = 0.7;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 5.2;
+    const d = ctx.createGain();
+    d.gain.value = 0.3;
+    lfo.connect(d).connect(trem.gain);
+    [
+      [1, 1, 2.4],
+      [4, 0.18, 0.6],
+    ].forEach(([ratio, g, dur]) => {
+      const o = detuned(ctx.createOscillator());
+      o.frequency.value = freq * ratio;
+      const e = env(at, peak * g, 0.004, dur);
+      o.connect(e).connect(trem);
+      o.start(at);
+      o.stop(at + dur + 0.1);
+    });
+    trem.connect(into);
+    lfo.start(at);
+    lfo.stop(at + 2.6);
+  };
+  const themeNote = (voice: ThemeVoice, into: AudioNode, midi: number, at: number, dur: number, level: number) => {
+    if (voice === "piano") piano(into, midiHz(midi), at, 0.034 * level);
+    else if (voice === "violino") strings(into, midiHz(midi), at, dur * 0.95, 0.03 * level, { attack: 0.25, cutoff: 3200, vib: 14 });
+    else if (voice === "clarinete") clarinet(into, midiHz(midi - 12), at, dur * 0.9, 0.022 * level);
+    else if (voice === "vibrafone") vibes(into, midiHz(midi), at, 0.03 * level);
+    else bell(into, midiHz(midi + 12), at, 0.022 * level);
+  };
+
+  /** Voicing: o baixo entre Dó1 e Sol2; as vozes de cima dobradas para caber entre Mi3 e Mi5. */
+  const bassOf = (a: Arrangement, ch: Chord) => {
+    let n = a.tonic + ch.notes[0] - 12;
+    while (n > 43) n -= 12;
+    while (n < 31) n += 12;
+    return n;
+  };
+  const upperOf = (a: Arrangement, ch: Chord) =>
+    ch.notes.map((x) => {
+      let n = a.tonic + x + 12;
+      while (n > 76) n -= 12;
+      while (n < 52) n += 12;
+      return n;
+    });
+
+  /** Um compasso do arranjo da sala (salão): agenda todas as partes e devolve a duração do compasso. */
+  const salaoBar = (s: Scene, into: AudioNode): number => {
+    const a = s.arr;
+    const L = s.cue.level * (a.gain ?? 1);
+    const beat = (60 / a.bpm) * (1 + (rand() - 0.5) * a.rubato * 0.3);
+    const barDur = beat * a.meter;
+    const at = now() + 0.05;
+    const nudge = () => (rand() - 0.5) * a.rubato * 0.08;
+    const changed = s.bar % a.hold === 0;
+    const span = barDur * a.hold;
+    const comp = s.clock >= ENTRY.comp;
+    const bar = s.bar;
+    s.bar += 1;
+    if (moment === "suspense") {
+      if (changed) for (const n of upperOf(a, SUSPENSE_CHORD)) strings(into, midiHz(n + 12), at + rand() * 0.4, span, 0.006 * L, { tremolo: true, attack: 2 });
+      return barDur;
+    }
+    const ch = a.chords[Math.floor(bar / a.hold) % a.chords.length];
+    const bass = bassOf(a, ch);
+    const up = upperOf(a, ch);
+    for (const part of a.parts) {
+      const isComp = part.startsWith("piano") || part === "escovinha" || part === "violino";
+      if (isComp && !comp) continue;
+      switch (part) {
+        case "piano-balada": {
+          if (!changed && rand() < 0.4) break;
+          piano(into, midiHz(bass), at + nudge(), 0.036 * L);
+          const roll = 0.07 + rand() * 0.06;
+          up.forEach((n, i) => piano(into, midiHz(n), at + 0.04 + i * roll, 0.024 * L));
+          if (a.meter === 4) piano(into, midiHz(bass + 7), at + beat * 2 + nudge(), 0.016 * L);
+          break;
+        }
+        case "piano-valsa":
+          piano(into, midiHz(bass), at + nudge(), 0.04 * L);
+          for (const b of [1, 2]) up.slice(0, 3).forEach((n) => piano(into, midiHz(n), at + beat * b + nudge(), 0.014 * L));
+          break;
+        case "piano-comp":
+          // acordes curtos no 2 e no 4, um pouco atrás do tempo
+          for (const b of [1, 3]) up.forEach((n) => piano(into, midiHz(n), at + beat * b + beat * 0.08 + nudge(), 0.015 * L));
+          break;
+        case "piano-solto":
+          if (rand() < 0.6) piano(into, midiHz(rand() < 0.5 ? bass : up[Math.floor(rand() * up.length)] - 12), at + rand() * beat, 0.03 * L);
+          break;
+        case "cordas":
+          if (changed) up.slice(0, 4).forEach((n) => strings(into, midiHz(n), at + rand() * 0.3, span, 0.009 * L, { attack: 1.6, cutoff: 2000 }));
+          break;
+        case "cordas-tremolo":
+          if (changed) up.slice(0, 4).forEach((n) => strings(into, midiHz(n + 12), at + rand() * 0.5, span, 0.006 * L, { tremolo: true, attack: 2.2, cutoff: 3400 }));
+          break;
+        case "violino":
+          if (changed && rand() < 0.6) {
+            const n = up[up.length - 1] + (rand() < 0.5 ? 12 : 0);
+            strings(into, midiHz(n), at + beat * rand(), span * 0.9, 0.022 * L, { attack: 1.4, cutoff: 3600, vib: 12, glideFrom: rand() < 0.3 ? midiHz(n - 1) : undefined });
+          }
+          break;
+        case "violoncelo":
+          if (changed) strings(into, midiHz(bass + 12), at, span, 0.022 * L, { attack: 1.5, cutoff: 900 });
+          break;
+        case "pizz":
+          pluck(into, midiHz(bass), at + nudge(), 0.07 * L);
+          break;
+        case "pizz-anda": {
+          // baixo andando: fundamental, terça ou quinta, quinta, e uma aproximação cromática do próximo acorde
+          const next = a.chords[Math.floor((bar + 1) / a.hold) % a.chords.length];
+          const nb = bassOf(a, next);
+          const walk = [bass, bass + (ch.notes.includes(4) || ch.notes[1] - ch.notes[0] === 4 ? 4 : 3), bass + 7, nb + (rand() < 0.5 ? 1 : -1)];
+          walk.forEach((n, i) => pluck(into, midiHz(n), at + beat * i + nudge(), 0.055 * L, 0.45));
+          break;
+        }
+        case "escovinha":
+          for (const b of [1, 3]) brush(into, at + beat * b + nudge(), 0.05 * L);
+          if (rand() < 0.4) brush(into, at + beat * 2.5, 0.025 * L);
+          break;
+        case "coracao":
+          if (rand() < 0.7) {
+            const t = at + rand() * beat;
+            pluck(into, midiHz(a.tonic - 24), t, 0.09 * L, 0.5);
+            pluck(into, midiHz(a.tonic - 24), t + 0.28, 0.06 * L, 0.5);
+          }
+          break;
+      }
+    }
+    const th = a.theme;
+    if (th && s.clock >= ENTRY.theme && bar % th.every === 0 && rand() < 0.8) {
+      let t = at + beat * (a.meter - 1); // a frase entra no último tempo (anacruse)
+      for (const [n, beats] of th.notes) {
+        const d = beats * beat * (1 + (rand() - 0.5) * a.rubato * 0.2);
+        themeNote(th.voice, into, a.tonic + 12 + n, t, d, L);
+        t += d;
+      }
+    }
+    return barDur;
+  };
+
   const pickTone = (c: Cue, octave = 1) => c.root + c.chord[Math.floor(rand() * c.chord.length)] + 12 * octave;
 
   /** O que toca a cada evento da cena, por estilo. Devolve quantos segundos até o próximo. */
@@ -220,23 +485,7 @@ export function createMusic(
       if (rand() < 0.3) bell(into, midiHz(pickTone(c, 2)), at + 0.8 + rand() * 1.5, 0.012 * c.level);
       return gap * (0.5 + rand());
     }
-    if (style === "salao") {
-      // um compasso do tema: o acorde quebrado, às vezes a frase por cima
-      const bar = SALAO.progression[s.bar % SALAO.progression.length];
-      const base = c.root > 58 ? c.root - 12 : c.root;
-      const roll = 0.06 + rand() * 0.05;
-      bar.forEach((n, i) => piano(into, midiHz(base + n), at + i * roll, (i === 0 ? 0.042 : 0.026) * c.level));
-      if (s.bar % 8 >= 4 && rand() < 0.75) {
-        const phrase = SALAO.theme;
-        const step = SALAO.bar / phrase.length;
-        phrase.forEach((n, i) => {
-          if (rand() < 0.85) piano(into, midiHz(base + n), at + 0.4 + i * step * (0.9 + rand() * 0.25), 0.034 * c.level);
-        });
-      }
-      s.bar += 1;
-      // a sala mais quieta toca menos (o piano para às vezes)
-      return SALAO.bar * (rand() < 0.15 + (1 - c.level) * 0.3 ? 2 : 1) * (0.95 + rand() * 0.15);
-    }
+    if (style === "salao") return salaoBar(s, into);
     // fita: pulsos irregulares e, às vezes, um inchaço ao contrário
     const n = 2 + Math.floor(rand() * 4);
     let t = at;
@@ -253,10 +502,12 @@ export function createMusic(
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.0001, t);
     gain.gain.setTargetAtTime(c.level, t, CROSSFADE / 3);
-    const s: Scene = { key, gain, stoppers: [], nodes: [], next: 1.5 + rand() * 2, clock: 0, bar: 0, cue: c };
+    // a porta: a sala chega de trás da parede (o filtro abre devagar, em curva exponencial)
     const lp = ctx.createBiquadFilter();
     lp.type = "lowpass";
-    lp.frequency.value = c.cutoff;
+    lp.frequency.setValueAtTime(260, t);
+    lp.frequency.exponentialRampToValueAtTime(c.cutoff, t + CROSSFADE * 0.9);
+    const s: Scene = { key, gain, door: lp, into: lp, stoppers: [], nodes: [], next: 1.5 + rand() * 2, clock: 0, bar: 0, cue: c, arr: SALAO_ROOMS[z], closing: 0 };
     const dry = ctx.createGain();
     dry.gain.value = 1 - c.wet * 0.5;
     const wet = ctx.createGain();
@@ -281,8 +532,21 @@ export function createMusic(
       s.nodes.push(trem, d);
       into = trem;
     }
+    if (style === "salao" && s.arr.radio) {
+      // rádio de pilha: só a faixa média passa, e o chiado da estação por baixo
+      const hp = ctx.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.value = 380;
+      const lo = ctx.createBiquadFilter();
+      lo.type = "lowpass";
+      lo.frequency.value = 2600;
+      hp.connect(lo).connect(into);
+      noiseChoir(s, 3500, 0.004, into);
+      s.nodes.push(hp, lo);
+      into = hp;
+    }
     gain.connect(tone);
-    (s as Scene & { into: AudioNode }).into = into;
+    s.into = into;
     const custom = opts.loop?.(z)?.(ctx, gain);
     if (custom) {
       s.stop = custom;
@@ -295,9 +559,8 @@ export function createMusic(
       c.chord.forEach((n) => padVoice(s, midiHz(c.root + n), 0.011, c.cutoff * 0.7, into));
       sine(s, root / 2, 0.02, into);
     } else if (style === "salao") {
-      // o tom do salão vazio: um grave quase parado e o chiado da fita
-      sine(s, root / 2, 0.012, into);
-      noiseChoir(s, 5200, 0.006, into);
+      // o tom do salão vazio: só o chiado da fita (o grave agora é do arranjo)
+      noiseChoir(s, 5200, 0.005, into);
     } else {
       c.chord.forEach((n) => noiseChoir(s, midiHz(c.root + n + 12), 0.065, into));
       sine(s, root / 2, 0.016, into);
@@ -309,21 +572,37 @@ export function createMusic(
     const t = now();
     s.gain.gain.cancelScheduledValues(t);
     s.gain.gain.setValueAtTime(Math.max(0.0001, s.gain.gain.value), t);
-    s.gain.gain.setTargetAtTime(0.0001, t, fade / 4);
+    s.gain.gain.setTargetAtTime(0.0001, t, fade / 3.5);
+    // a sala fica para trás da parede: o agudo vai antes do corpo
+    s.door.frequency.cancelScheduledValues(t);
+    s.door.frequency.setValueAtTime(Math.max(200, s.door.frequency.value), t);
+    s.door.frequency.setTargetAtTime(220, t, fade / 4);
     s.stop?.(fade);
     for (const o of s.stoppers) o.stop(t + fade + 0.1);
     setTimeout(() => {
       s.gain.disconnect();
       for (const n of s.nodes) n.disconnect();
-    }, (fade + 0.3) * 1000);
+    }, (fade + 3) * 1000);
   };
 
+  /** Cenas que saíram e ainda terminam a frase enquanto se afastam. */
+  const leaving: Scene[] = [];
   const sync = (fade = CROSSFADE) => {
     if (stopped || !zone) return;
     const key = `${style}:${zone}:${weather === "chuva" ? "chuva" : "seco"}`;
     if (scene?.key === key) return;
-    if (scene) closeScene(scene, fade);
+    const old = scene;
     scene = buildScene(zone, cueFor(zone, weather), key);
+    if (old) {
+      closeScene(old, fade);
+      old.closing = fade * 0.5;
+      leaving.push(old);
+      // a nova entra no pulso da velha (no próximo tempo forte dela) e pelo acorde-ponte
+      scene.next = Math.max(0.3, old.next - old.clock);
+      const oa = old.arr;
+      const from = { tonic: oa.tonic, chord: oa.chords[Math.floor(Math.max(0, old.bar - 1) / oa.hold) % oa.chords.length] };
+      scene.bar = pivotIndex(from, scene.arr) * scene.arr.hold;
+    }
   };
 
   const applyMoment = () => {
@@ -365,22 +644,32 @@ export function createMusic(
       sync(1.5);
     },
     tick(dt) {
+      if (stopped || !Number.isFinite(dt)) return;
+      const step = Math.max(0, Math.min(dt, 0.5));
+      for (let i = leaving.length - 1; i >= 0; i--) {
+        const o = leaving[i];
+        o.closing -= step;
+        o.clock += step;
+        if (o.closing <= 0 || o.stop) leaving.splice(i, 1);
+        else if (o.clock >= o.next && moment !== "apagao" && moment !== "fim") o.next = o.clock + event(o, o.into);
+      }
       const s = scene;
-      if (stopped || !s || !Number.isFinite(dt)) return;
-      s.clock += Math.max(0, Math.min(dt, 0.5));
+      if (!s) return;
+      s.clock += step;
       if (s.clock < s.next) return;
       // sem eventos no apagão e no fim (o mestre está calado, não enche a fila)
       if (moment === "apagao" || moment === "fim") {
         s.next = s.clock + 2;
         return;
       }
-      s.next = s.clock + event(s, (s as Scene & { into: AudioNode }).into);
+      s.next = s.clock + event(s, s.into);
     },
     stop(fade) {
       if (stopped) return;
       stopped = true;
       if (scene) closeScene(scene, fade);
       scene = null;
+      leaving.length = 0;
       wow.stop(now() + fade + 0.1);
       setTimeout(() => {
         master.disconnect();

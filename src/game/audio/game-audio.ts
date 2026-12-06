@@ -8,7 +8,7 @@ import { FLASH_CLICK, GAME_SFX, HUM, objectRecipe, PAPER_RUSTLE, phoneKeyRecipe,
 import { createMusic, type LoopPlayer, type Music } from "./music";
 import { createRainBreath, rainAt, type RainBreath } from "./rain";
 import { createRainSound, type RainSound } from "./rainSound";
-import { DEFAULT_STYLE, type MusicMoment, type MusicStyle } from "./score";
+import { DEFAULT_STYLE, DWELL, type MusicMoment, type MusicStyle } from "./score";
 import type { GameAudio, GameSfxName } from "./types";
 import { hearingAt, type Hearing, type SoundZone } from "./zones";
 
@@ -225,6 +225,8 @@ export function createGameAudio(
   let moment: MusicMoment | null = null;
   /** O fôlego da chuva se reaplica a cada segundo (a habituação anda devagar). */
   let breathClock = 0;
+  /** Segundos na zona nova antes de aceitar a troca (a soleira não fica alternando). */
+  let pendingFor = 0;
   let suspendTimer: ReturnType<typeof setTimeout> | undefined;
 
   let hushed = false;
@@ -450,7 +452,13 @@ export function createGameAudio(
     },
     listen(layer, x, z, dt) {
       if (disposed) return;
-      const next = hearingAt(layer, x, z);
+      const step = Number.isFinite(dt) ? Math.max(0, Math.min(dt, 0.25)) : 0;
+      let next = hearingAt(layer, x, z);
+      if (next && hearing && next.zone !== hearing.zone) {
+        pendingFor += step;
+        if (pendingFor < DWELL) next = hearing;
+      } else pendingFor = 0;
+      if (next && hearing && next.zone !== hearing.zone) pendingFor = 0;
       const zoneChanged = next?.zone !== hearing?.zone;
       const windowMoved = !!next && !!hearing && Math.abs(next.window - hearing.window) > 0.04;
       if (zoneChanged || windowMoved || (!next) !== (!hearing)) {
@@ -462,7 +470,6 @@ export function createGameAudio(
         if (weather && zoneChanged) weather.level.gain.setTargetAtTime(cicadaLevel(), weather.ctx.currentTime, 1.2);
         if (zoneChanged) syncMusic();
       }
-      const step = Number.isFinite(dt) ? Math.max(0, Math.min(dt, 0.25)) : 0;
       if (rain && step > 0 && !suspended) {
         const r = rain.breath.tick(step);
         breathClock += step;

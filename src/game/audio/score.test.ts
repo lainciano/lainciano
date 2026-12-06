@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cueFor, MOMENT_SHAPE, MUSIC_STYLES, DEFAULT_STYLE } from "./score";
+import { commonTones, cueFor, DEFAULT_STYLE, MOMENT_SHAPE, MUSIC_STYLES, pivotIndex, SALAO_ROOMS } from "./score";
 import { SOUND_ZONES } from "./zones";
 
 describe("a trilha por sala", () => {
@@ -33,5 +33,30 @@ describe("a trilha por sala", () => {
     expect(MOMENT_SHAPE.fim.gain).toBe(0);
     expect(MOMENT_SHAPE.lembranca.wobble).toBeGreaterThan(MOMENT_SHAPE.normal.wobble);
     expect(MUSIC_STYLES).toContain(DEFAULT_STYLE);
+    expect(DEFAULT_STYLE).toBe("salao");
+  });
+});
+
+describe("o salão: um arranjo por sala", () => {
+  it("cada sala tem tom, compasso ou instrumentação própria; nenhuma é cópia de outra", () => {
+    const sig = new Set(SOUND_ZONES.map((z) => {
+      const a = SALAO_ROOMS[z];
+      return `${a.tonic}|${a.meter}|${a.bpm}|${a.parts.join(",")}|${a.theme?.voice ?? "-"}`;
+    }));
+    expect(sig.size).toBe(SOUND_ZONES.length);
+    // há valsa, há diminutos no corredor, há cordas em trêmulo no suspense
+    expect(SOUND_ZONES.some((z) => SALAO_ROOMS[z].meter === 3)).toBe(true);
+    expect(SALAO_ROOMS.corredor.chords.some((c) => c.name.includes("°7"))).toBe(true);
+    expect(SALAO_ROOMS.corredor.parts).toContain("cordas-tremolo");
+    for (const z of SOUND_ZONES) for (const c of SALAO_ROOMS[z].chords) expect(c.notes.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("a ponte entre salas é o acorde com mais notas em comum", () => {
+    const portaria = SALAO_ROOMS.portaria;
+    // de Dm9 (ré fá lá dó mi) para a copa: B♭maj9 (si♭ ré fá lá dó) divide quatro notas
+    const i = pivotIndex({ tonic: portaria.tonic, chord: portaria.chords[0] }, SALAO_ROOMS.copa);
+    expect(SALAO_ROOMS.copa.chords[i].name).toBe("B♭maj9");
+    expect(commonTones(50, portaria.chords[0], 46, SALAO_ROOMS.copa.chords[i])).toBe(4);
+    expect(pivotIndex(null, SALAO_ROOMS.copa)).toBe(0);
   });
 });

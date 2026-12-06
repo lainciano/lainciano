@@ -337,15 +337,18 @@ describe("createGameAudio · chuva por lugar e trilha por sala (F6)", () => {
     expect(ctx.count("verb")).toBe(1);
   });
 
-  it("trocar de sala abre a cena nova e fecha a velha em cruzamento", () => {
+  it("trocar de sala: a soleira não troca; ficando, a nova abre e a velha vai para trás da parede", () => {
     const { ctx, audio } = setup();
     audio.listen("hotel", 0, 0, 0.016);
-    const before = ctx.count("osc");
-    audio.listen("hotel", 3.4, 1, 0.016); // a copa
+    // um pé na copa e volta: nada muda
+    for (let i = 0; i < 30; i++) audio.listen("hotel", 3.4, 1, 0.016);
+    audio.listen("hotel", 0, 0, 0.016);
+    expect(ctx.count("verb")).toBe(1);
+    // ficar na copa mais que a espera troca a trilha
+    for (let i = 0; i < 100; i++) audio.listen("hotel", 3.4, 1, 0.016);
     expect(ctx.count("verb")).toBe(2);
-    expect(ctx.count("osc")).toBeGreaterThan(before);
-    const oldScene = ctx.made.osc.slice(1, before); // o 1º oscilador é a fita do mestre
-    expect(oldScene.every((o) => o.stopped >= 1)).toBe(true);
+    const closed = ctx.made.filter.filter((f) => f.frequency.calls.some((c) => c[0] === "target" && c[1] === 220));
+    expect(closed.length).toBe(1);
   });
 
   it("a chuva é mais alta na varanda que no quarto da ala e muda ao andar", () => {
@@ -377,10 +380,9 @@ describe("createGameAudio · chuva por lugar e trilha por sala (F6)", () => {
     const { ctx, audio } = setup(1, {}, { [soundKey.music("portaria")]: loop });
     audio.listen("hotel", 0, 0, 0.016);
     expect(loop).toHaveBeenCalledTimes(1);
-    const oscs = ctx.count("osc");
-    audio.listen("hotel", 3.4, 1, 0.016);
+    for (let i = 0; i < 100; i++) audio.listen("hotel", 3.4, 1, 0.016);
     expect(stop).toHaveBeenCalled();
-    expect(ctx.count("osc")).toBeGreaterThan(oscs);
+    expect(ctx.count("verb")).toBe(2);
   });
 
   it("os eventos da sala andam com o tempo de jogo e param no fim (04:44)", () => {
