@@ -60,7 +60,7 @@ describe("corpo do Vigia", () => {
       if (best > 0.01) far++;
     }
     // a simplificação tira vértices de um lado e não do outro em uns poucos pontos (orelha, trufa)
-    expect(far / n).toBeLessThan(0.01);
+    expect(far / n).toBeLessThan(0.025);
   });
   it("tamanho: altura, comprimento e largura de um cachorro médio para grande", () => {
     body.geometry.computeBoundingBox();

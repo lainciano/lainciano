@@ -96,7 +96,7 @@ function primitives(): Prim[] {
       ell(X([0.075, 0.02, -0.255]), [0.029, 0.021, 0.036], id("pawH"), 0.012),
       ...[-1.5, -0.5, 0.5, 1.5].map((t) => ell(X([0.075 + t * 0.01, 0.013, -0.232 - Math.abs(t) * -0.004]), [0.008, 0.012, 0.012], id("pawH"), 0.006)),
       // bochecha e orelha semicaída: sobe da base e dobra para a frente e para baixo
-      ell(X([0.036, 0.662, 0.5]), [0.036, 0.033, 0.042], B("head"), 0.016),
+      ell(X([0.04, 0.664, 0.498]), [0.042, 0.036, 0.044], B("head"), 0.018),
       // orelha semicaída: a base sobe para fora, o terço de cima dobra para a frente e para baixo
       flap(X([0.044, 0.726, 0.448]), X([0.063, 0.754, 0.463]), 0.026, 0.021, X([0.5, -0.1, 0.85]), 0.3, id("ear"), 0.008),
       flap(X([0.063, 0.754, 0.463]), X([0.08, 0.722, 0.497]), 0.021, 0.011, X([0.45, 0.5, 0.75]), 0.36, id("ear"), 0.008),
@@ -114,11 +114,11 @@ function primitives(): Prim[] {
     cone([0, 0.5, 0.29], [0, 0.585, 0.375], 0.088, 0.074, B("neck1"), 0.035, [0.88, 1, 1]),
     cone([0, 0.585, 0.375], [0, 0.655, 0.44], 0.074, 0.06, B("neck2"), 0.03, [0.9, 1, 1]),
     // crânio largo, stop, focinho afinando e trufa
-    ell([0, 0.69, 0.47], [0.062, 0.055, 0.064], B("head"), 0.022),
-    cone([0, 0.668, 0.515], [0, 0.658, 0.592], 0.041, 0.031, B("head"), 0.018, [1, 0.9, 1]),
-    ell([0, 0.663, 0.616], [0.021, 0.016, 0.013], B("head"), 0.007),
+    ell([0, 0.692, 0.468], [0.07, 0.058, 0.066], B("head"), 0.024),
+    cone([0, 0.668, 0.512], [0, 0.66, 0.582], 0.045, 0.034, B("head"), 0.02, [1, 0.88, 1]),
+    ell([0, 0.665, 0.607], [0.023, 0.017, 0.014], B("head"), 0.008),
     // mandíbula (boca fechada sem os lábios colarem: o `min` deixa a linha da boca)
-    cone([0, 0.636, 0.5], [0, 0.636, 0.592], 0.028, 0.021, B("jaw"), 0.012, [1, 0.8, 1]),
+    cone([0, 0.636, 0.5], [0, 0.637, 0.584], 0.031, 0.024, B("jaw"), 0.012, [1, 0.8, 1]),
     // rabo, grosso na base, afinando
     cone(P("tail1"), P("tail2"), 0.026, 0.022, B("tail1"), 0.02),
     cone(P("tail2"), P("tail3"), 0.022, 0.018, B("tail2"), 0.012),
@@ -144,7 +144,7 @@ function coat(x: number, y: number, z: number): Vec3 {
   tan = Math.max(tan, sm(0.24, 0.16, y) * (z > 0 ? 1 : sm(0.27, 0.2, y)));
   tan = Math.max(tan, sm(0.07, 0.04, ax) * sm(0.24, 0.29, z) * sm(0.24, 0.3, y) * sm(0.44, 0.38, y) * 0.9);
   tan = Math.max(tan, Math.exp(-((y - 0.703) ** 2) / 0.00007 - ((ax - 0.03) ** 2) / 0.00012) * sm(0.48, 0.5, z));
-  tan = Math.max(tan, sm(0.53, 0.56, z) * sm(0.66, 0.645, y) * sm(0.012, 0.022, ax) * 0.85);
+  tan = Math.max(tan, sm(0.52, 0.55, z) * sm(0.66, 0.645, y) * sm(0.014, 0.026, ax) * 0.85);
   tan = Math.max(tan, sm(-0.16, -0.25, z) * sm(0.36, 0.28, y) * sm(0.04, 0.065, ax) * 0.8);
   // tigrado: listras de caramelo no preto perto da divisa e espalhadas nos flancos e ombros
   const stripes = Math.max(0, Math.sin(z * 180 + noise3(x * 30, y * 30, z * 30) * 4 + y * 60)) ** 3;
@@ -213,7 +213,7 @@ export function sculptDog(cell = DOG_CELL, triangles = DOG_TRIANGLES): SculptedD
     for (const h of [0.006, 0.02]) ao *= Math.min(1, Math.max(0.2, field(x + nx * h, y + ny * h, z + nz * h) / h)) ** 0.5;
     let c = coat(x, y, z);
     // trufa e lábios: pretos e mais lisos
-    const nose = Math.exp(-((z - 0.622) ** 2 + (y - 0.662) ** 2 + x * x) / 0.0003);
+    const nose = Math.exp(-((z - 0.613) ** 2 + (y - 0.665) ** 2 + x * x) / 0.0003);
     c = v3.lerp(c, [0.012, 0.011, 0.012], Math.min(1, nose * 1.5));
     c = v3.scale(c, 0.45 + 0.55 * ao);
     colors.set(c, v * 3);

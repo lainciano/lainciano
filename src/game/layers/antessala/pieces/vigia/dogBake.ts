@@ -5,7 +5,7 @@ import type { SculptedDog } from "./sculptDog";
  * gerados pelo nosso código, como a luz assada). Mudou a escultura (`sculptDog.ts`)? Suba `DOG_SCULPT_VERSION`:
  * com a versão errada o jogo esculpe ao vivo (lento, com aviso) até assar de novo.
  */
-export const DOG_SCULPT_VERSION = 5;
+export const DOG_SCULPT_VERSION = 6;
 
 export type BakedDog = { version: number; vertices: number; indices: number; data: string };
 
