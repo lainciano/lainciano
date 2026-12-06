@@ -384,6 +384,8 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
       seat.update(on);
     },
     focus: (panel) => panels.openFocus(panel),
+    // o fluxo do menu já avisa a entrada (solta o mouse) ao abrir
+    menu: () => void phone.open(),
   };
   const post = createPostControl(eng);
   const ctx: GameCtx = {
@@ -399,6 +401,8 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     memory: () => memoryView(memory.get()),
     reducedMotion,
     hd: eng.hd ? { kit: eng.hd.kit, light: eng.hd.light, loadLight: (url, sig) => loadLight(url, sig) } : undefined,
+    travel: (place) => player?.placeAt(place),
+    read: (doc) => panels.openReader(doc),
   };
 
   const onAction = (a: Action) => {

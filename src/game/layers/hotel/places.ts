@@ -1,6 +1,7 @@
 import type { Place, PlaceGraph } from "../../world/places";
 import { HOTEL_COLLIDERS as BASE_COLLIDERS, HOTEL_GRAPH, HOTEL_SURFACES } from "../antessala/annex";
 import { ROOM } from "../antessala/places";
+import { BUS_COLLIDERS, BUS_EDGES, BUS_PLACES } from "./pieces/bus";
 
 /**
  * Planta do térreo do Episódio 1 (camada `hotel`): a da portaria com a copa e a varanda (`antessala/annex.ts`), com os
@@ -25,10 +26,14 @@ const edges: Record<string, string[]> = Object.fromEntries(Object.entries(HOTEL_
 edges["quadro-chaves"] = ["atras-balcao"];
 edges["atras-balcao"] = [...edges["atras-balcao"], "quadro-chaves"];
 
+// o ônibus do prólogo: uma ilha no grafo, longe da casa (nada liga a portaria a ele)
+Object.assign(places, BUS_PLACES);
+Object.assign(edges, BUS_EDGES);
+
 export const HOTEL_PLACES: PlaceGraph = { places, edges };
 /** O relógio alto de pé na parede norte (o de parede da 1B saiu). */
 export const CLOCK_BOX = { minX: -1.25, maxX: -0.75, minZ: ROOM.minZ, maxZ: ROOM.minZ + 0.36 } as const;
 /** O banco da mesinha da copa. */
 export const COPA_BENCH = { minX: 2.9, maxX: 3.35, minZ: 1.4, maxZ: 1.7 } as const;
-export const HOTEL_COLLIDERS = [...BASE_COLLIDERS, { ...CLOCK_BOX }, { ...COPA_BENCH }];
+export const HOTEL_COLLIDERS = [...BASE_COLLIDERS, { ...CLOCK_BOX }, { ...COPA_BENCH }, ...BUS_COLLIDERS];
 export { HOTEL_SURFACES };

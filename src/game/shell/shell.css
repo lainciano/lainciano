@@ -611,6 +611,53 @@
   margin-bottom: 0;
 }
 
+/* A linha do livro de hóspedes (T5f): o nome à esquerda, o quadrado do retrato ao lado, "assinar". */
+[data-guestbook] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: center;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-sm);
+  font-family: var(--font-jetbrains), monospace;
+  font-size: var(--text-game-label);
+  color: var(--osso);
+}
+
+[data-guestbook] label {
+  display: grid;
+  gap: var(--space-tick);
+}
+
+[data-guestbook-name] {
+  min-height: var(--tap-min);
+  padding: 0 var(--space-xs);
+  border: var(--frame-w) solid var(--linha);
+  background: color-mix(in srgb, var(--osso) 92%, transparent);
+  color: var(--poco);
+  font: inherit;
+  font-size: 1rem;
+}
+
+[data-guestbook-face] {
+  width: calc(var(--tap-min) * 2);
+  aspect-ratio: 4 / 5;
+  border: var(--frame-w) dashed var(--linha);
+  background: color-mix(in srgb, var(--osso) 92%, transparent);
+  touch-action: none;
+}
+
+[data-guestbook-sign] {
+  min-height: var(--tap-min);
+  padding: 0 var(--space-sm);
+  border: var(--frame-w) solid var(--linha);
+  background: color-mix(in srgb, var(--poco) 82%, transparent);
+  color: var(--osso);
+  font: inherit;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
 [data-reader-acts] {
   display: flex;
   flex-wrap: wrap;
@@ -1222,4 +1269,61 @@
   & [data-lcd-hint] {
     display: none;
   }
+}
+
+/* ---------- A porta do site (P7): o computador da portaria, em CSS, antes de o 3D carregar ---------- */
+[data-game-door] {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-game-ui); /* o botão "sair do jogo" vem depois no DOM e fica por cima */
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-md);
+  background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--osso) 8%, var(--poco)) 0%, var(--poco) 70%);
+}
+
+[data-door-crt] {
+  width: min(28rem, 84vw);
+  aspect-ratio: 4 / 3;
+  padding: var(--space-md);
+  border: calc(var(--frame-w) * 6) solid color-mix(in srgb, var(--osso) 70%, var(--linha));
+  border-radius: var(--space-sm);
+  background: color-mix(in srgb, var(--lcd) 18%, var(--poco));
+  color: var(--lcd);
+  font-family: var(--font-jetbrains), monospace;
+  font-size: var(--text-game-label);
+  box-shadow: inset 0 0 var(--space-md) color-mix(in srgb, var(--lcd) 25%, transparent);
+}
+
+[data-door-crt] p {
+  margin: 0 0 var(--space-xs);
+}
+
+[data-door-bar] {
+  padding: var(--space-tick) var(--space-xs);
+  background: color-mix(in srgb, var(--lcd) 30%, var(--poco));
+}
+
+[data-door-clock] {
+  font-size: 2rem;
+  letter-spacing: 0.1em;
+}
+
+[data-door-acts] {
+  display: flex;
+  gap: var(--space-sm);
+}
+
+[data-door-acts] button {
+  min-height: var(--tap-min);
+  padding: 0 var(--space-md);
+  border: var(--frame-w) solid var(--osso);
+  background: var(--breu);
+  color: var(--osso);
+  font-family: var(--font-jetbrains), monospace;
+  font-size: var(--text-game-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
 }

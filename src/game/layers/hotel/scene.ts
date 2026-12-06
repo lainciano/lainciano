@@ -155,7 +155,7 @@ export async function buildHotelScene(m: Maker, root: THREE.Group, step: () => P
   // o canto do balcão (T3): o que o jogo mexe fica solto; o resto vai para o lote
   const desk = buildDesk(m, m.kit as HdKit);
   root.add(desk.root);
-  for (const o of [desk.screen, desk.machineLed, ...desk.machineReels, desk.printerCard, desk.bell, desk.logbook]) o.userData.interactive = true;
+  for (const o of [desk.screen, desk.keyboard, desk.machineLed, ...desk.machineReels, desk.printerCard, desk.bell, desk.logbook]) o.userData.interactive = true;
   batch.add(desk.root);
   // peças de parede (T3): o quadro de chaves atrás do balcão e o relógio alto na parede norte
   const keyBoard = buildKeyBoard(m, m.kit as HdKit);

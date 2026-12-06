@@ -14,6 +14,7 @@ import { createRecoveryLimiter } from "../runtime/recovery";
 import { keyLabels, withKey } from "../input/keyLabels";
 import ExamineCard from "./ExamineCard";
 import Phone, { menuRect } from "./Phone";
+import SiteDoor, { DOOR_KEY } from "./SiteDoor";
 import Reader from "./Reader";
 import Prompt from "./Prompt";
 import type { ReaderView } from "./readerFlow";
@@ -93,6 +94,25 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
   const [lab] = useState(() => typeof window !== "undefined" && labRequested(window.location.search));
   const [hud] = useState(() => typeof window !== "undefined" && !labRequested(window.location.search) && hudRequested(window.location.search));
   const [places, setPlaces] = useState<PlaceItem[] | null>(null);
+  // A porta do site (P7, spec do Episódio 1 §9): o computador da portaria com "jogar" e "ver o site", uma vez por aba,
+  // antes de o 3D carregar. Fora com `?debug=1` (provas e e2e) e no laboratório.
+  const [door, setDoor] = useState(() => {
+    if (typeof window === "undefined" || lab) return false;
+    if (new URLSearchParams(window.location.search).get("debug") === "1") return false;
+    try {
+      return sessionStorage.getItem(DOOR_KEY) !== "aberta";
+    } catch {
+      return false;
+    }
+  });
+  const enter = useCallback(() => {
+    try {
+      sessionStorage.setItem(DOOR_KEY, "aberta");
+    } catch {
+      // sem armazenamento de aba: a porta volta na próxima abertura, e o jogo segue
+    }
+    setDoor(false);
+  }, []);
   const [paused, setPaused] = useState(false);
   const [held, setHeld] = useState(false);
   const [line, setLine] = useState<Line | null>(null);
@@ -137,7 +157,7 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
 
   useEffect(() => {
     const host = stageRef.current;
-    if (!host || lab) return;
+    if (!host || lab || door) return;
     const controller = new AbortController();
     const { signal } = controller;
     let lineTimer = 0;
@@ -324,7 +344,7 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
     };
     // Os rótulos vêm do servidor e não mudam com o jogo aberto: a sessão só reabre pelo "continuar" (`attempt`).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attempt]);
+  }, [attempt, door]);
 
   // O convite a girar some sozinho, no tempo de uma legenda do mesmo tamanho.
   useEffect(() => {
@@ -397,7 +417,8 @@ export default function GameShell({ labels, onExit }: { labels: GameLabels; onEx
           <DebugHud />
         </Suspense>
       )}
-      {!lab && status === "loading" && <p data-game-loading>{labels.loading}</p>}
+      {door && <SiteDoor onPlay={enter} onSite={onExit} />}
+      {!lab && !door && status === "loading" && <p data-game-loading>{labels.loading}</p>}
       {status === "failed" && (
         <div data-game-fallback role="alert">
           <p>{labels.noWebgl}</p>

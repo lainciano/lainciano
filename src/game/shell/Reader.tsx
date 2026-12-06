@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import type { PhoneRect } from "../runtime/phone";
 import type { ReaderView } from "./readerFlow";
+import GuestbookForm from "./GuestbookForm";
 import { useSwipeClose } from "./useSwipeClose";
 
 /**
@@ -174,6 +175,7 @@ export default function Reader({
           ))}
         </div>
       </div>
+      {doc.form?.kind === "guestbook" && <GuestbookForm name={doc.form.name} sign={doc.form.sign} />}
       <div data-reader-acts>
         <button ref={toggleRef} type="button" className="focus-ring" data-reader-toggle onClick={onToggle}>
           {keys && <kbd>{keys.read}</kbd>}

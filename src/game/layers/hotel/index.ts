@@ -2,13 +2,17 @@ import type * as THREE from "three";
 import { createMaker } from "../../render/kit";
 import { ANTESSALA_LIGHT } from "../antessala/hd";
 import { lightUpRoom } from "../hdLight";
-import type { Layer, LayerInstance } from "../types";
+import type { Doc, InteractiveObject, Layer, LayerInstance } from "../types";
 import { HOTEL_COLLIDERS, HOTEL_PLACES, HOTEL_SURFACES } from "./places";
 import { visibleDigits } from "../antessala/models/padlock";
 import type { Ep1Action } from "./episode";
+import { debugEnabled } from "../../runtime/debug";
 import { createDogRig } from "./dogRig";
 import { CLOCK_TALL } from "./pieces/walls";
 import { createHotelPlay, docs } from "./play";
+import { buildBus } from "./pieces/bus";
+import { createPrologue } from "./prologue";
+import { BUS_DOCS, clockTime, fechoDoc, PROLOGUE_FLAG } from "./story";
 import { FALAS } from "./texts";
 import { buildHotelScene } from "./scene";
 
@@ -56,6 +60,50 @@ export const hotelLayer: Layer = {
       },
       dogRig,
     );
+    // o ônibus do prólogo (longe da casa, luz em tempo real só enquanto se está nele)
+    const bus = buildBus(maker, ctx.hd.kit);
+    bus.light.visible = false;
+    root.add(bus.root);
+    let lamp = 1;
+    const prologue = createPrologue({
+      say: (text, kind, label) => ctx.say({ text, kind, label }),
+      fade: (v, s) => ctx.post.fade(v, s),
+      weather: (w) => ctx.audio.weather(w),
+      travel: (place) => {
+        bus.light.visible = place.startsWith("onibus");
+        if (!place.startsWith("onibus")) play.prologueClock(false);
+        ctx.travel?.(place);
+      },
+      sfx: (n) => ctx.audio.sfx(n),
+      lamp: (v) => (lamp = v),
+      bark: () => {
+        dogRig?.bark();
+        ctx.audio.sfx("latido");
+      },
+      done: () => {
+        const s = ctx.save.get();
+        ctx.save.patch({ flags: { ...s.flags, [PROLOGUE_FLAG]: true } });
+      },
+    });
+    const busRead = (doc: Doc): InteractiveObject["act"] => (api) => api.read(doc);
+    play.objects.push(
+      { id: "carta", place: "onibus-banco", roots: [bus.letter], material: "papel", verb: () => "ler a carta", enabled: () => prologue.stage() === "onibus", act: busRead(BUS_DOCS.carta) },
+      { id: "mapa", place: "onibus-banco", roots: [bus.map], material: "papel", verb: () => "abrir o mapa", enabled: () => prologue.stage() === "onibus", act: busRead(BUS_DOCS.mapa) },
+      {
+        id: "cordinha",
+        place: "onibus-banco",
+        roots: [bus.cordHit],
+        material: "tecido",
+        verb: () => "puxar a cordinha",
+        hold: { seconds: 0.6, verb: "puxar a cordinha" },
+        enabled: () => prologue.stage() === "onibus",
+        act: () => prologue.pull(),
+      },
+    );
+    // o fecho (spec §4, espinha: sem jardim alagado): a porta abre, escurece e vem o cartão; depois, continuar andando
+    let ending = -1;
+    let pendingPrologue: "prologo" | "onibus" | null = null;
+    play.setEnd(() => (ending = 0));
     // a pessoa vista pelo cachorro: parada há quanto tempo, sentada (o olho baixo)
     const eye = new ctx.three.Vector3();
     const lastEye = new ctx.three.Vector3(Infinity, 0, 0);
@@ -69,17 +117,40 @@ export const hotelLayer: Layer = {
       objects: play.objects,
       debug: {
         lockDigits: () => visibleDigits(ctx.three, scene.padlock.wheels, ctx.camera),
-        game: () => ({ ...play.state(), visual: play.debug(), dog: dogRig?.state() ?? null }),
+        game: () => ({ ...play.state(), visual: play.debug(), dog: dogRig?.state() ?? null, prologue: prologue.stage() }),
         gameAct: (a) => play.dispatch(a as Ep1Action),
       },
       catalog: { docs: [docs.cartao, docs.rondas, docs.mestra, docs.bilhete] },
       enter(save) {
         play.enter(save);
+        // primeira vez no episódio: o prólogo (04:43 na portaria, depois o ônibus); `?prologo=0` pula e
+        // `?prologo=onibus` começa no ônibus (os dois só com o debug ligado)
+        const q = typeof window === "undefined" ? "" : window.location.search;
+        const forced = debugEnabled(q) ? new URLSearchParams(q).get("prologo") : null;
+        // começa no 1º quadro: a sessão põe o jogador no lugar salvo depois do `enter` (o ônibus teleporta)
+        if (!save.flags[PROLOGUE_FLAG] && forced !== "0") pendingPrologue = forced === "onibus" ? "onibus" : "prologo";
         ctx.scene.add(root);
         root.updateMatrixWorld(true);
       },
       update(dt, t) {
         play.update(dt, t);
+        if (pendingPrologue) {
+          if (pendingPrologue === "prologo") play.prologueClock(true);
+          prologue.start(pendingPrologue);
+          pendingPrologue = null;
+        }
+        prologue.update(dt);
+        bus.road.offset.x = (t * 0.35) % 1;
+        if (ending >= 0) {
+          const before = ending;
+          ending += dt;
+          if (before < 1.5 && ending >= 1.5) ctx.post.fade(0, 2);
+          if (before < 4 && ending >= 4) {
+            ctx.read?.(fechoDoc(play.state(), clockTime(play)));
+            ctx.post.fade(1, 2);
+            ending = -1;
+          }
+        }
         if (dogRig) {
           ctx.camera.getWorldPosition(eye);
           still = eye.distanceTo(lastEye) < 0.01 ? still + dt : 0;
@@ -90,7 +161,7 @@ export const hotelLayer: Layer = {
           for (const event of events) play.dispatch({ type: "dog", event });
         }
         // a lâmpada âmbar respira pelo peso do grupo A (a luz dela está assada)
-        const dip = (Math.sin(t * 2.3) * Math.sin(t * 7.1) > 0.92 ? 0.84 : 1) * (1 - play.blink(dt));
+        const dip = (Math.sin(t * 2.3) * Math.sin(t * 7.1) > 0.92 ? 0.84 : 1) * (1 - play.blink(dt)) * lamp;
         ctx.hd?.light.uGroupA.value.setScalar(dip * (1 + Math.sin(t * 13) * 0.012));
         scene.mist.offset.x = (t * 0.006) % 1;
       },

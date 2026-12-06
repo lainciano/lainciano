@@ -42,6 +42,8 @@ export type Doc = {
   text: string;
   /** Aspecto do papel (nível 1). Tudo opcional: o padrão é uma folha de caderno dobrada. */
   look?: DocLook;
+  /** A linha do livro de hóspedes (T5f): o leitor mostra o campo do nome e o quadrado do retrato; `sign` volta à camada. */
+  form?: { kind: "guestbook"; name: string | null; sign(name: string, face: string | null): void };
 };
 
 export type DocLook = {
@@ -100,6 +102,10 @@ export type GameCtx = {
    * contexto falso); a camada que não sabe usar simplesmente ignora.
    */
   hd?: { kit: HdKit; light: LightUniforms; loadLight(url: string, signal: AbortSignal): Promise<LightFile | null> };
+  /** Leva o jogador a um lugar na hora, sem andar (cortes de cena: o ônibus do prólogo, a chegada). Ausente em testes. */
+  travel?(place: string): void;
+  /** Abre um documento no leitor fora de um gesto (o cartão do fim do episódio). Ausente em testes. */
+  read?(doc: Doc): void;
 };
 
 export type SiteInfo = { projects: { slug: string; title: string; year: number; kind?: string }[]; email: string; availability: string };
@@ -131,6 +137,8 @@ export type ActApi = {
   sit?(on: boolean, look?: { x: number; y: number; z: number }, front?: { x: number; z: number }): void;
   /** Abre um painel de foco (B18): a câmera vai a uma pose e as setas/arrasto mexem nas peças (o cadeado de rodas). */
   focus?(panel: FocusPanel): void;
+  /** Abre o menu do jogo (T5f: sentar ao computador da portaria é o menu, D6). */
+  menu?(): void;
 };
 
 /** Uma peça do painel de foco. As vizinhas (`left`…`down`, ids) montam o grafo de navegação (`interaction/focusNav.ts`). */

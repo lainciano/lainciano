@@ -139,3 +139,68 @@ test("o Vigia: com a tigela cheia e a pessoa no balcão, ele vai beber sozinho, 
   await expect.poll(async () => (await dog())?.trust, { timeout: 150_000 }).toBeGreaterThanOrEqual(1);
   await expect.poll(async () => (await dog())?.dog?.goal, { timeout: 30_000 }).toBe("entrada");
 });
+
+test("prólogo, horas antes: no ônibus a carta abre; depois da ponte a cordinha desce certo; o motorista fala e a pessoa chega à varanda", async ({ page }, testInfo) => {
+  await lightGame(page, testInfo, { place: "varanda", flags: {} });
+  // todas as falas que passam pela tela (a fila troca uma pela outra rápido demais para a sonda)
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    (window as unknown as { __lines: string[] }).__lines = seen;
+    new MutationObserver(() => {
+      const t = document.querySelector("[data-game-line]")?.textContent;
+      if (t && seen.at(-1) !== t) seen.push(t);
+    }).observe(document, { childList: true, subtree: true, characterData: true });
+  });
+  const lines = () => page.evaluate(() => (window as unknown as { __lines: string[] }).__lines.join(" | "));
+  await page.goto("/?jogo=1&debug=1&prologo=onibus");
+  await page.waitForLoadState("networkidle");
+  await expect.poll(() => cripta(page).then((c) => c?.place ?? null), { timeout: 90_000 }).toBe("onibus-banco");
+  await use(page, "carta", "ler a carta");
+  await readAndClose(page, "chegada: esta noite");
+  await expect.poll(lines, { timeout: 120_000 }).toContain("ponte");
+  // a cordinha é de segurar: mira, espera o aviso e segura E até o motorista falar
+  expect(await page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.aimAt("cordinha") ?? false)).toBe(true);
+  await expect(page.locator("[data-game-prompt]")).toContainText("puxar a cordinha", { timeout: 40_000 });
+  await page.keyboard.down("KeyE");
+  await expect.poll(lines, { timeout: 60_000 }).toContain("Fechou em 2005.");
+  await page.keyboard.up("KeyE");
+  await expect.poll(() => cripta(page).then((c) => c?.place ?? null), { timeout: 60_000 }).toBe("varanda");
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __cripta: { save: { flags: Record<string, boolean> } } }).__cripta.save.flags["ep1:inicio"]), { timeout: 20_000 }).toBe(true);
+});
+
+test("fecho: com a mestra a porta norte abre, a tela escurece e vem o cartão do fim com a noite e a hora", async ({ page }, testInfo) => {
+  await lightGame(page, testInfo, { place: "porta-norte" });
+  await openAt(page, "porta-norte");
+  await page.evaluate(() => {
+    const c = (window as unknown as { __cripta: { gameAct(a: unknown): void } }).__cripta;
+    for (const a of [1, 2, 3].flatMap((i) => Array.from({ length: 4 }, () => ({ type: "wheel", index: i, dir: 1 })))) c.gameAct(a);
+    for (const type of ["open-drawer", "take-clock-key", "open-hatch", "take-key12", "rain", "fill-mug", "pour-bowl"]) c.gameAct({ type });
+    for (const event of ["drank", "near", "trust"]) c.gameAct({ type: "dog", event });
+    c.gameAct({ type: "take-master" });
+  });
+  await use(page, "porta-norte", "tentar a porta");
+  await expect(reader(page)).toBeVisible({ timeout: 60_000 });
+  await expect(reader(page)).toContainText("Fim do Episódio 1");
+  await expect(reader(page)).toContainText(/noite 1 · 04:4\d/);
+});
+
+test("livro de hóspedes: escrever o nome e assinar; a tela de reservas passa a ter o nome; sentar ao computador abre o menu", async ({ page }, testInfo) => {
+  await lightGame(page, testInfo, { place: "balcao" });
+  await openAt(page, "balcao");
+  await use(page, "livro", "escrever no livro de hóspedes");
+  await expect(reader(page)).toBeVisible({ timeout: 30_000 });
+  const name = reader(page).locator("[data-guestbook-name]");
+  await name.fill("Lain");
+  // o adaptador do jogo ignora as teclas num campo de texto: nada anda nem fecha enquanto se escreve
+  await name.press("KeyE");
+  await expect(reader(page)).toBeVisible();
+  await name.fill("Lain");
+  await reader(page).locator("[data-guestbook-sign]").click();
+  await expect.poll(async () => ((await game(page)) as unknown as { name: string | null })?.name, { timeout: 20_000 }).toBe("Lain");
+  await page.locator("[data-reader-close]").click();
+  await expect(reader(page)).toHaveCount(0, { timeout: 20_000 });
+  await use(page, "monitor", "ler a tela");
+  await readAndClose(page, "nome: Lain");
+  await use(page, "computador", "sentar ao computador");
+  await expect(page.getByRole("dialog", { name: "pausa" })).toBeVisible({ timeout: 30_000 });
+});

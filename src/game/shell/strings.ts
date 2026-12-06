@@ -23,6 +23,15 @@ export const STRINGS = {
   closed: "fechado",
   panelPlaces: "lugares",
   panelPhone: "pausa",
+  guestName: "nome",
+  guestFace: "retrato",
+  guestSign: "assinar",
+  guestSigned: "assinado",
+  doorTitle: "grande hotel das águas · reservas",
+  doorLine1: "hóspede 0451 · quarto 12",
+  doorLine2: "chegada: esta noite",
+  doorPlay: "jogar",
+  doorSite: "ver o site",
   panelFocus: "painel",
 } as const;
 

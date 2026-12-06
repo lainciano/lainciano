@@ -16,8 +16,11 @@ const surfOf = (kit: HdKit): Surf => (key, color, roughness, metalness = 0) => k
 
 /* ------------------------------------------------------------------ telas e papéis pintados */
 
-/** A tela de reservas do sistema do hotel (Windows 98 de recepção): a reserva desta noite. */
-export const drawReservation: Draw = (g, w, h) => {
+/**
+ * A tela de reservas do sistema do hotel (Windows 98 de recepção): a reserva desta noite. Com `name`, a linha "Nome"
+ * mostra o nome que a pessoa escreveu no livro (o Observador, §8: ninguém digitou).
+ */
+export const reservationDraw = (name: string | null): Draw => (g, w, h) => {
   g.fillStyle = "#0a1a20";
   g.fillRect(0, 0, w, h);
   const k = w / 512;
@@ -32,6 +35,7 @@ export const drawReservation: Draw = (g, w, h) => {
   g.font = `${17 * k}px Tahoma, Verdana, sans-serif`;
   const rows: [string, string][] = [
     ["Hóspede:", "0451"],
+    ["Nome:", name ?? ""],
     ["Quarto:", "12"],
     ["Chegada:", "esta noite"],
     ["Noites:", "1"],
@@ -57,6 +61,8 @@ export const drawReservation: Draw = (g, w, h) => {
   g.fillStyle = "rgba(0,0,0,0.12)";
   for (let y = 0; y < h; y += 3 * k) g.fillRect(0, y, w, 1 * k);
 };
+
+export const drawReservation: Draw = reservationDraw(null);
 
 /** Papel de formulário contínuo com o cartão de registro impresso em pontinhos. */
 const drawCardForm: Draw = (g, w, h) => {
@@ -104,6 +110,8 @@ export type DeskParts = {
   root: THREE.Group;
   /** A tela (o jogo troca a textura quando o nome é escrito no livro, T5). */
   screen: THREE.Mesh;
+  /** O teclado (sentar ao computador abre o menu do jogo, T5f). */
+  keyboard: THREE.Group;
   /** O LED da secretária (pisca enquanto houver mensagem). */
   machineLed: THREE.Mesh;
   /** As fitas da secretária (giram quando toca, T5). */
@@ -227,5 +235,5 @@ export function buildDesk(m: Maker, kit: HdKit): DeskParts {
   }
   put(fruit, 1.52, -0.25, 0);
 
-  return { root, screen, machineLed, machineReels, printerCard, bell, logbook };
+  return { root, screen, keyboard: kb, machineLed, machineReels, printerCard, bell, logbook };
 }

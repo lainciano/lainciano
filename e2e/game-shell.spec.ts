@@ -177,3 +177,18 @@ test("/ com o jogo aberto não abre o console do site (a pilha, o inert e o mous
   await page.locator("body").press("/");
   await expect(page.locator(".console-overlay input")).toBeVisible();
 });
+
+test("a porta do site (P7): sem debug, o jogo abre no computador da portaria; jogar carrega o 3D; ver o site sai", async ({ page }) => {
+  await page.goto("/?jogo=1");
+  const door = page.locator("[data-game-door]");
+  await expect(door).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("[data-game-stage] canvas")).toHaveCount(0);
+  await door.getByRole("button", { name: "jogar" }).click();
+  await expect(door).toHaveCount(0);
+  await expect(page.locator("[data-game-stage] canvas")).toHaveCount(1, { timeout: 60_000 });
+  // de volta na mesma aba: a porta não aparece de novo
+  await page.getByRole("button", { name: "Sair do jogo" }).click();
+  await page.goto("/?jogo=1");
+  await expect(page.locator("[data-game-shell]")).toBeVisible();
+  await expect(door).toHaveCount(0);
+});

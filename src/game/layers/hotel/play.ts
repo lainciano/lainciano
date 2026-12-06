@@ -5,6 +5,7 @@ import type { SaveV1 } from "../../save/schema";
 import { nextUnseen, readEp1, reduceEp1, type CoffeeStep, type Ep1Action, type Ep1Effect, type Ep1State } from "./episode";
 import { FACT_PLACE } from "./dog";
 import { HOTEL_PLACES } from "./places";
+import { reservationDraw } from "./pieces/desk";
 import type { HotelScene } from "./scene";
 import { BILHETE_GAVETA, CARTAO_MESTRA, CARTAO_REGISTRO, FALAS, MENSAGENS, RESERVA, RONDAS, VERBOS } from "./texts";
 
@@ -86,7 +87,29 @@ export const docs = {
 
 export const readEp1Save = (s: SaveV1): Ep1State => readEp1(s.puzzles[EP1_KEY]);
 
+/** O retrato desenhado no livro (D9): só neste navegador; `wipeGame` apaga junto (prefixo `lainciano:jogo:`). */
+export const FACE_KEY = "lainciano:jogo:rosto:v1";
+function saveFace(dataUrl: string) {
+  try {
+    if (dataUrl.length < 60_000) localStorage.setItem(FACE_KEY, dataUrl);
+  } catch {
+    // armazenamento cheio ou bloqueado: o rosto não fica, o resto segue
+  }
+}
+
+/** O livro de hóspedes aberto na linha da pessoa: as linhas antigas e o campo do nome com o retrato. */
+function guestbookDoc(s: Ep1State, sign: (name: string, face: string | null) => void): Doc {
+  return {
+    id: "livro-hospedes",
+    title: "livro de hóspedes",
+    text: ["noite · nome · quarto · retrato", "", "— · Sr. e Sra. Avelar · 7 · (rabiscado)", "— · Dr. Nonato · 3 · (uma foto 3×4 arrancada)", "— · ilegível · 9 · —", "", s.name ? `esta noite · ${s.name} · 12` : "esta noite · ______ · 12"].join("\n"),
+    look: { tone: "#e3d9c1", seed: 451, ruled: true },
+    form: { kind: "guestbook", name: s.name, sign },
+  };
+}
+
 export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHooks = {}, dog: PlayDog | null = null) {
+  let endHook: (() => void) | null = null;
   const { padlock, drawer, drawerContents, clock, keyBoard, desk, copa, porch, pack, lockPieces, lockShackle } = scene;
   const reduced = () => ctx.reducedMotion?.() ?? false;
   const speak = (api: Pick<ActApi, "say">, text: string) => api.say({ text, kind: text.startsWith("[") ? "sound" : "speech" });
@@ -135,6 +158,17 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
     dog?.setKey(!s.master);
     keyBoard.masterCard.visible = true;
     desk.printerCard.visible = !s.seen.includes("cartao");
+  };
+
+  /** O nome na tela de reservas (o Observador): repinta o canvas da textura da tela. */
+  const repaintScreen = (name: string | null) => {
+    const mat = desk.screen.material as { emissiveMap?: { image?: HTMLCanvasElement; needsUpdate: boolean } | null };
+    const canvas = mat.emissiveMap?.image;
+    if (!canvas || typeof canvas.getContext !== "function" || !mat.emissiveMap) return;
+    const g = canvas.getContext("2d");
+    if (!g) return;
+    reservationDraw(name)(g, canvas.width, canvas.height);
+    mat.emissiveMap.needsUpdate = true;
   };
 
   // --- despacho
@@ -186,6 +220,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
       case "door":
         return openNorth();
       case "screen":
+        repaintScreen(e.name);
         return hooks.screen?.(e.name);
       case "message": {
         api.sfx("fita");
@@ -197,7 +232,9 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
         return hooks.cigarette?.(e);
       case "end":
         void s;
-        return hooks.end?.();
+        hooks.end?.();
+        endHook?.();
+        return;
     }
   };
   const world = () => ({ save: ctx.save, say: ctx.say, sfx: (n: string) => ctx.audio.sfx(n) });
@@ -278,6 +315,31 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
       act: (api) => {
         const s = ep(api.save.get());
         dispatch(api, s.tape >= MENSAGENS.length ? { type: "rewind" } : { type: "tape" });
+      },
+    }),
+    obj({
+      id: "computador",
+      place: "balcao",
+      roots: [desk.keyboard],
+      material: "metal",
+      verb: () => VERBOS.sentarPc,
+      act: (api) => api.menu?.(),
+    }),
+    obj({
+      id: "livro",
+      place: "balcao",
+      roots: [scene.guestbook.root],
+      material: "papel",
+      verb: (s) => (ep(s).name ? `${VERBOS.olhar} o livro de hóspedes` : `${VERBOS.escrever} no livro de hóspedes`),
+      act: (api) => {
+        dispatch(api, { type: "look", fact: "livro" });
+        api.read(guestbookDoc(ep(api.save.get()), (name, face) => {
+          dispatch(api, { type: "write-name", name });
+          if (face) {
+            dispatch(api, { type: "draw-face" });
+            saveFace(face);
+          }
+        }));
       },
     }),
     obj({
@@ -479,6 +541,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
       if (s.hatch) openHatch(false);
       if (s.clock) startClock(false);
       if (s.north) openNorth();
+      if (s.name) repaintScreen(s.name);
       if (s.clock && !s.rain) anim.rainIn = 8;
       // o tempo lá fora: cigarras até o relógio voltar; silêncio; chuva
       ctx.audio.weather(s.rain ? "chuva" : s.clock ? "silencio" : "cigarras");
@@ -513,7 +576,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
           anim.tickAt = Math.floor(anim.clockT) + 1;
           ctx.audio.sfx("tique");
         }
-        const minutes = 45 + anim.clockT / 60;
+        const minutes = 45 + anim.clockT / 60; // anda a partir de 04:45 (o prólogo começa em 04:43: clockT −120)
         clock.minuteHand.rotation.z = -(minutes / 60) * TAU;
         clock.hourHand.rotation.z = -((4 + minutes / 60) / 12) * TAU;
       }
@@ -531,12 +594,37 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
         if (anim.kettle < 0) dispatch(world(), { type: "coffee", step: "sing" });
       }
     },
+    /**
+     * O relógio do prólogo (04:43, andando; a chave não está no pêndulo): liga ao começar e desliga ao acabar, voltando
+     * ao relógio parado com a chave 12 do começo da noite.
+     */
+    prologueClock(on: boolean) {
+      if (on) {
+        startClock(false);
+        anim.clockT = -120;
+        anim.tickAt = -120;
+        return;
+      }
+      anim.clock = false;
+      anim.clockT = 0;
+      anim.tickAt = 0;
+      clock.key12.visible = true;
+      clock.pendulum.rotation.z = (6 * Math.PI) / 180;
+      clock.minuteHand.rotation.z = -(44 / 60) * TAU;
+      clock.hourHand.rotation.z = -((4 + 44 / 60) / 12) * TAU;
+    },
     /** A lâmpada do balcão piscando (0..1 de escuro), para a camada multiplicar no peso da luz. */
     blink(dt: number) {
       if (anim.blink <= 0) return 0;
       anim.blink = Math.max(0, anim.blink - dt);
       return anim.blink > 0.12 ? 0.85 : 0;
     },
+    /** O fecho do episódio (a camada mostra o cartão). */
+    setEnd(fn: () => void) {
+      endHook = fn;
+    },
+    /** Minutos depois das 04:00 no relógio alto (44 parado; anda depois da chave). */
+    minutes: () => (anim.clock ? 45 + anim.clockT / 60 : 44),
     /** Só debug/testes: o estado do relógio visual. */
     debug: () => ({ wheels: [...wheelAngle], drawer: anim.drawer.k, hatch: anim.hatch.k, clock: anim.clock, rainIn: anim.rainIn }),
   };
