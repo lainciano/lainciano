@@ -1,12 +1,13 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import type { MaterialKit } from "../render/materials";
 import { createHands, type Hands } from "./hands";
 
-// B14: as mãos viraram malha com ossos. `hands.poses.json` foi gerado pela versão por grupos (antes da troca), com a
-// câmera na origem: aqui toda pose existente tem de pôr as 10 pontas de dedo a ≤ 2 mm de onde estavam.
+// `hands.poses.json` guarda onde as 10 pontas de dedo ficam em cada pose (câmera na origem): toda pose tem de pôr as
+// pontas a ≤ 2 mm de lá. Foi regravado na F4 (06/12, pegada anatômica): `CRIPTA_POSES_NOVAS=1 pnpm exec vitest run
+// src/game/player/handsPose.test.ts` regrava depois de uma mudança de pose intencional.
 
 const TOL = 0.002;
 const SNAPSHOT = resolve(__dirname, "hands.poses.json");
@@ -105,12 +106,13 @@ function capture() {
   return out;
 }
 
-/** Maior raio de ponta (o polegar da direita, 7,6 mm, × escala da mão) mais 1 mm: um vértice da malha tem de estar aí. */
-const TIP_REACH = 0.0076 * 1.12 + 0.001;
+/** Maior raio de ponta (F4: polpa do polegar da direita, 8,3 mm, e dedos engrossados × 1,24) × escala da mão, mais 2 mm da simplificação. */
+const TIP_REACH = 0.0087 * 1.12 + 0.002;
 
 describe("mãos · poses iguais às da versão por grupos (± 2 mm)", () => {
   it("as 10 pontas de dedo de cada pose ficam onde estavam", () => {
     const now = capture();
+    if (process.env.CRIPTA_POSES_NOVAS) writeFileSync(SNAPSHOT, JSON.stringify(now, null, 2) + "\n");
     const before = JSON.parse(readFileSync(SNAPSHOT, "utf8")) as Record<string, number[][]>;
     expect(Object.keys(now)).toEqual(Object.keys(before));
     for (const name of Object.keys(before)) {
@@ -122,7 +124,7 @@ describe("mãos · poses iguais às da versão por grupos (± 2 mm)", () => {
     }
   });
 
-  it("a malha acompanha: em cada pose há vértice desenhado (com os ossos aplicados) em volta de cada ponta", () => {
+  it("a malha acompanha: em cada pose há vértice desenhado (com os ossos aplicados) em volta de cada ponta", { timeout: 60_000 }, () => {
     const { hands, scene } = setup();
     const skins: THREE.SkinnedMesh[] = [];
     scene.traverse((o) => o instanceof THREE.SkinnedMesh && skins.push(o));

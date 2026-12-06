@@ -241,7 +241,7 @@ export function palmGeo(T: typeof THREE, w: number, h: number, d: number, out: "
 
 /** Manga: cone aberto com dobras mais fundas perto do punho. */
 export function sleeveGeo(T: typeof THREE, r0: number, r1: number, len: number): THREE.BufferGeometry {
-  const geo = new T.CylinderGeometry(r1, r0, len, 10, 5, true);
+  const geo = new T.CylinderGeometry(r1, r0, len, 48, 40, true);
   const pos = geo.getAttribute("position");
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
@@ -249,7 +249,14 @@ export function sleeveGeo(T: typeof THREE, r0: number, r1: number, len: number):
     const z = pos.getZ(i);
     const a = Math.atan2(z, x);
     const near = Math.max(0, (len / 2 - y) / len);
-    const f = 1 + 0.07 * near * Math.sin(a * 3 + y * 38) + 0.02 * Math.sin(a * 5 - y * 20);
+    // as dobras somem nos últimos 3 cm do punho: não furam a boca da manga
+    const calm = Math.min(1, Math.max(0, (y + len / 2) / 0.03));
+    // dobras do tecido: amassado perto do punho, ondas largas no resto (seam em a = ±π casa: senos inteiros)
+    const f =
+      1 +
+      calm * (0.055 * near * near * Math.sin(a * 3 + y * 46) + 0.025 * near * Math.sin(a * 7 - y * 90)) +
+      0.018 * Math.sin(a * 2 + y * 14) +
+      0.008 * Math.sin(a * 11 + y * 60);
     pos.setX(i, x * f);
     pos.setZ(i, z * f);
   }

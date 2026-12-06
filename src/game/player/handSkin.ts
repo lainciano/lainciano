@@ -39,7 +39,16 @@ export type MergePiece = {
   bone?: number;
   /** Peso por vértice, com a posição no espaço da peça. */
   weight?: (x: number, y: number, z: number) => SkinWeight;
+  /** Pesos prontos (dois ossos por vértice, índices do esqueleto): a malha esculpida (F4) já os traz. */
+  skin?: { index: ArrayLike<number>; weight: ArrayLike<number> };
 };
+
+/** Atributos extras que a fusão carrega quando alguma peça os tem (as outras recebem 1). */
+const EXTRA = [
+  ["color", 3, 1],
+  ["aSkin", 2, 1],
+  ["aNail", 2, -9],
+] as const;
 
 /** Onde cada peça foi parar no buffer de vértices. */
 export type VertexRange = { start: number; count: number };
@@ -55,6 +64,8 @@ export function mergePieces(T: typeof THREE, pieces: readonly MergePiece[], skin
   const skinIndex: number[] = [];
   const skinWeight: number[] = [];
   const index: number[] = [];
+  const extras = EXTRA.filter(([name]) => pieces.some((p) => p.geo.getAttribute(name)));
+  const extra = extras.map(() => [] as number[]);
   const ranges = new Map<MergePiece, VertexRange>();
   const geometry = new T.BufferGeometry();
   const v = new T.Vector3();
@@ -73,11 +84,19 @@ export function mergePieces(T: typeof THREE, pieces: readonly MergePiece[], skin
       const [u0, v0, u1, v1] = piece.rect;
       for (let i = 0; i < pos.count; i++) {
         v.fromBufferAttribute(pos, i);
-        if (skin) {
+        if (skin && piece.skin) {
+          const s = piece.skin;
+          skinIndex.push(s.index[i * 4], s.index[i * 4 + 1], 0, 0);
+          skinWeight.push(s.weight[i * 4], s.weight[i * 4 + 1], 0, 0);
+        } else if (skin) {
           const w = piece.weight ? piece.weight(v.x, v.y, v.z) : rigidWeight(piece.bone ?? 0);
           skinIndex.push(w.a, Math.max(0, w.b), 0, 0);
           skinWeight.push(w.wa, w.wb, 0, 0);
         }
+        extras.forEach(([name, size, fallback], e) => {
+          const a = piece.geo.getAttribute(name);
+          for (let k = 0; k < size; k++) extra[e].push(a ? a.getComponent(i, k) : fallback);
+        });
         v.applyMatrix4(piece.matrix);
         n.fromBufferAttribute(nor, i).applyMatrix3(normalMatrix).normalize();
         position.push(v.x, v.y, v.z);
@@ -94,6 +113,7 @@ export function mergePieces(T: typeof THREE, pieces: readonly MergePiece[], skin
   geometry.setAttribute("position", new T.Float32BufferAttribute(position, 3));
   geometry.setAttribute("normal", new T.Float32BufferAttribute(normal, 3));
   geometry.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  extras.forEach(([name, size], e) => geometry.setAttribute(name, new T.Float32BufferAttribute(extra[e], size)));
   if (skin) {
     geometry.setAttribute("skinIndex", new T.Uint16BufferAttribute(skinIndex, 4));
     geometry.setAttribute("skinWeight", new T.Float32BufferAttribute(skinWeight, 4));
@@ -119,7 +139,7 @@ export function pieceMatrix(T: typeof THREE, o: PieceOptions): THREE.Matrix4 {
 /** Vértices de um pedaço da malha (o teste geométrico dos dedos e do polegar lê daqui). */
 export type SkinSelection = { mesh: THREE.SkinnedMesh; ranges: VertexRange[] };
 
-export type SkinPiece = { material: number; rect: UvRect; weight?: MergePiece["weight"] } & PieceOptions;
+export type SkinPiece = { material: number; rect: UvRect; weight?: MergePiece["weight"]; skin?: MergePiece["skin"] } & PieceOptions;
 
 export type SkinBuilder = {
   /** Osso novo, ligado a `parent` se vier (montar antes de ligar, para o `lookAt` local valer). */
@@ -145,7 +165,7 @@ export function createSkinBuilder(T: typeof THREE): SkinBuilder {
     },
     index: (bone) => ids.get(bone) as number,
     piece(geo, bone, o) {
-      const piece: MergePiece = { geo, matrix: new T.Matrix4(), material: o.material, rect: o.rect, bone: ids.get(bone) as number, weight: o.weight };
+      const piece: MergePiece = { geo, matrix: new T.Matrix4(), material: o.material, rect: o.rect, bone: ids.get(bone) as number, weight: o.weight, skin: o.skin };
       pending.push({ piece, local: pieceMatrix(T, o) });
       return piece;
     },

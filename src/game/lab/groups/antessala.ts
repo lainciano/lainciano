@@ -25,6 +25,8 @@ import { buildSofa } from "../../layers/antessala/models/sofa";
 import { buildTypewriter } from "../../layers/antessala/models/typewriter";
 import { buildBasementOpening, buildFluorescentFixture, buildNorthDoor, buildSouthDoor, buildWindow, shellMaterials } from "../../layers/antessala/shell";
 import type { Maker } from "../../render/kit";
+import type { HdKit } from "../../render/hdKit";
+import { createDog } from "../../layers/antessala/pieces/vigia";
 import type { LabBuild, LabId } from "../registry";
 
 /** Tira do modelo os planos de fundo (o lago, a névoa, o pátio, o corredor, o escuro): o laboratório mostra a peça. */
@@ -45,7 +47,16 @@ function seedlingLab(m: Maker, s: SeedlingStage): THREE.Object3D {
 }
 
 /** Peças da casca da Antessala (B8), do jeito que a cena as monta, sem o lote (o laboratório as centraliza). */
+/** O Vigia em pé, parado (degrau A), com a chave na coleira. */
+function vigiaLab(m: Maker): THREE.Object3D {
+  const dog = createDog(m.T, m.kit as HdKit, m.own, "A");
+  dog.update({ pose: "em-pe", speed: 0, turn: 0, lookAt: null, wag: 0, ears: 0, bark: false, breathing: 0 }, 1 / 60, 0);
+  dog.root.userData.labDispose = () => dog.dispose();
+  return dog.root;
+}
+
 export const builders: Partial<Record<LabId, LabBuild>> = {
+  vigia: vigiaLab,
   fluorescente: (m) => buildFluorescentFixture(m, mats(m)),
   "porta-norte": (m) => without(buildNorthDoor(m, mats(m)).root, ["corredor-alem"]),
   "porta-sul": (m) => without(buildSouthDoor(m, mats(m), "noite"), ["patio"]),
