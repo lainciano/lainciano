@@ -26,7 +26,7 @@ type FingerSize = { r0: number; r1: number; l: readonly number[] };
 /** Aresta da célula da escultura (m): o contorno; o vinco, a unha e o poro vêm do campo e do shader. */
 export const HAND_CELL = 0.0011;
 /** Orçamento da mão depois da simplificação (a manga e a lanterna à parte). */
-export const HAND_TRIANGLES = 28000;
+export const HAND_TRIANGLES = 20000;
 
 /** Esculpe ao vivo mesmo com dado assado (o `pnpm game:hands` liga isto para gerar o arquivo). */
 export const bakeMode = { live: false, out: {} as Record<string, BakedHand> };

@@ -560,7 +560,7 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
       index: (b) => skinL.index(b),
       hand: { o: [0, 0, 0.004], x: [1, 0, 0], y: [0, 0, -1], z: [0, -1, 0] },
       // a esquerda quase não aparece (ajeitar, celular): metade do orçamento
-      triangles: 16000,
+      triangles: 12000,
     },
     "esquerda",
   );
