@@ -445,11 +445,16 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
   const lighterQte = createLighterQte({ reduced });
   // o ritmo é da mão da pessoa: tempo de relógio de parede (o quadro lento não muda o compasso)
   const wall = () => (typeof performance !== "undefined" ? performance.now() : Date.now()) / 1000;
-  const qte = { armed: false, at: 0 };
+  // sentar leva alguns quadros: `top` é o olho ao armar e `low` o mais baixo visto; sentou quando desceu 0,3 m e levantou
+  // quando subiu 0,3 m de novo (relativo: o piso da varanda não está em y = 0)
+  const qte = { armed: false, at: 0, seated: false, top: 0, low: 0 };
   const armLighter = () => {
     lighterQte.reset();
     qte.armed = true;
     qte.at = wall();
+    qte.seated = false;
+    ctx.camera.getWorldPosition(eyeNow);
+    qte.top = qte.low = eyeNow.y;
     say({ text: FALAS.isqueiroNaMao, kind: "sound" });
     hooks.lighter?.("pronto", { streak: 0, inRhythm: true });
   };
@@ -797,7 +802,11 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
     }
     beacon.update(dt, t, eyeNow);
     // o QTE do isqueiro vale só sentado (levantar guarda o isqueiro)
-    if (qte.armed && eyeNow.y > 1.25) disarmLighter();
+    if (qte.armed) {
+      qte.low = Math.min(qte.low, eyeNow.y);
+      if (eyeNow.y < qte.top - 0.3) qte.seated = true;
+      else if (qte.seated && eyeNow.y > qte.low + 0.3) disarmLighter();
+    }
   };
 
   return {

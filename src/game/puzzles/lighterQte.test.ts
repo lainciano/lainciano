@@ -15,7 +15,7 @@ describe("QTE do isqueiro", () => {
     q.strike(0.5);
     const lenta = q.strike(3);
     expect(lenta).toMatchObject({ phase: "faisca", streak: 1 });
-    q.strike(3.05); // nervoso demais: recomeça de novo
+    q.strike(3.1); // nervoso demais: recomeça de novo
     expect(q.streak).toBe(1);
     q.strike(3.5);
     expect(q.strike(4).phase).toBe("aceso");

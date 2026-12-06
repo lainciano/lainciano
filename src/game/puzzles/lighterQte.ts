@@ -6,9 +6,12 @@
  */
 
 export const QTE = {
-  /** Intervalo aceito entre duas riscadas (s): nem nervoso demais, nem parado. */
-  min: 0.28,
-  max: 0.95,
+  /**
+   * Intervalo aceito entre duas riscadas (s): nem nervoso demais, nem parado. Largo de propósito: num aparelho lento a
+   * tecla só é lida entre quadros (até ~0,3 s de tremor), e errar não pune.
+   */
+  min: 0.2,
+  max: 1.4,
   /** Riscadas no ritmo para a chama pegar. */
   need: 3,
 } as const;

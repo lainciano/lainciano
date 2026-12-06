@@ -305,24 +305,36 @@ test("livro de hóspedes (06/12): o retrato e o nome entram na página da cena n
   expect(((await game(page)) as unknown as { face: boolean }).face).toBe(false);
 });
 
-test("o isqueiro (06/12): na copa, no lugar dos fósforos; sentado na cadeira da varanda com o maço, E em compasso acende", async ({ page }, testInfo) => {
+test("o isqueiro (06/12): na copa, no lugar dos fósforos", async ({ page }, testInfo) => {
   await lightGame(page, testInfo, { place: "copa-fogareiro" });
   await openAt(page, "copa-fogareiro");
   await use(page, "isqueiro", "pegar o isqueiro");
   await expect.poll(async () => ((await game(page)) as unknown as { lighter: boolean })?.lighter, { timeout: 30_000 }).toBe(true);
   expect((await cripta(page))?.items).toContain("isqueiro");
-  // o maço do casaco (o gesto está provado no teste do beta)
-  await act(page, [{ type: "take-pack" }]);
-  await page.keyboard.press("KeyL");
-  await page.locator("[data-game-places]").getByRole("button", { name: "a cadeira" }).click();
-  await expect.poll(() => cripta(page).then((c) => c?.place ?? null), { timeout: 90_000 }).toBe("varanda-cadeira");
+});
+
+test("o isqueiro (06/12): sentado na cadeira da varanda com o maço, E em compasso acende o último cigarro", async ({ page }, testInfo) => {
+  await lightGame(page, testInfo, { place: "varanda-cadeira" });
+  await openAt(page, "varanda-cadeira");
+  // o isqueiro e o maço pelo redutor (os gestos estão provados no teste de cima e no do beta)
+  await act(page, [{ type: "take-lighter" }, { type: "take-pack" }]);
   await use(page, "cadeira", "sentar e acender");
   await expect.poll(async () => (await visual(page))?.lighter.armed, { timeout: 30_000 }).toBe(true);
-  await page.waitForTimeout(400);
-  for (let i = 0; i < 3; i++) {
-    await page.keyboard.press("KeyE");
-    await page.waitForTimeout(500);
-  }
+  // três E em compasso (0,5 s), disparados dentro da página: com a máquina carregada o vaivém do Playwright passa de
+  // 0,95 s entre teclas e cada riscada sairia fora do ritmo (o que o QTE trata, certo, como faísca)
+  const strikes = await page.evaluate(async () => {
+    const out: string[] = [];
+    await new Promise((r) => setTimeout(r, 400));
+    for (let i = 0; i < 3; i++) {
+      window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyE", key: "e" }));
+      window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyE", key: "e" }));
+      const v = (window as unknown as { __cripta?: { game: { visual: { lighter: { phase: string; streak: number } } } | null } }).__cripta?.game?.visual.lighter;
+      out.push(`${v?.phase}:${v?.streak}@${Math.round(performance.now())}`);
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    return out;
+  });
+  expect(strikes.at(-1), strikes.join(" ")).toMatch(/^aceso:3@/);
   await expect.poll(async () => ((await game(page)) as unknown as { pack: string })?.pack, { timeout: 30_000 }).toBe("aceso");
 });
 
