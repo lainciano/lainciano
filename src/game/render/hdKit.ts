@@ -4,7 +4,7 @@ import type { Draw } from "./paint";
 import { attachPatch, createSurface, type LightUniforms, type SurfaceParams } from "./surface";
 
 /**
- * Kit de materiais da alta fidelidade (spec do transplante §4). Estende o `MaterialKit` do PSX para que as peças
+ * Kit de materiais da alta fidelidade (spec do transplante §4). Cumpre o contrato `MaterialKit` (o do antigo kit PSX) para que as peças
  * antigas acendam sem reescrever: `phong` vira o material físico sem luz assada (objetos soltos, mãos), `baked` dá o
  * gêmeo com luz assada (o lote estático pede), `basic` opaco vira emissivo sem luz, `texture` segue sem espaço de cor
  * (os pixels antigos são "lineares", como no protótipo). O novo: `surface` (compartilhado por chave) e `paint`

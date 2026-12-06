@@ -524,26 +524,4 @@ test.describe("mira legível e leitor de tela (V0.3.4)", () => {
     await expect.poll(async () => (await look()).o).toBe("0.7");
     expect((await look()).w).toBe("6px");
   });
-
-  test("na Antessala todo objeto interativo tem o que acender, e acender não cria programa novo", async ({ page }) => {
-    const errors: string[] = [];
-    page.on("pageerror", (e) => errors.push(e.message));
-    await page.addInitScript((json) => localStorage.setItem("lainciano:jogo:save:v1", json), JSON.stringify({ ...initialSave(0), place: "sofa" }));
-    await page.goto("/?jogo=1&debug=1");
-    await hydrated(page);
-    await expect(page.locator("[data-game-loading]")).toHaveCount(0, { timeout: 60_000 });
-    await expect.poll(() => page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.place), { timeout: 30_000 }).toBe("sofa");
-    await page.waitForTimeout(1500);
-    const programs = () => page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.renderer.programs ?? 0);
-    const before = await programs();
-    // "sofa" é caixa de acerto sobre peça que foi para o lote: acende a casca
-    await aimAndWait(page, "sofa", "sentar no sofá");
-    await expect.poll(async () => (await interact(page))?.glow).toBe("sofa");
-    await page.waitForTimeout(1000);
-    expect(await programs(), "a casca usa um programa que já existe").toBe(before);
-    const counts = await page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.glowCounts() ?? {});
-    expect(Object.keys(counts).length).toBeGreaterThanOrEqual(18);
-    expect(Object.entries(counts).filter(([, n]) => n < 1)).toEqual([]);
-    expect(errors).toEqual([]);
-  });
 });

@@ -11,8 +11,7 @@ async function hydrated(page: Page) {
 }
 
 type DebugInfo = {
-  quality: number;
-  target: { width: number; height: number };
+  hd: { level: string; software: boolean; target: { width: number; height: number } };
   frames: number;
   frameErrors: number;
   running: boolean;
@@ -21,11 +20,11 @@ type DebugInfo = {
 type CriptaWindow = Window & {
   __cripta?: {
     fps: { p50: number; p95: number };
-    quality: number;
+    quality: string;
     lost: boolean;
     renderer: DebugInfo;
     errors: { count: number; last: string | null };
-    setQuality(q: number): void;
+    setQuality(q: string): void;
     onFrame(fn: (dt: number, t: number) => void): () => void;
   };
   __gl: { created: number; lost: number };
@@ -84,25 +83,26 @@ async function expectRunning(page: Page) {
     .toBeGreaterThan(0);
 }
 
-test("abre um canvas no palco, mede quadros e respeita a qualidade do aparelho", async ({ page }, testInfo) => {
+test("abre um canvas no palco, mede quadros e respeita o nível do aparelho", async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto("/?jogo=1&debug=1&camada=cinza");
   await hydrated(page);
   await expectRunning(page);
   await page.waitForTimeout(1000);
 
-  const expected = testInfo.project.name === "mobile" ? 360 : 480;
+  // SwiftShader é render por software: a cadeia escolhe o nível baixo sozinha
   const info = await debug(page);
-  expect(info?.quality).toBe(expected);
-  expect(info?.target.height).toBe(expected);
+  expect(info?.hd.software).toBe(true);
+  expect(info?.hd.level).toBe("baixo");
+  expect(info?.hd.target.height).toBeGreaterThan(0);
   expect(info?.frameErrors).toBe(0);
   expect(info?.running).toBe(true);
   const fps = await page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.fps);
   expect(fps?.p95).toBeGreaterThanOrEqual(fps?.p50 ?? 0);
 
-  // O render target acompanha o ajuste de qualidade.
-  await page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.setQuality(240));
-  await expect.poll(async () => (await debug(page))?.target.height).toBe(240);
+  // O nível acompanha o ajuste de qualidade.
+  await page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.setQuality("medio"));
+  await expect.poll(async () => (await debug(page))?.hd.level).toBe("medio");
   expect(errors).toEqual([]);
 });
 
@@ -389,10 +389,10 @@ test("pausa (R17/R18): Esc solta o mouse, mostra \"pausado\" com a saída à vis
   expect((await world(page))?.updates).toBe(stopped?.updates);
   // um painel aberto pelo teclado: o mundo roda e o aviso sai da frente das falas; fechar volta a pausar
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("dialog", { name: "celular" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("dialog", { name: "pausa" })).toBeVisible({ timeout: 20_000 });
   await expect(page.locator("[data-game-paused]")).toHaveCount(0, { timeout: 10_000 });
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("dialog", { name: "celular" })).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.getByRole("dialog", { name: "pausa" })).toHaveCount(0, { timeout: 20_000 });
   await expect(page.locator("[data-game-paused]")).toBeVisible({ timeout: 20_000 });
   await expect.poll(async () => (await world(page))?.frozen, { timeout: 20_000 }).toBe(true);
   const again = (await world(page))!.updates;

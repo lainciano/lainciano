@@ -1,16 +1,16 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { DEFAULT_SETTINGS } from "../src/game/save/schema";
-import { BASELINE_FOV, lightGame } from "./helpers/light";
+import { lightGame } from "./helpers/light";
 import { bigEnough, fingerDrag, swipeDown } from "./helpers/touch";
 
-// T11: celular de 2005 (desde a B15 o slider; o comportamento é o mesmo do flip). Desktop com teclado e mouse (o toque tem os mesmos botões; o marco mobile roda no fim da
-// fase). `window.__cripta.interact.phone` (debug) dá a tela, o item e onde está a tela do aparelho; a pilha vem de
+// T11 → T4: o menu do celular de 2005, sem o aparelho (o painel no centro da tela, com o mundo velado). Desktop com
+// teclado e mouse (o toque tem os mesmos botões). `window.__cripta.interact.phone` (debug) dá a tela e o item; a pilha vem de
 // `mode`/`panels`; o resto é a tela de `[data-game-phone]`/`[data-lcd-*]`. Quadro leve (helpers/light.ts).
 
 type Interact = {
   panels: number;
   mode: string;
-  phone: { open: boolean; screen: string | null; index: number; detail: string | null; rect: { x: number; y: number; w: number; h: number } | null };
+  phone: { open: boolean; screen: string | null; index: number; detail: string | null };
   reader: { open: boolean; id: string | null; returnTo: string | null };
 };
 type CriptaWindow = Window & {
@@ -38,7 +38,7 @@ test.beforeEach(async ({ page }) => {
 const w = (page: Page) => page.evaluate(() => (window as unknown as CriptaWindow).__cripta);
 const interact = (page: Page) => page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.interact ?? null);
 const hands = (page: Page) => page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.handsState ?? null);
-const phoneDialog = (page: Page) => page.getByRole("dialog", { name: "celular" });
+const phoneDialog = (page: Page) => page.getByRole("dialog", { name: "pausa" });
 const lcd = (page: Page) => page.locator("[data-phone-lcd]");
 const selected = (page: Page) => page.locator("[data-lcd-body] [data-selected]");
 const focusedRow = (page: Page) => page.evaluate(() => document.activeElement?.getAttribute("data-row-id") ?? null);
@@ -58,7 +58,7 @@ async function openGame(page: Page) {
   await expect.poll(async () => (await w(page))?.renderer.frames ?? 0, { timeout: 30_000 }).toBeGreaterThan(3);
 }
 
-/** Tab abre; espera a tampa abrir e o LCD aparecer. */
+/** Tab abre; espera o painel aparecer. */
 async function openPhone(page: Page) {
   await page.keyboard.press("Tab");
   await expect(phoneDialog(page)).toBeVisible({ timeout: 20_000 });
@@ -124,7 +124,7 @@ test.describe("celular de 2005", () => {
     await expect.poll(() => body.evaluate((el) => el.scrollTop), { timeout: 20_000 }).toBeGreaterThan(0);
   });
 
-  test("Tab abre (modal, lanterna guardada, LCD sobre a tela do aparelho); setas e Enter navegam; FOV 100 muda a câmera e fica depois de recarregar; sair do jogo fecha", async ({ page }, testInfo) => {
+  test("Tab abre (modal, painel no centro da tela); setas e Enter navegam; FOV 100 muda a câmera e fica depois de recarregar; sair do jogo fecha", async ({ page }, testInfo) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await lightGame(page, testInfo, { place: "mesa" }, { once: true });
@@ -136,8 +136,6 @@ test.describe("celular de 2005", () => {
     expect(s?.mode).toBe("phone");
     expect(s?.panels).toBe(1);
     expect(s?.phone).toMatchObject({ open: true, screen: "menu", index: 0 });
-    await expect.poll(async () => (await hands(page))?.mode, { timeout: 20_000 }).toBe("holstered");
-    expect((await hands(page))?.phone).toBe("holding");
     // modal de verdade; o palco e o botão de sair ficam inertes; sem mira
     expect(await phoneDialog(page).evaluate((el) => (el as HTMLDialogElement).matches(":modal"))).toBe(true);
     expect(await page.locator("[data-game-exit]").evaluate((el) => {
@@ -145,11 +143,11 @@ test.describe("celular de 2005", () => {
       return document.activeElement === el;
     })).toBe(false);
     await expect(page.locator("[data-game-reticle]")).toHaveCount(0);
-    // o LCD fica onde a tela do aparelho está (a sessão mede a projeção dos cantos)
-    const rect = s!.phone.rect!;
+    // o painel fica no centro da janela
+    const view = page.viewportSize()!;
     const box = (await lcd(page).boundingBox())!;
-    expect(Math.abs(box.x + box.width / 2 - rect.x)).toBeLessThan(3);
-    expect(Math.abs(box.y + box.height / 2 - rect.y)).toBeLessThan(3);
+    expect(Math.abs(box.x + box.width / 2 - view.width / 2)).toBeLessThan(3);
+    expect(Math.abs(box.y + box.height / 2 - view.height / 2)).toBeLessThan(3);
     expect(box.height).toBeGreaterThan(100);
     // o item marcado tem o foco
     expect(await focusedRow(page)).toBe("mensagens");
@@ -252,9 +250,8 @@ test.describe("celular de 2005", () => {
     s = await interact(page);
     expect(s).toMatchObject({ mode: "walk", panels: 0, phone: { open: false } });
     await expect.poll(() => lock(page)).toMatchObject({ requests: 2, locked: true });
-    // a lanterna volta à mão depois de o aparelho descer
-    await expect.poll(async () => (await hands(page))?.mode, { timeout: 20_000 }).toBe("held");
-    expect((await hands(page))?.phone).toBe("none");
+    // a lanterna segue na mão (o menu não a guarda)
+    expect((await hands(page))?.mode).toBe("held");
   });
 
   test("V0.3.2: a sensibilidade volta e avança, pelas setas e pelos botões − e +", async ({ page }, testInfo) => {
@@ -359,14 +356,13 @@ test.describe("celular de 2005", () => {
     // abrir e fechar em ≤ 120 ms cada (as mãos seguem a preferência ao vivo)
     await page.emulateMedia({ reducedMotion: "reduce" });
     // sem ociosas sorteadas (a mão esquerda "ajeitando" sobe geometrias que nunca tinham aparecido, uma vez só, em
-    // ciclos aleatórios): o que sobra é só o celular
+    // ciclos aleatórios): o que sobra é só o menu
     await page.evaluate(() => (window as unknown as { __cripta: { handsDebug(o: { still: boolean }): void } }).__cripta.handsDebug({ still: true }));
     const cycle = async () => {
       await page.keyboard.press("Tab");
-      await expect.poll(async () => (await hands(page))?.phone, { timeout: 20_000 }).toBe("holding");
       await expect(lcd(page)).toBeVisible();
       await page.keyboard.press("Tab");
-      await expect.poll(async () => (await hands(page))?.phone, { timeout: 20_000 }).toBe("none");
+      await expect(lcd(page)).toHaveCount(0);
     };
     const seen: { geometries: number; textures: number; programs: number }[] = [];
     for (let i = 0; i < 20; i++) {
@@ -375,11 +371,9 @@ test.describe("celular de 2005", () => {
       seen.push({ geometries: r.memory.geometries, textures: r.memory.textures, programs: r.programs });
     }
     testInfo.annotations.push({ type: "memória por ciclo", description: JSON.stringify(seen) });
-    // O aparelho já nasce e compila no ocioso, antes do 1º ciclo (T11, rodada 1). Texturas e programas ficam planos do
-    // 2º ciclo em diante. As geometrias ainda sobem alguns pontos (145 → 148 até o 10º ciclo) e estabilizam: é a 1ª vez
-    // que uma peça da mão entra no quadro numa pose amostrada (o WebGL só sobe a geometria quando a desenha), não o
-    // celular, que é um só (hands.test.ts: mesmo modelo e mesma contagem em 20 aberturas). Vazamento seria crescer até
-    // o fim: a média dos 5 últimos ciclos não pode passar a dos ciclos 2–6 em mais de 2.
+    // O menu é DOM: texturas e programas ficam planos do 2º ciclo em diante. As geometrias podem subir alguns pontos e
+    // estabilizar (a 1ª vez que uma peça da mão entra no quadro numa pose amostrada). Vazamento seria crescer até o fim:
+    // a média dos 5 últimos ciclos não pode passar a dos ciclos 2–6 em mais de 2.
     for (const k of ["textures", "programs"] as const) expect(new Set(seen.slice(1).map((x) => x[k])).size, k).toBe(1);
     const mean = (xs: { geometries: number }[]) => xs.reduce((a, x) => a + x.geometries, 0) / xs.length;
     expect(mean(seen.slice(-5)), "geometrias: média dos 5 últimos ciclos").toBeLessThanOrEqual(mean(seen.slice(1, 6)) + 2);
@@ -439,84 +433,6 @@ test.describe("celular de 2005", () => {
     expect((await interact(page))?.mode).toBe("walk");
     await expect.poll(() => lock(page)).toMatchObject({ requests: 2, locked: true });
   });
-
-  // B15: estúdio do slider (fundo liso, sem sala): modelo, pintura e o curso da lâmina
-  for (const [name, lid] of [["fechado", 0], ["aberto", 1]] as const) {
-    test(`@slow estúdio do slider ${name}`, async ({ page }, testInfo) => {
-      // a foto aceita é anterior à V0.3.3: mesmo FOV dela
-      await lightGame(page, testInfo, { place: "mesa", settings: { ...DEFAULT_SETTINGS, quality: "baixo", fov: BASELINE_FOV } });
-      await openGame(page);
-      await page.evaluate((l) => (window as unknown as { __cripta: { handsDebug(o: unknown): void } }).__cripta.handsDebug({ still: true, paused: true, view: { hand: "phone", angle: "front", lid: l } }), lid);
-      await page.evaluate(() => (window as unknown as { __cripta: { handsDebug(o: unknown): void } }).__cripta.handsDebug({ step: 1 / 60 }));
-      const f0 = (await w(page))!.renderer.frames;
-      await expect.poll(async () => (await w(page))!.renderer.frames, { timeout: 20_000 }).toBeGreaterThan(f0 + 3);
-      await expect(page).toHaveScreenshot(`celular-slider-${name}.png`, { clip: { x: 200, y: 60, width: 400, height: 380 }, threshold: 0.05, maxDiffPixelRatio: 0.002, animations: "disabled" });
-    });
-  }
-
-  test("@slow celular em movimento: só os pixels do aparelho, dois quadros com a câmera deslocada, não nadam nem cintilam", async ({ page }, testInfo) => {
-    await lightGame(page, testInfo, { place: "mesa" });
-    await openGame(page);
-    await page.evaluate(() => (window as unknown as { __cripta: { handsDebug(o: { still: boolean }): void } }).__cripta.handsDebug({ still: true }));
-    await openPhone(page);
-    // o LCD é DOM (igual em qualquer quadro): esconde, para medir só o modelo 3D
-    await page.addStyleTag({ content: "[data-phone-lcd] { visibility: hidden !important; }" });
-    const cam = (await w(page)) as unknown as { camera: { position: [number, number, number]; rotation: [number, number, number] } };
-    const [x, y, z] = cam.camera.position;
-    const [pitch, yaw] = cam.camera.rotation;
-    const hands = (v: boolean) => page.evaluate((on) => (window as unknown as { __cripta: { hands(v: boolean): void } }).__cripta.hands(on), v);
-    const shot = async (pose: { x: number; y: number; z: number; yaw: number; pitch: number }) => {
-      await page.evaluate((p) => (window as unknown as { __cripta: { setCamera(p: unknown): void } }).__cripta.setCamera(p), pose);
-      const frame = async () => {
-        const f0 = (await w(page))!.renderer.frames;
-        await expect.poll(async () => (await w(page))!.renderer.frames).toBeGreaterThan(f0 + 2);
-        return (await page.screenshot()).toString("base64");
-      };
-      await hands(true);
-      const withPhone = await frame();
-      await hands(false);
-      const without = await frame();
-      await hands(true);
-      return { withPhone, without };
-    };
-    const a = await shot({ x, y, z, yaw, pitch });
-    const b = await shot({ x: x + 0.05, y, z: z + 0.03, yaw: yaw + 0.02, pitch });
-    // máscara: pixels em que o aparelho (e a mão) aparecem nos DOIS quadros (comparado com o mesmo quadro sem as mãos);
-    // a sala atrás fica fora, então o parallax dela não conta; o que sobra é o celular, que anda com a câmera
-    const r = await page.evaluate(
-      async ({ a, b }) => {
-        const pixels = async (b64: string) => {
-          const img = new Image();
-          img.src = `data:image/png;base64,${b64}`;
-          await img.decode();
-          const c = document.createElement("canvas");
-          c.width = img.width;
-          c.height = img.height;
-          const g = c.getContext("2d")!;
-          g.drawImage(img, 0, 0);
-          return g.getImageData(0, 0, c.width, c.height).data;
-        };
-        const [aw, ao, bw, bo] = await Promise.all([pixels(a.withPhone), pixels(a.without), pixels(b.withPhone), pixels(b.without)]);
-        const d = (p: Uint8ClampedArray, q: Uint8ClampedArray, i: number) => (Math.abs(p[i] - q[i]) + Math.abs(p[i + 1] - q[i + 1]) + Math.abs(p[i + 2] - q[i + 2])) / 3;
-        let n = 0;
-        let sum = 0;
-        let big = 0;
-        for (let i = 0; i < aw.length; i += 4) {
-          if (d(aw, ao, i) < 12 || d(bw, bo, i) < 12) continue;
-          n += 1;
-          const v = d(aw, bw, i);
-          sum += v;
-          if (v > 40) big += 1;
-        }
-        return { pixels: n, mean: n ? sum / n : 0, flicker: n ? big / n : 0 };
-      },
-      { a: a, b: b },
-    );
-    testInfo.annotations.push({ type: "aparelho em movimento", description: JSON.stringify(r) });
-    expect(r.pixels, "o aparelho ocupa uma parte boa do quadro").toBeGreaterThan(20_000);
-    expect(r.mean, "diferença média nos pixels do aparelho").toBeLessThan(4);
-    expect(r.flicker, "fração de pixels do aparelho que trocam muito (cintilação)").toBeLessThan(0.02);
-  });
 });
 
 test.describe("celular por toque (mobile)", () => {
@@ -526,7 +442,7 @@ test.describe("celular por toque (mobile)", () => {
   test("botões de toque: o celular abre, navega por toque, abre o arquivo e fecha; os lugares abrem e levam até o lugar", async ({ page }, testInfo) => {
     await lightGame(page, testInfo, { place: "entrada", flags: { "lido:bilhete": true } });
     await openGame(page);
-    await page.getByRole("button", { name: "abrir o celular" }).tap();
+    await page.getByRole("button", { name: "abrir o menu" }).tap();
     await expect(lcd(page)).toBeVisible({ timeout: 40_000 });
     await page.locator('[data-row-id="arquivo"]').tap();
     await expect(page.locator("[data-lcd-title]")).toHaveText("arquivo", { timeout: 10_000 });
@@ -599,7 +515,7 @@ test.describe("celular: fechar e sair (V0.3.5), toque", () => {
     await lightGame(page, testInfo, { place: "mesa" });
     await openGame(page);
     const open = async () => {
-      await page.getByRole("button", { name: "abrir o celular" }).tap();
+      await page.getByRole("button", { name: "abrir o menu" }).tap();
       await expect(lcd(page)).toBeVisible({ timeout: 30_000 });
     };
     await open();
@@ -683,7 +599,7 @@ test.describe("celular: área segura e alvos no toque (V0.3.6b)", () => {
       await openGame(page);
       await targets(page.locator("[data-game-shell] > [data-game-exit], [data-game-touch-tools] button"), 48, CORNER);
 
-      await page.getByRole("button", { name: "abrir o celular" }).tap();
+      await page.getByRole("button", { name: "abrir o menu" }).tap();
       await expect(lcd(page)).toBeVisible({ timeout: 40_000 });
       await page.waitForTimeout(1500);
       await targets(page.locator("[data-phone-close], [data-phone-exit]"), 48, CORNER);
@@ -719,7 +635,7 @@ test.describe("celular: área segura e alvos no toque (V0.3.6b)", () => {
     await page.setViewportSize({ width: 844, height: 390 });
     await lightGame(page, testInfo, { place: "entrada" });
     await openGame(page);
-    await page.getByRole("button", { name: "abrir o celular" }).tap();
+    await page.getByRole("button", { name: "abrir o menu" }).tap();
     await expect(lcd(page)).toBeVisible({ timeout: 40_000 });
     await page.waitForTimeout(1500);
     await page.locator('[data-row-id="ajustes"]').tap();

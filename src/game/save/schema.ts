@@ -3,7 +3,7 @@ import * as z from "zod/mini";
 import { DEFAULT_SETTINGS } from "./defaults";
 
 /** Camadas do jogo. A T7 reaproveita este tipo (hoje só as duas da Fase 1A). */
-/** `hotel`: o térreo do Episódio 1 em alta fidelidade (T3+); `antessala` é a sala da 1B (sai no T4 com o PSX). */
+/** `hotel`: o térreo do Episódio 1 em alta fidelidade (T3+); `antessala` é a sala da 1B (saiu no T4; o id fica para saves v2 já gravados). */
 export type LayerId = "cinza" | "antessala" | "hotel";
 
 /** v2 (T4): o hotel do Episódio 1 e a qualidade por nível. O tipo continua `SaveV1` no código (nome histórico). */

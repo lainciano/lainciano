@@ -14,7 +14,7 @@ import { BAND_COLOR, densityBand, screenDensity, texelDensity, type DensityBand 
 import { viewPose, type LabView } from "./views";
 
 /**
- * Laboratório de modelos (B2, só debug: `?jogo=1&debug=1&lab=1`): o engine do jogo (kit, pós PSX/gravura/ASCII) com
+ * Laboratório de modelos (B2, só debug: `?jogo=1&debug=1&lab=1`): o engine do jogo (kit de alta fidelidade e cadeia de quadro) com
  * uma cena de estúdio própria (fundo neutro, três luzes, um modelo centralizado na origem) e a órbita de `orbit.ts`.
  * Nada daqui toca a sala: a sessão do jogo nem nasce. Tudo o que o modelo cria passa por `own` e é descartado ao
  * trocar de modelo; o que vem do kit (materiais, texturas) é do engine e morre com ele.

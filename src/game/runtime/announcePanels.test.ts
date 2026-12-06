@@ -27,7 +27,7 @@ describe("região viva: abrir e fechar painel anunciam (R22)", () => {
       "aberto: caneca", "fechado: caneca",
       "aberto: painel", "fechado: painel",
       "aberto: carta", "fechado: carta",
-      "aberto: menu", "fechado: menu",
+      "aberto: pausa", "fechado: pausa",
     ]);
     expect(ui.reader).toHaveBeenCalledTimes(3);
     expect(ui.phone).toHaveBeenCalledTimes(4);

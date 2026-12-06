@@ -22,7 +22,7 @@ export const STRINGS = {
   opened: "aberto",
   closed: "fechado",
   panelPlaces: "lugares",
-  panelPhone: "menu",
+  panelPhone: "pausa",
   panelFocus: "painel",
 } as const;
 

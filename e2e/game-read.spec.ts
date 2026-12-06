@@ -591,6 +591,8 @@ test.describe("painéis por toque (R15)", () => {
   });
 
   test("lista de lugares deitado (844×390): rola no dedo e no teclado, o último lugar é tocável e o arrasto ainda fecha", async ({ page }, testInfo) => {
+    // SwiftShader com o hotel em alta fidelidade: cada arrasto leva ~30 s de quadros (artefato do teste, ver helpers/light.ts)
+    test.setTimeout(400_000);
     await page.setViewportSize({ width: 844, height: 390 });
     await lightGame(page, testInfo, { place: "entrada" });
     await page.goto("/?jogo=1&debug=1");
@@ -615,7 +617,8 @@ test.describe("painéis por toque (R15)", () => {
         await fingerDrag(page, box.x + box.width / 2, box.y + box.height - 12, -(box.height - 40));
         await page.waitForTimeout(300);
         expect(await inView()).toBe(true);
-      }).toPass({ timeout: 40_000 });
+        // a lista do hotel tem 19 lugares (a da Antessala tinha 13): mais arrastos até o fim
+      }).toPass({ timeout: 300_000 });
     };
 
     await open();

@@ -84,8 +84,8 @@ export type GameCtx = {
   say(text: Line): void;
   save: SaveApi;
   /**
-   * Pós-processamento da cena (B16): modo (0 gravura, 1 PSX, 2 ASCII), falha de vídeo, fade. `reset()` devolve tudo ao
-   * padrão e o carregador o chama quando a camada sai (volta garantida, nunca fica gravura presa).
+   * Pós-processamento da cena (B16): fade (na cadeia de quadro). Modo e falha de vídeo não fazem nada desde o T4 (o PSX
+   * saiu; voltam como ruptura). `reset()` devolve tudo ao padrão e o carregador o chama quando a camada sai.
    */
   post: PostApi;
   /** Dados do site que o console já recebe (projetos, e-mail, disponibilidade): a carta e o quadro leem daqui. Ausente em testes. */
@@ -96,8 +96,8 @@ export type GameCtx = {
    */
   memory?(): { visits: number };
   /**
-   * Alta fidelidade (T0, atrás de `?hd=1`): o kit novo, os pesos da luz assada e o carregador do `.light.bin`. Ausente no
-   * caminho PSX; a camada que não sabe usar simplesmente ignora.
+   * Alta fidelidade: o kit, os pesos da luz assada e o carregador do `.light.bin`. Opcional no tipo (testes com
+   * contexto falso); a camada que não sabe usar simplesmente ignora.
    */
   hd?: { kit: HdKit; light: LightUniforms; loadLight(url: string, signal: AbortSignal): Promise<LightFile | null> };
 };
@@ -260,7 +260,7 @@ export type LayerInstance = {
   objects: InteractiveObject[];
   /**
    * Alta fidelidade (T0): a luz da sala e as malhas estáticas (com `name` único e estável) que recebem luz assada; o
-   * assador (`?assar=`) lê daqui. `occluders` = o que só faz sombra. Ausente no PSX.
+   * assador (`?assar=`) lê daqui. `occluders` = o que só faz sombra.
    */
   light?: { spec: RoomLight; meshes(): THREE.Mesh[]; occluders?(): THREE.Mesh[] };
   /** Aplica o estado salvo (portas abertas, itens pegos). */

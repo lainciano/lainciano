@@ -3,7 +3,7 @@ import type { PostMode } from "./engine";
 
 /**
  * O `ctx.post` das camadas (B16): modo, falha e fade do pós sem acesso direto ao engine. Guarda o que mudou para o
- * `reset()` (que o carregador chama quando a camada sai) devolver tudo ao padrão: PSX, fade 1, sem rampa em curso.
+ * `reset()` (que o carregador chama quando a camada sai) devolver tudo ao padrão: modo 1, fade 1, sem rampa em curso (o modo não faz nada desde o T4).
  * O fade com duração é uma rampa linear que o `tick(dt)` da sessão anda a cada quadro.
  */
 export type PostEngine = { setPostMode(m: PostMode): void; setFade(v: number): void; glitch(seconds: number, strength: number): void };
