@@ -25,7 +25,7 @@ function boundsMargin(p: Vec2, radius: number, bounds: Box2): number {
 }
 
 /** Círculo (centro p, raio r) inteiro dentro de `bounds` e sem tocar nenhuma caixa. */
-function isFree(p: Vec2, radius: number, boxes: readonly Box2[], bounds: Box2): boolean {
+export function isFree(p: Vec2, radius: number, boxes: readonly Box2[], bounds: Box2): boolean {
   if (boundsMargin(p, radius, bounds) < 0) return false;
   for (const b of boxes) {
     if (boxSdf(p, b) < radius) return false;

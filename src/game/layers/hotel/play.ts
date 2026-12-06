@@ -2,7 +2,9 @@ import { rotationForDigit, STEP, WHEELS } from "../antessala/models/padlock";
 import { COUNTER_DRAWER, PADLOCK_AT } from "../antessala/models/counter";
 import type { ActApi, Doc, FocusApi, FocusPanel, FocusPiece, GameCtx, InteractiveObject } from "../types";
 import type { SaveV1 } from "../../save/schema";
-import { readEp1, reduceEp1, type CoffeeStep, type Ep1Action, type Ep1Effect, type Ep1State } from "./episode";
+import { nextUnseen, readEp1, reduceEp1, type CoffeeStep, type Ep1Action, type Ep1Effect, type Ep1State } from "./episode";
+import { FACT_PLACE } from "./dog";
+import { HOTEL_PLACES } from "./places";
 import type { HotelScene } from "./scene";
 import { BILHETE_GAVETA, CARTAO_MESTRA, CARTAO_REGISTRO, FALAS, MENSAGENS, RESERVA, RONDAS, VERBOS } from "./texts";
 
@@ -49,6 +51,14 @@ export type HotelHooks = {
   screen?(name: string): void;
 };
 
+/** O cachorro visto pelo jogo (o rig do T5c, `dogRig.ts`): onde está, o corpo para mirar, chamar e a chave na coleira. */
+export type PlayDog = {
+  readonly place: string;
+  root: import("three").Object3D;
+  call(fact: string, trust: number, factAt: { x: number; z: number } | null): boolean;
+  setKey(visible: boolean): void;
+};
+
 export const docs = {
   reserva: (s: Ep1State): Doc => ({
     id: "reserva",
@@ -69,7 +79,7 @@ export const docs = {
 
 export const readEp1Save = (s: SaveV1): Ep1State => readEp1(s.puzzles[EP1_KEY]);
 
-export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHooks = {}) {
+export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHooks = {}, dog: PlayDog | null = null) {
   const { padlock, drawer, drawerContents, clock, keyBoard, desk, copa, porch, pack, lockPieces, lockShackle } = scene;
   const reduced = () => ctx.reducedMotion?.() ?? false;
   const speak = (api: Pick<ActApi, "say">, text: string) => api.say({ text, kind: text.startsWith("[") ? "sound" : "speech" });
@@ -115,6 +125,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
     drawerContents.key.visible = !s.clockKey;
     copa.flame.visible = s.coffee !== "nada" && ["fogo", "cantou", "po", "coado", "caneca", "bebido"].includes(s.coffee);
     pack.root.visible = s.pack === "mao";
+    dog?.setKey(!s.master);
     keyBoard.masterCard.visible = true;
     desk.printerCard.visible = !s.seen.includes("cartao");
   };
@@ -412,6 +423,37 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
       },
     }),
   ];
+  if (dog) {
+    const placeAt = (id: string) => {
+      const p = HOTEL_PLACES.places[id];
+      return p ? { x: p.x, z: p.z } : null;
+    };
+    objects.push({
+      id: "cachorro",
+      get place() {
+        return dog.place;
+      },
+      roots: [dog.root],
+      material: "tecido",
+      enabled: () => true,
+      verb: (s) => {
+        const e = ep(s);
+        return e.trust === 3 ? (e.master ? VERBOS.carinho : VERBOS.soltar) : VERBOS.chamar;
+      },
+      hold: (s) => {
+        const e = ep(s);
+        return { seconds: e.trust === 3 && !e.master ? 1.4 : 1.0, verb: e.trust === 3 ? (e.master ? VERBOS.carinho : VERBOS.soltar) : VERBOS.chamar };
+      },
+      act: (api) => {
+        const e = ep(api.save.get());
+        if (e.trust >= 2) dispatch(api, { type: "look", fact: "coleira" });
+        if (e.trust === 3 && !e.master) return void dispatch(api, { type: "take-master" });
+        if (e.trust === 3) return api.sfx("wind");
+        const fact = nextUnseen(e);
+        if (fact) dog.call(fact, e.trust, placeAt(FACT_PLACE[fact] ?? ""));
+      },
+    });
+  }
 
   return {
     objects,

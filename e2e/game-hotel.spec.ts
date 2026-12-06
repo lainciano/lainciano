@@ -124,3 +124,18 @@ test("porta norte: sem chave, trancada; com a chave 12, entra e não gira", asyn
   await use(page, "porta-norte", "tentar a porta");
   await expect.poll(async () => (await game(page))?.seen, { timeout: 30_000 }).toContain("chave12-nao-gira");
 });
+
+test("o Vigia: com a tigela cheia e a pessoa no balcão, ele vai beber sozinho, a confiança sobe e ele espera na soleira", async ({ page }, testInfo) => {
+  await lightGame(page, testInfo, { place: "balcao" });
+  await openAt(page, "balcao");
+  const dog = () => page.evaluate(() => (window as unknown as { __cripta: { game: { trust: number; dog: { at: string; goal: string } | null } } }).__cripta.game);
+  await expect.poll(async () => (await dog())?.dog?.at, { timeout: 30_000 }).toBe("varanda-degraus");
+  // atalho: a caneca cheia no filtro e despejada na tigela (o caminho com as mãos é o mesmo redutor)
+  await page.evaluate(() => {
+    const c = (window as unknown as { __cripta: { gameAct(a: unknown): void } }).__cripta;
+    c.gameAct({ type: "fill-mug" });
+    c.gameAct({ type: "pour-bowl" });
+  });
+  await expect.poll(async () => (await dog())?.trust, { timeout: 150_000 }).toBeGreaterThanOrEqual(1);
+  await expect.poll(async () => (await dog())?.dog?.goal, { timeout: 30_000 }).toBe("entrada");
+});
