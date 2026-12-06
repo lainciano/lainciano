@@ -43,11 +43,11 @@ describe("save schema", () => {
     expect(com.save.cartaoUsado).toBe(true);
   });
 
-  it("estado inicial: camada cinza, sem progresso", () => {
+  it("estado inicial: o hotel, na varanda, sem progresso", () => {
     expect(initialSave(NOW)).toEqual({
       version: 1,
-      layer: "antessala",
-      place: null,
+      layer: "hotel",
+      place: "varanda",
       items: [],
       flags: {},
       puzzles: {},

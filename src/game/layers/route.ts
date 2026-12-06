@@ -6,10 +6,9 @@ import type { LayerId, SaveV1 } from "../save/schema";
  */
 export function layerForPath(pathname: string, search = "", debug = false): LayerId {
   void pathname;
-  const wanted = debug ? new URLSearchParams(search).get("camada") : null;
-  if (wanted === "cinza") return "cinza";
-  if (wanted === "hotel") return "hotel";
-  return "antessala";
+  // T4: o jogo é o hotel (Episódio 1); a sala cinza fica só por debug, como sala de engenharia
+  if (debug && new URLSearchParams(search).get("camada") === "cinza") return "cinza";
+  return "hotel";
 }
 
 /** Flag do save: esta pessoa já chegou à Antessala (o save não é mais um save velho da sala cinza). */
@@ -30,12 +29,6 @@ export type LayerEntry = { kind: "keep" } | { kind: "patch"; patch: Partial<Save
 
 export function layerEntry(save: SaveV1, target: LayerId): LayerEntry {
   if (target === "cinza") return save.layer === "cinza" ? { kind: "keep" } : { kind: "patch", patch: { layer: "cinza" } };
-  // o hotel (Episódio 1) nasce na varanda; quem já está nele fica onde estava
-  if (target === "hotel") return save.layer === "hotel" ? { kind: "keep" } : { kind: "patch", patch: { layer: "hotel", place: "varanda" } };
-  const arrived = save.flags[ANTESSALA_ARRIVED] === true;
-  if (save.layer === "cinza") {
-    if (!arrived) return { kind: "fresh", patch: { layer: "antessala", place: "entrada", settings: save.settings, flags: { [ANTESSALA_ARRIVED]: true } } };
-    return { kind: "patch", patch: { layer: "antessala", place: "entrada" } };
-  }
-  return arrived ? { kind: "keep" } : { kind: "patch", patch: { flags: { [ANTESSALA_ARRIVED]: true } } };
+  // o hotel nasce na varanda; quem já está nele fica onde estava
+  return save.layer === "hotel" ? { kind: "keep" } : { kind: "patch", patch: { layer: "hotel", place: "varanda" } };
 }
