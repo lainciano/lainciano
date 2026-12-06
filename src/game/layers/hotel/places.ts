@@ -1,5 +1,5 @@
 import type { Place, PlaceGraph } from "../../world/places";
-import { HOTEL_COLLIDERS, HOTEL_GRAPH, HOTEL_SURFACES } from "../antessala/annex";
+import { HOTEL_COLLIDERS as BASE_COLLIDERS, HOTEL_GRAPH, HOTEL_SURFACES } from "../antessala/annex";
 import { ROOM } from "../antessala/places";
 
 /**
@@ -26,4 +26,7 @@ edges["quadro-chaves"] = ["atras-balcao"];
 edges["atras-balcao"] = [...edges["atras-balcao"], "quadro-chaves"];
 
 export const HOTEL_PLACES: PlaceGraph = { places, edges };
-export { HOTEL_COLLIDERS, HOTEL_SURFACES };
+/** O relógio alto de pé na parede norte (o de parede da 1B saiu). */
+export const CLOCK_BOX = { minX: -1.25, maxX: -0.75, minZ: ROOM.minZ, maxZ: ROOM.minZ + 0.36 } as const;
+export const HOTEL_COLLIDERS = [...BASE_COLLIDERS, { ...CLOCK_BOX }];
+export { HOTEL_SURFACES };

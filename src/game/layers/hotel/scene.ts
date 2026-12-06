@@ -2,6 +2,7 @@ import type * as THREE from "three";
 import { createStaticBatch } from "../../render/batch";
 import type { HdKit } from "../../render/hdKit";
 import { buildDesk, type DeskParts } from "./pieces/desk";
+import { buildKeyBoard, buildTallClock, type KeyBoardParts, type TallClockParts } from "./pieces/walls";
 import { buildCeiling, buildFloor, buildLamp, buildSkirting, buildWalls, type Maker } from "../../render/kit";
 import { buildAnnex } from "../antessala/annex.scene";
 import { buildCoatRack, type CoatRackParts } from "../antessala/models/coatRack";
@@ -39,6 +40,8 @@ export type HotelScene = {
   guestbook: GuestbookParts;
   mug: MugParts;
   desk: DeskParts;
+  keyBoard: KeyBoardParts;
+  clock: TallClockParts;
   coatRack: CoatRackParts;
   /** O lote da portaria ainda aberto: as peças do T3 entram nele antes do `finish`. */
   addStatic(obj: THREE.Object3D): void;
@@ -106,6 +109,15 @@ export async function buildHotelScene(m: Maker, root: THREE.Group, step: () => P
   root.add(desk.root);
   for (const o of [desk.screen, desk.machineLed, ...desk.machineReels, desk.printerCard, desk.bell, desk.logbook]) o.userData.interactive = true;
   batch.add(desk.root);
+  // peças de parede (T3): o quadro de chaves atrás do balcão e o relógio alto na parede norte
+  const keyBoard = buildKeyBoard(m, m.kit as HdKit);
+  root.add(keyBoard.root);
+  keyBoard.masterCard.userData.interactive = true;
+  batch.add(keyBoard.root);
+  const clock = buildTallClock(m, m.kit as HdKit);
+  root.add(clock.root);
+  for (const o of [clock.pendulum, clock.door, clock.hourHand, clock.minuteHand, ...clock.weights]) o.userData.dynamic = true;
+  batch.add(clock.root);
   await step();
   // o estar e o lado sul/leste
   const rug = buildLivingRug(m);
@@ -130,6 +142,8 @@ export async function buildHotelScene(m: Maker, root: THREE.Group, step: () => P
     guestbook,
     mug,
     desk,
+    keyBoard,
+    clock,
     coatRack,
     addStatic: (obj) => batch.add(obj),
     finish() {
