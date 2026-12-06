@@ -4,6 +4,7 @@ import { buildCeiling, buildFloor, buildSkirting, buildWalls, createMaker, kitGl
 import type { Own } from "../types";
 import { BEDSIDE, LAMP_12, NORTH_WINDOW, POOL_GLASS, READING_LAMP, SCONCE_LIT } from "./light";
 import { ALA_ROOMS, CORREDOR, FURNITURE, LEITURA, QUARTOS, SACADA, SAGUAO, WALL, type AlaRoom, type AlaRoomId, type Gap } from "./plan";
+import { buildAlaPieces } from "./pieces";
 import { drawBoards, drawCarpet, drawCarpetPath, drawCeilingOld, drawDoorWood, drawPlaster, drawWallpaper } from "./textures";
 
 /**
@@ -19,6 +20,8 @@ export type AlaScene = {
   hits: { portaria: THREE.Mesh; door7: THREE.Mesh; door8: THREE.Mesh; door12: THREE.Mesh; window12: THREE.Mesh };
   /** Os fatos dos quartos (E4): o mesmo maço no 9, no 10 e no 11; a foto 3×4 no 10; a máquina de escrever. */
   facts: { maco9: THREE.Mesh; maco10: THREE.Mesh; maco11: THREE.Mesh; foto: THREE.Mesh; typewriter: THREE.Mesh; bilhete: THREE.Mesh; clock12: THREE.Mesh };
+  /** O casaco dela na cadeira do 12 (só na noite 3). */
+  coat12: THREE.Group;
   /** A dobradiça da porta do 12 (gira: 8 cm na corrente; aberta na noite 3). */
   door12: THREE.Object3D;
   /** As folhas da janela do 12 (fechada até a viagem; E5/E6). */
@@ -328,6 +331,10 @@ export async function buildAlaScene(T: typeof THREE, kit: Maker["kit"], own: Own
     window12: hit("janela-12", 0.8, 2.1, 0.2, 8.6, 1.05, QUARTOS["12"].maxZ + 0.08),
   };
 
+  // 6b. os cantos (E2): poltronas, o casaco do 9, o cinzeiro do 10, o livro e a mala do 11, as lombadas
+  const cantos = buildAlaPieces(base, pieces);
+  await step();
+
   // 7. os fatos (E4): soltos do lote (interativos), com a luz assada deles na pose de repouso
   const packMat = kit.phong({ color: 0xb8322a, shininess: 18, specular: 0x202020 });
   const photoMat = kit.phong({ color: 0xd8d2c4, shininess: 4 });
@@ -358,6 +365,7 @@ export async function buildAlaScene(T: typeof THREE, kit: Maker["kit"], own: Own
   return {
     facts,
     door12,
+    coat12: cantos.coat12,
     hits,
     window12,
     finish() {

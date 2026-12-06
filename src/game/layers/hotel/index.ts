@@ -16,12 +16,16 @@ import { ARRIVAL_FLAG, BUS_DOCS, clockTime, fechoDoc, PROLOGUE_FLAG } from "./st
 import { nightOf } from "../../save/nights";
 import { CHEGADA, FALAS } from "./texts";
 import { buildHotelScene } from "./scene";
+import { HOTEL_ENV_AT, HOTEL_FOG } from "./fog";
 
 /**
  * Camada `hotel`: o térreo do Episódio 1 (portaria, copa, varanda), só na alta fidelidade. T3 monta as peças; o jogo do
  * episódio entra no T5: o redutor em `episode.ts`, os objetos e o estado visual em `play.ts`. Abre por debug com
  * `?jogo=1&debug=1&camada=hotel` (o motor sobe em alta fidelidade sozinho para esta camada).
  */
+
+/** Ganho da lâmpada âmbar sobre o assado (M1): a referência mostra teto e paredes quentes; o assado foi calibrado no balcão. */
+const LAMP_GAIN = 1.7;
 
 export const HOTEL_LIGHT_URL = "/game/hotel/sala.light.bin";
 const yieldFrame = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -44,6 +48,8 @@ export const hotelLayer: Layer = {
     const light = await lightUpRoom(ctx.three, ctx.hd, root, own, signal, { prefix: "hotel", url: HOTEL_LIGHT_URL, spec: ANTESSALA_LIGHT });
     // o fogareiro da copa só acende com o café (T5)
     ctx.hd.light.uGroupS.value.z = 0;
+    // a copa vista da portaria estourava (lâmpada nua forte demais para a sala sem material): mais baixa, como luz de fundo
+    ctx.hd.light.uGroupS.value.y = 0.5;
     signal.throwIfAborted();
     // o Vigia (T5c): modelo do T1 no degrau B, guiado pelo cérebro do episódio
     const dogRig = await createDogRig(ctx, own, root, { graph: HOTEL_PLACES, colliders: HOTEL_COLLIDERS, clockAt: { x: CLOCK_TALL.x, z: CLOCK_TALL.z } });
@@ -176,6 +182,9 @@ export const hotelLayer: Layer = {
         if (nightOf(save) >= 2 && !save.flags[ARRIVAL_FLAG]) arrival = 0;
         ctx.scene.add(root);
         root.updateMatrixWorld(true);
+        // a atmosfera da prova B (M1): névoa da lâmpada e do luar, reflexo da sala
+        ctx.hd?.fog?.(HOTEL_FOG);
+        ctx.hd?.env?.(HOTEL_ENV_AT);
       },
       update(dt, t) {
         play.update(dt, t);
@@ -233,11 +242,14 @@ export const hotelLayer: Layer = {
         }
         // a lâmpada âmbar respira pelo peso do grupo A (a luz dela está assada)
         const dip = (Math.sin(t * 2.3) * Math.sin(t * 7.1) > 0.92 ? 0.84 : 1) * (1 - play.blink(dt)) * lamp;
-        ctx.hd?.light.uGroupA.value.setScalar(dip * (1 + Math.sin(t * 13) * 0.012));
+        // M1 (comparação noturna com a Antessala completa): a lâmpada acende o teto e as paredes, não só o balcão
+        ctx.hd?.light.uGroupA.value.setScalar(LAMP_GAIN * dip * (1 + Math.sin(t * 13) * 0.012));
         scene.mist.offset.x = (t * 0.006) % 1;
       },
       exit: () => ({}),
       dispose() {
+        ctx.hd?.fog?.(null);
+        ctx.hd?.env?.(null);
         dogRig?.dispose();
         root.removeFromParent();
       },

@@ -6,6 +6,7 @@ import type { RoomLight } from "../render/light/spec";
 import type { LightUniforms } from "../render/surface";
 import type { MaterialKit } from "../render/materials";
 import type { LayerId, SaveV1 } from "../save/schema";
+import type { FogSpec } from "../render/fog";
 import type { SaveApi } from "../save/store";
 import type { Box2 } from "../world/collision";
 import type { PlaceGraph } from "../world/places";
@@ -103,7 +104,15 @@ export type GameCtx = {
    * Alta fidelidade: o kit, os pesos da luz assada e o carregador do `.light.bin`. Opcional no tipo (testes com
    * contexto falso); a camada que não sabe usar simplesmente ignora.
    */
-  hd?: { kit: HdKit; light: LightUniforms; loadLight(url: string, signal: AbortSignal): Promise<LightFile | null> };
+  hd?: {
+    kit: HdKit;
+    light: LightUniforms;
+    loadLight(url: string, signal: AbortSignal): Promise<LightFile | null>;
+    /** Volumes de névoa da sala (M1): a camada liga no `enter` e solta (`null`) no `dispose`. */
+    fog?(spec: FogSpec | null): void;
+    /** Captura o ambiente da sala para reflexo (M1) a partir de `at`; `null` solta. */
+    env?(at: readonly [number, number, number] | null): void;
+  };
   /** Leva o jogador a um lugar na hora, sem andar (cortes de cena: o ônibus do prólogo, a chegada). Ausente em testes. */
   travel?(place: string): void;
   /** Abre um documento no leitor fora de um gesto (o cartão do fim do episódio). Ausente em testes. */

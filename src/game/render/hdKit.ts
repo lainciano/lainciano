@@ -2,6 +2,8 @@ import type * as THREE from "three";
 import { protoColor, type KitLit, type KitMaterial, type MaterialKit } from "./materials";
 import type { Draw } from "./paint";
 import { attachPatch, createSurface, type LightUniforms, type SurfaceParams } from "./surface";
+import type { PbrCanvases } from "./pbr/library";
+import { createPbrMaps } from "./pbr/maps";
 
 /**
  * Kit de materiais da alta fidelidade (spec do transplante §4). Cumpre o contrato `MaterialKit` (o do antigo kit PSX) para que as peças
@@ -14,8 +16,15 @@ import { attachPatch, createSurface, type LightUniforms, type SurfaceParams } fr
 
 export type TextureKind = "color" | "data";
 
+export type PbrOptions = { color?: THREE.ColorRepresentation; normalScale?: number; repeat?: readonly [number, number]; roughness?: number; metalness?: number; baked?: boolean };
+
 export type HdKit = MaterialKit & {
   surface(key: string, p: SurfaceParams): THREE.MeshStandardMaterial;
+  /**
+   * Material da prova B (M2): cor, normal e aspereza do mesmo desenho (`render/pbr/library.ts`), 1024–2048 px,
+   * anisotropia 8. `build` só roda na primeira vez de cada chave.
+   */
+  pbr(key: string, build: () => PbrCanvases, o?: PbrOptions): THREE.MeshStandardMaterial;
   paint(key: string, draw: Draw, size: 256 | 512 | 1024, kind: TextureKind): THREE.CanvasTexture;
   light: LightUniforms;
 };
@@ -43,6 +52,11 @@ export function createHdKit(three: typeof THREE, light: LightUniforms): HdKit {
   const surfaces = new Map<string, THREE.MeshStandardMaterial>();
   const textures = new Map<string, THREE.CanvasTexture>();
   const twins = new Map<THREE.Material, THREE.Material>();
+  const pbrTextures = new Set<THREE.Texture>();
+  const pbrMaps = createPbrMaps(three, (t) => {
+    pbrTextures.add(t);
+    return t;
+  });
   let disposed = false;
   const track = <T extends THREE.Material>(m: T): T => {
     if (!disposed) owned.add(m);
@@ -123,6 +137,24 @@ export function createHdKit(three: typeof THREE, light: LightUniforms): HdKit {
       if (!disposed) surfaces.set(key, m);
       return m;
     },
+    pbr(key, build, o = {}) {
+      const rep = o.repeat ?? [1, 1];
+      const mk = `pbr:${key}:${rep[0]}x${rep[1]}:${o.color ?? ""}:${o.normalScale ?? ""}:${o.roughness ?? ""}:${o.metalness ?? ""}:${o.baked ?? true}`;
+      const cached = surfaces.get(mk);
+      if (cached) return cached;
+      const maps = pbrMaps.get(`${key}:${rep[0]}x${rep[1]}`, build);
+      if (rep[0] !== 1 || rep[1] !== 1) for (const t of [maps.map, maps.normalMap, maps.roughnessMap]) t.repeat.set(rep[0], rep[1]);
+      const m = track(
+        createSurface(
+          three,
+          { color: o.color ?? 0xffffff, map: maps.map, normalMap: maps.normalMap, roughnessMap: maps.roughnessMap, normalScale: o.normalScale, roughness: o.roughness ?? 1, metalness: o.metalness ?? 0, baked: o.baked ?? true },
+          light,
+        ),
+      );
+      m.name = mk;
+      if (!disposed) surfaces.set(mk, m);
+      return m;
+    },
     paint(key, draw, size, kind) {
       return canvasTexture(`hd:${key}`, draw, size, kind === "color" ? three.SRGBColorSpace : three.NoColorSpace, kind === "color" ? 8 : 4);
     },
@@ -131,6 +163,9 @@ export function createHdKit(three: typeof THREE, light: LightUniforms): HdKit {
       disposed = true;
       for (const m of owned) m.dispose();
       for (const t of textures.values()) t.dispose();
+      for (const t of pbrTextures) t.dispose();
+      pbrTextures.clear();
+      pbrMaps.clear();
       owned.clear();
       surfaces.clear();
       textures.clear();

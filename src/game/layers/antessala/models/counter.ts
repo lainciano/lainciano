@@ -1,4 +1,6 @@
 import type * as THREE from "three";
+import type { HdKit } from "../../../render/hdKit";
+import { formica, wood } from "../../../render/pbr/library";
 import { createStaticBatch } from "../../../render/batch";
 import type { Maker } from "../../../render/kit";
 import { breakpoints, latticeSurface, type LatticeOptions } from "../../../render/shapes";
@@ -56,6 +58,16 @@ export type CounterMaterials = { top: THREE.Material; side: THREE.Material; alu:
 
 export function counterMaterials(m: Maker): CounterMaterials {
   const { kit } = m;
+  // M2: na alta fidelidade, a fórmica e a madeira da prova B (cor, normal e aspereza do mesmo desenho)
+  const hd = kit as Partial<HdKit>;
+  if (typeof hd.pbr === "function") {
+    return {
+      top: hd.pbr("formica", formica, { normalScale: 0.4 }),
+      side: hd.pbr("madeira-balcao", () => wood(3), { normalScale: 0.7 }),
+      alu: kit.phong({ map: m.tex("balcao-aluminio", tx.drawAluminium, 64), shininess: 70, specular: 0x585858 }),
+      dark: kit.phong({ color: 0x141211, shininess: 4, specular: 0x050505 }),
+    };
+  }
   return {
     top: kit.phong({ map: m.tex("balcao-tampo", tx.drawCounterTop, 256), shininess: 24, specular: 0x14120e }),
     side: kit.phong({ map: m.tex("balcao-lateral", tx.drawCounterSide, 256), shininess: 16, specular: 0x14120e }),

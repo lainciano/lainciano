@@ -69,7 +69,9 @@ export const HEATER = { x0: -1.5, x1: -1.0, z0: 2.12, z1: 2.5 } as const;
  * `COAT_RACK_AT` é o poste (a origem do modelo); a colisão é a caixa do MODELO inteiro girada (64 × 44,4 cm, o casaco incluído),
  * a mesma do blockout, não mais a pegada de 40 cm dos pés.
  */
-export const COAT_RACK_AT = { x: -0.05, z: 1.75, ry: -Math.PI / 2 } as const;
+// 06/12 (pedido do dono, de novo): quase encostado na parede sul, à direita de quem entra, como na Antessala completa
+// (`antessala-hd/room.js` RACK_AT); a frente do casaco olha para dentro da sala, para quem vem do balcão.
+export const COAT_RACK_AT = { x: 1.3, z: 2.28, ry: Math.PI } as const;
 /** Caixa do modelo do cabideiro no quadro dele (largura x, profundidade z, centro deslocado), medida no laboratório (02/12). */
 export const COAT_RACK_FOOT = { w: 0.64, d: 0.444, cx: -0.0118, cz: 0.07 } as const;
 /** A caixa (x, z) de uma pegada local `foot` girada `ry` e posta em (x, z): a envolvente alinhada aos eixos. */
@@ -131,8 +133,8 @@ export const ANTESSALA_PLACES: Record<string, Place> = {
   janela: P("janela", -1.3, -0.85, toward(-1.3, -0.85, -2.25, -0.9), -0.02, "a janela"),
   sofa: P("sofa", -0.9, 1.5, toward(-0.9, 1.5, -2.2, 1.15), -0.2, "o sofá"),
   // do lado do estar, entre o aquecedor e o poste: o casaco de frente (o bolso com o cartão), a porta do pátio à direita
-  cabideiro: P("cabideiro", -0.8, 1.95, toward(-0.8, 1.95, COAT_RACK_AT.x, COAT_RACK_AT.z), -0.05, "o cabideiro"),
-  vitrine: P("vitrine", 1.55, 1.8, toward(1.55, 1.8, 2.15, 1.9), -0.05, "a vitrine"),
+  cabideiro: P("cabideiro", 1.2, 1.45, toward(1.2, 1.45, COAT_RACK_AT.x - 0.06, COAT_RACK_AT.z), -0.05, "o cabideiro"),
+  vitrine: P("vitrine", 1.6, 1.62, toward(1.6, 1.62, 2.15, 1.9), -0.05, "a vitrine"),
   "porta-porao": P("porta-porao", 1.6, 0.9, toward(1.6, 0.9, 2.25, 0.9), 0, "a porta do Porão"),
 };
 
@@ -143,9 +145,9 @@ export const ANTESSALA_PLACES: Record<string, Place> = {
 export const ANTESSALA_GRAPH: PlaceGraph = {
   places: ANTESSALA_PLACES,
   edges: {
-    // o cabideiro fica na passagem da porta ao estar (risco aceito pelo dono): da entrada ao sofá e ao cabideiro, pelo `centro`
-    entrada: ["centro", "balcao", "vitrine"],
-    centro: ["entrada", "balcao", "sofa", "janela", "porta-porao"],
+    // o cabideiro fica quase encostado na parede sul, à direita de quem entra (06/12): chega-se a ele e à vitrine pelo `centro`
+    entrada: ["centro", "balcao"],
+    centro: ["entrada", "balcao", "sofa", "janela", "porta-porao", "cabideiro"],
     balcao: ["entrada", "centro", "porta-norte", "relogio", "janela"],
     "porta-norte": ["balcao", "relogio", "fundo"],
     fundo: ["porta-norte", "atras-balcao"],
@@ -153,9 +155,9 @@ export const ANTESSALA_GRAPH: PlaceGraph = {
     relogio: ["balcao", "porta-norte", "quadro", "janela"],
     quadro: ["relogio", "janela"],
     janela: ["centro", "balcao", "relogio", "quadro"],
-    sofa: ["centro", "cabideiro"],
-    cabideiro: ["sofa"],
-    vitrine: ["entrada", "porta-porao"],
+    sofa: ["centro"],
+    cabideiro: ["centro", "vitrine"],
+    vitrine: ["cabideiro", "porta-porao"],
     "porta-porao": ["centro", "vitrine"],
   },
 };

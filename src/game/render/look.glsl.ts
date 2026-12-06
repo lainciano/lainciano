@@ -109,24 +109,46 @@ varying vec2 vUv;
 uniform sampler2D tColor;
 uniform sampler2D tAO;
 uniform sampler2D tBloom;
-uniform float uAO, uBloom, uExposure, uGrain, uSeed, uFade;
+uniform sampler2D tVol;
+uniform vec2 uVolPx, uPx;
+uniform float uAO, uBloom, uExposure, uGrain, uSeed, uFade, uVolOn, uFilm;
 uniform vec3 uShadowTint, uHighTint;
 ${TONE_GLSL}
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 vec3 srgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 void main() {
-  vec3 c = min(texture2D(tColor, vUv).rgb, vec3(60.0));
+  // lente da prova B (antessala-hd/post.js): aberração mínima nas bordas e nitidez leve
+  vec2 d = vUv - 0.5; float r2 = dot(d, d); float ca = 0.0022 * uFilm;
+  vec3 c;
+  c.r = texture2D(tColor, vUv - d * r2 * ca).r;
+  c.g = texture2D(tColor, vUv).g;
+  c.b = texture2D(tColor, vUv + d * r2 * ca).b;
+  c = min(c, vec3(60.0));
+  vec3 around = texture2D(tColor, vUv + vec2(uPx.x, 0.0)).rgb + texture2D(tColor, vUv - vec2(uPx.x, 0.0)).rgb + texture2D(tColor, vUv + vec2(0.0, uPx.y)).rgb + texture2D(tColor, vUv - vec2(0.0, uPx.y)).rgb;
+  c = max(c + (c - min(around, vec3(240.0)) * 0.25) * 0.22 * uFilm, vec3(0.0));
   float ao = texture2D(tAO, vUv).x;
   c *= mix(1.0, ao, uAO * (1.0 - smoothstep(0.6, 2.5, luma(c))));
+  // névoa volumétrica (meia resolução, alisada em cruz como na prova)
+  vec3 v = texture2D(tVol, vUv).rgb * 0.4;
+  v += (texture2D(tVol, vUv + uVolPx * vec2(1.3, 0.5)).rgb + texture2D(tVol, vUv + uVolPx * vec2(-0.5, 1.3)).rgb + texture2D(tVol, vUv - uVolPx * vec2(1.3, 0.5)).rgb + texture2D(tVol, vUv - uVolPx * vec2(-0.5, 1.3)).rgb) * 0.15;
+  c += v * uVolOn;
   c += texture2D(tBloom, vUv).rgb * uBloom;
   c *= uExposure;
   float l = luma(c);
   c *= mix(uShadowTint, uHighTint, smoothstep(0.02, 0.6, l));
-  c = uchimura3(c) * uFade;
+  c = uchimura3(c);
+  // vinheta e um véu quase neutro (filme da prova)
+  c *= mix(1.0, smoothstep(1.2, 0.12, r2 * 1.7), 0.6 * uFilm);
+  float lf = luma(c);
+  c = mix(c, mix(vec3(lf), c, 0.93) + vec3(0.004, 0.0035, 0.003), uFilm);
+  c *= uFade;
   c = srgb(clamp(c, 0.0, 1.0));
-  float g = hash(gl_FragCoord.xy + uSeed * 91.7) - 0.5;
-  c += g * (uGrain * (1.0 - 0.6 * luma(c)) + 1.0 / 255.0);
+  // grão em blocos de 1,5 px, mais forte nos meios-tons escuros
+  vec2 cell = floor(gl_FragCoord.xy / 1.5);
+  float g = hash(cell + fract(uSeed * 7.31) * 311.0) + hash(cell.yx + fract(uSeed * 3.17) * 127.0) - 1.0;
+  float ls = luma(c);
+  c += g * (uGrain * 0.63 * (1.0 - smoothstep(0.05, 0.75, ls) * 0.75)) + (hash(gl_FragCoord.xy + uSeed) - 0.5) / 255.0;
   gl_FragColor = vec4(c, 1.0);
 }
 `;

@@ -8,11 +8,11 @@ export type Level = "alto" | "medio" | "baixo";
 
 export const LEVELS: Record<
   Level,
-  { maxHeight: number; msaa: 0 | 2 | 4; ao: boolean; bloom: boolean; lanternShadow: 0 | 512 | 1024; texScale: 1 | 0.5; frameMs: readonly [number, number] }
+  { maxHeight: number; msaa: 0 | 2 | 4; ao: boolean; bloom: boolean; lanternShadow: 0 | 512 | 1024; texScale: 1 | 0.5; frameMs: readonly [number, number]; fog: 0 | 16 | 28 }
 > = {
-  alto: { maxHeight: 1080, msaa: 4, ao: true, bloom: true, lanternShadow: 1024, texScale: 1, frameMs: [12.5, 24] },
-  medio: { maxHeight: 720, msaa: 2, ao: true, bloom: true, lanternShadow: 512, texScale: 1, frameMs: [12.5, 24] },
-  baixo: { maxHeight: 480, msaa: 0, ao: false, bloom: false, lanternShadow: 0, texScale: 0.5, frameMs: [33, 45] },
+  alto: { maxHeight: 1080, msaa: 4, ao: true, bloom: true, lanternShadow: 1024, texScale: 1, frameMs: [12.5, 24], fog: 28 },
+  medio: { maxHeight: 720, msaa: 2, ao: true, bloom: true, lanternShadow: 512, texScale: 1, frameMs: [12.5, 24], fog: 16 },
+  baixo: { maxHeight: 480, msaa: 0, ao: false, bloom: false, lanternShadow: 0, texScale: 0.5, frameMs: [33, 45], fog: 0 },
 };
 
 export type Caps = { renderer: string; halfFloatTarget: boolean; coarse: boolean; maxSamples: number };

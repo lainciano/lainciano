@@ -43,6 +43,7 @@ export const alaLayer: Layer = {
       // na noite 3 (a viagem) o 12 está aberto e sem corrente (spec §6)
       colliders.push(...alaBlockers(onTrip(s) ? mergeSavePatch(s, { flags: { "porta12:aberta": true } }) : s));
       scene.window12.visible = s.flags[WINDOW12_FLAG] !== true;
+      scene.coat12.visible = onTrip(s);
       scene.door12.rotation.y = onTrip(s) || s.flags["porta12:aberta"] === true ? -1.35 : -0.09;
     };
     /** Fim da viagem: a tinta volta, de pé diante do livro, agora; `changed` = a janela destravada. */

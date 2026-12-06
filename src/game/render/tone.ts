@@ -28,7 +28,7 @@ export function uchimura(x: number): number {
 }
 
 export const GRADE = {
-  exposure: 1.6,
+  exposure: 2.3,
   shadowTint: [0.94, 0.98, 1.06],
   highlightTint: [1.04, 1.0, 0.95],
   grain: 0.035,

@@ -229,6 +229,8 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
   meshes.push(dome);
 
   const flash = new T.SpotLight(protoColor(T, FLASH.color), 0, FLASH.distance, FLASH.angle, FLASH.penumbra, FLASH.decay);
+  // a névoa do quadro acha a lanterna por esta marca (o facho no ar, M1)
+  flash.userData.fog = true;
   flash.name = "lanterna";
   flash.position.set(0, 0, TORCH.head[0] - 0.005);
   const flashTarget = new T.Object3D();

@@ -63,7 +63,7 @@ export const FRAMES: Record<string, BlockoutFrame> = {
   shape: { centro: [0, 0, -0.0326], ry: Math.PI / 2 },
   "all-star": { centro: [0.2934, 0.095, -0.1633], ry: 0 },
   "tapete-estar": { centro: [0, 0.0105, 0], ry: 0 },
-  cabideiro: { centro: [-0.0118, 0.91, 0.07], ry: -Math.PI / 2 },
+  cabideiro: { centro: [-0.0118, 0.91, 0.07], ry: Math.PI },
   vitrine: { centro: [0, 0.91, 0.015], ry: -Math.PI / 2 },
   // a muda mede (no laboratório) o vaso MAIS o regador ao lado; na sala o regador é outra peça: a caixa fica sobre o vaso, dentro do vão
   "muda-estagio-0": { centro: [-0.0063, 0.1675, 0], ry: Math.PI / 2 },

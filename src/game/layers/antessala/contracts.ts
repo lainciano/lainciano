@@ -704,7 +704,7 @@ export const CONTRACTS: readonly ObjectContract[] = [
     sombra: true,
     interacao: ["examinar", "pegar"],
     nos: ["alvo:casaco", "alvo:chapeu"],
-    pose: { place: "cabideiro", at: [-0.05, 0, 1.75], rotY: -Math.PI / 2 },
+    pose: { place: "cabideiro", at: [1.3, 0, 2.28], rotY: Math.PI },
     som: ["obj:antessala:casaco:moedas", "obj:comum:tecido:pegar"],
     heroi: false,
     aceite: [

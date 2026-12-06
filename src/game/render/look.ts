@@ -2,6 +2,7 @@ import type * as THREE from "three";
 import { adaptiveScale, INITIAL_SCALE, LEVELS, pickLevel, targetFormat, targetSize, type Caps, type Level, type ScaleState } from "../runtime/level";
 import { AO_BLUR_FS, AO_FS, DOWN_FS, FINAL_FS, FULLSCREEN_VS, UP_FS } from "./look.glsl";
 import { GRADE, gradeFor, type Mood } from "./tone";
+import { fogFragment, packFog, type FogSpec } from "./fog";
 
 /**
  * Cadeia de quadro da alta fidelidade (spec do transplante §5), a mesma para jogo, cutscene, laboratório e foto:
@@ -28,6 +29,10 @@ export type Look = {
   setLevel(level: Level): void;
   setFade(v: number): void;
   setExposure(v: number): void;
+  /** Volumes de névoa da sala (M1); `null` = sem névoa. */
+  setFog(spec: FogSpec | null): void;
+  /** Peso atual dos grupos de luz A e B (a névoa acompanha a lâmpada que pisca e o luar). */
+  setFogWeights(a: number, b: number): void;
   /** Clima da graduação (E5: "lembranca" na viagem pelo diário; `null` volta ao de sempre). */
   setMood(mood: Mood): void;
   info(): LookInfo;
@@ -90,7 +95,117 @@ export function createLook(three: typeof THREE, renderer: THREE.WebGLRenderer, o
     uFade: { value: 1 },
     uShadowTint: { value: new three.Vector3(...GRADE.shadowTint) },
     uHighTint: { value: new three.Vector3(...GRADE.highlightTint) },
+    tVol: { value: null },
+    uVolPx: { value: new three.Vector2(1, 1) },
+    uPx: { value: new three.Vector2(1, 1) },
+    uVolOn: { value: 0 },
+    uFilm: { value: 1 },
   });
+
+  // Névoa volumétrica (M1): marcha em meia resolução com histórico reprojetado. Os uniformes são do passe atual.
+  let fogSpec: FogSpec | null = null;
+  const fogWeights = { A: 1, B: 1 };
+  const v3s = (n: number) => Array.from({ length: n }, () => new three.Vector3());
+  const v2s = (n: number) => Array.from({ length: n }, () => new three.Vector2());
+  const fogU: Record<string, THREE.IUniform> = {
+    tDepth: { value: null },
+    tHistory: { value: null },
+    uInvProj: { value: new three.Matrix4() },
+    uCamWorld: { value: new three.Matrix4() },
+    prevVP: { value: new three.Matrix4() },
+    uCamPos: { value: new three.Vector3() },
+    uTime: { value: 0 },
+    uFrame: { value: 0 },
+    uBlend: { value: 0 },
+    uDust: { value: 1 },
+    uReach: { value: 5.5 },
+    uAmbient: { value: new three.Vector3() },
+    uCones: { value: 0 },
+    uBeams: { value: 0 },
+    uConeAt: { value: v3s(2) },
+    uConeDir: { value: v3s(2) },
+    uConeColor: { value: v3s(2) },
+    uConeMin: { value: v3s(2) },
+    uConeMax: { value: v3s(2) },
+    uConeCos: { value: v2s(2) },
+    uConeBlock: { value: [0, 0] },
+    uBeamDir: { value: v3s(2) },
+    uBeamColor: { value: v3s(2) },
+    uBeamPlane: { value: v2s(2) },
+    uBeamBars: { value: v2s(2) },
+    uBeamRect: { value: [new three.Vector4(), new three.Vector4()] },
+    uFlashAt: { value: new three.Vector3() },
+    uFlashDir: { value: new three.Vector3(0, -1, 0) },
+    uFlashColor: { value: new three.Vector3() },
+    uFlashCos: { value: new three.Vector2(1, 1) },
+  };
+  let fogPass: { mesh: THREE.Mesh; u: Record<string, THREE.IUniform> } | null = null;
+  let fogSteps = 0;
+  let vol: THREE.WebGLRenderTarget[] = [];
+  let volI = 0;
+  let fogCut = true;
+  const vp = new three.Matrix4();
+  const ensureFogPass = () => {
+    const steps = fogSpec ? LEVELS[level].fog : 0;
+    if (steps === fogSteps && (fogPass !== null) === steps > 0) return;
+    if (fogPass) {
+      (fogPass.mesh.material as THREE.ShaderMaterial).dispose();
+      fogPass = null;
+    }
+    fogSteps = steps;
+    const fs = fogFragment(steps);
+    if (fs) fogPass = pass(fs, fogU);
+    fogCut = true;
+  };
+  const writeFog = () => {
+    const p = packFog(fogSpec, fogWeights);
+    const set3 = (arr: THREE.Vector3[], flat: number[]) => arr.forEach((v, i) => v.set(flat[i * 3], flat[i * 3 + 1], flat[i * 3 + 2]));
+    const set2 = (arr: THREE.Vector2[], flat: number[]) => arr.forEach((v, i) => v.set(flat[i * 2], flat[i * 2 + 1]));
+    fogU.uCones.value = p.coneCount;
+    fogU.uBeams.value = p.beamCount;
+    set3(fogU.uConeAt.value, p.coneAt);
+    set3(fogU.uConeDir.value, p.coneDir);
+    set3(fogU.uConeColor.value, p.coneColor);
+    set3(fogU.uConeMin.value, p.coneBlockMin);
+    set3(fogU.uConeMax.value, p.coneBlockMax);
+    set2(fogU.uConeCos.value, p.coneCos);
+    fogU.uConeBlock.value = p.coneHasBlock;
+    set3(fogU.uBeamDir.value, p.beamDir);
+    set3(fogU.uBeamColor.value, p.beamColor);
+    set2(fogU.uBeamPlane.value, p.beamPlane);
+    set2(fogU.uBeamBars.value, p.beamBars);
+    (fogU.uBeamRect.value as THREE.Vector4[]).forEach((v, i) => v.set(p.beamRect[i * 4], p.beamRect[i * 4 + 1], p.beamRect[i * 4 + 2], p.beamRect[i * 4 + 3]));
+    fogU.uDust.value = p.dust;
+    fogU.uReach.value = p.reach;
+    (fogU.uAmbient.value as THREE.Vector3).set(p.ambient[0], p.ambient[1], p.ambient[2]);
+  };
+  /** A lanterna: a SpotLight marcada `userData.fog` (a da mão); procurada uma vez por cena. */
+  let flash: THREE.SpotLight | null = null;
+  let flashScene: THREE.Scene | null = null;
+  const flashPos = new three.Vector3();
+  const flashTo = new three.Vector3();
+  const writeFlash = (scene: THREE.Scene) => {
+    if (flashScene !== scene || (flash && !flash.parent)) {
+      flashScene = scene;
+      flash = null;
+      scene.traverse((o) => {
+        if (!flash && (o as THREE.SpotLight).isSpotLight && o.userData.fog === true) flash = o as THREE.SpotLight;
+      });
+    }
+    const f = flash as THREE.SpotLight | null;
+    const on = f && f.visible && f.intensity > 0;
+    if (!f || !on) {
+      (fogU.uFlashColor.value as THREE.Vector3).set(0, 0, 0);
+      return;
+    }
+    f.getWorldPosition(flashPos);
+    f.target.getWorldPosition(flashTo);
+    (fogU.uFlashAt.value as THREE.Vector3).copy(flashPos);
+    (fogU.uFlashDir.value as THREE.Vector3).copy(flashTo.sub(flashPos).normalize());
+    (fogU.uFlashCos.value as THREE.Vector2).set(Math.cos(f.angle), Math.cos(f.angle * (1 - f.penumbra)));
+    const k = Math.min(1, f.intensity / 40) * 0.55;
+    (fogU.uFlashColor.value as THREE.Vector3).set(f.color.r * k, f.color.g * k, f.color.b * k);
+  };
 
   let main: THREE.WebGLRenderTarget | null = null;
   let aoA: THREE.WebGLRenderTarget | null = null;
@@ -108,6 +223,7 @@ export function createLook(three: typeof THREE, renderer: THREE.WebGLRenderer, o
     live.clear();
     main = aoA = aoB = null;
     mips = [];
+    vol = [];
   };
 
   const rebuild = () => {
@@ -127,6 +243,14 @@ export function createLook(three: typeof THREE, renderer: THREE.WebGLRenderer, o
       aoA = make(aw, ah, { type });
       aoB = make(aw, ah, { type });
     }
+    if (L.fog > 0) {
+      const vw = Math.max(2, size.width >> 1);
+      const vh = Math.max(2, size.height >> 1);
+      vol = [make(vw, vh, { type }), make(vw, vh, { type })];
+      (final.u.uVolPx.value as THREE.Vector2).set(1 / vw, 1 / vh);
+      fogCut = true;
+    }
+    (final.u.uPx.value as THREE.Vector2).set(1 / size.width, 1 / size.height);
     if (L.bloom) {
       let w = size.width;
       let h = size.height;
@@ -160,6 +284,32 @@ export function createLook(three: typeof THREE, renderer: THREE.WebGLRenderer, o
       renderer.render(scene, camera);
       const sceneCalls = renderer.info.render.calls - c0;
       const sceneTriangles = renderer.info.render.triangles - t0;
+
+      ensureFogPass();
+      if (fogPass && vol.length === 2 && target.depthTexture) {
+        writeFog();
+        writeFlash(scene);
+        const now = vol[volI];
+        const before = vol[1 - volI];
+        vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        fogU.tDepth.value = target.depthTexture;
+        fogU.tHistory.value = before.texture;
+        (fogU.uInvProj.value as THREE.Matrix4).copy(camera.projectionMatrixInverse);
+        (fogU.uCamWorld.value as THREE.Matrix4).copy(camera.matrixWorld);
+        (fogU.uCamPos.value as THREE.Vector3).setFromMatrixPosition(camera.matrixWorld);
+        fogU.uTime.value = t;
+        fogU.uFrame.value = frame % 64;
+        fogU.uBlend.value = fogCut ? 0 : 0.86;
+        draw(fogPass, now);
+        (fogU.prevVP.value as THREE.Matrix4).copy(vp);
+        volI = 1 - volI;
+        fogCut = false;
+        final.u.tVol.value = now.texture;
+        final.u.uVolOn.value = 1;
+      } else {
+        final.u.tVol.value = black;
+        final.u.uVolOn.value = 0;
+      }
 
       if (aoA && aoB && target.depthTexture) {
         ao.u.tDepth.value = target.depthTexture;
@@ -229,6 +379,14 @@ export function createLook(three: typeof THREE, renderer: THREE.WebGLRenderer, o
     },
     setExposure(v) {
       if (Number.isFinite(v) && v > 0) exposure = v;
+    },
+    setFog(spec) {
+      fogSpec = spec;
+      fogCut = true;
+    },
+    setFogWeights(a, b) {
+      fogWeights.A = Number.isFinite(a) ? a : 1;
+      fogWeights.B = Number.isFinite(b) ? b : 1;
     },
     setMood(mood) {
       const g = gradeFor(mood);

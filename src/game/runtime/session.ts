@@ -405,7 +405,15 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     site,
     memory: () => memoryView(memory.get()),
     reducedMotion,
-    hd: eng.hd ? { kit: eng.hd.kit, light: eng.hd.light, loadLight: (url, sig) => loadLight(url, sig) } : undefined,
+    hd: eng.hd
+      ? {
+          kit: eng.hd.kit,
+          light: eng.hd.light,
+          loadLight: (url, sig) => loadLight(url, sig),
+          fog: (spec) => eng.hd?.look.setFog(spec),
+          env: (at) => eng.captureEnv?.(at),
+        }
+      : undefined,
     travel: (place) => player?.placeAt(place),
     read: (doc) => panels.openReader(doc),
     newNight: () => {

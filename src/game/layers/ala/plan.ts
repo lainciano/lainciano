@@ -113,7 +113,21 @@ export const DOORS_SHUT: Box2[] = [leafX(mid(QUARTOS["7"]), CORREDOR.minZ, DOOR)
 export const DOOR12_BOX: Box2 = leafZ(QUARTOS["12"].minX, -6.65, DOOR);
 export const WINDOW12_BOX: Box2 = leafX(8.6, QUARTOS["12"].maxZ, 0.8);
 
-export const ALA_COLLIDERS: Box2[] = [...GAPS.flatMap((g) => wallsOf(g.rect, g.gaps)), ...FURNITURE, ...DOORS_SHUT];
+/** Poltronas (E2): canto do 9, 10 e 11 junto da janela/porta, a cadeira do 12 e a poltrona funda da sala de leitura. */
+export type Seat = { x: number; z: number; ry: number; kind: "poltrona" | "cadeira" };
+export const SEATS: Seat[] = [
+  { x: QUARTOS["9"].maxX - 0.5, z: QUARTOS["9"].minZ + 0.6, ry: -2.4, kind: "poltrona" },
+  { x: QUARTOS["10"].maxX - 0.5, z: QUARTOS["10"].minZ + 0.6, ry: -2.4, kind: "poltrona" },
+  { x: QUARTOS["11"].maxX - 0.55, z: QUARTOS["11"].maxZ - 0.55, ry: -0.8, kind: "poltrona" },
+  { x: QUARTOS["12"].minX + 0.5, z: QUARTOS["12"].minZ + 0.5, ry: 2.4, kind: "cadeira" },
+  { x: LEITURA.minX + 1.0, z: LEITURA.maxZ - 1.9, ry: 1.2, kind: "poltrona" },
+];
+const seatBox = (s: Seat): Box2 => {
+  const r = s.kind === "poltrona" ? 0.4 : 0.26;
+  return { minX: s.x - r, maxX: s.x + r, minZ: s.z - r, maxZ: s.z + r };
+};
+
+export const ALA_COLLIDERS: Box2[] = [...GAPS.flatMap((g) => wallsOf(g.rect, g.gaps)), ...FURNITURE, ...DOORS_SHUT, ...SEATS.map(seatBox)];
 
 const dir = (x: number, z: number) => {
   const l = Math.hypot(x, z) || 1;

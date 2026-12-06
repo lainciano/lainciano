@@ -1,6 +1,7 @@
 import type * as THREE from "three";
 import { createStaticBatch } from "../../render/batch";
 import type { HdKit } from "../../render/hdKit";
+import { granilite, wall as pbrWall } from "../../render/pbr/library";
 import { buildCopa, type CopaParts } from "./pieces/copa";
 import { buildDesk, type DeskParts } from "./pieces/desk";
 import { buildPack, type PackParts } from "./pieces/pack";
@@ -71,9 +72,25 @@ export async function buildHotelScene(m: Maker, root: THREE.Group, step: () => P
   const lot = (room: string) => createStaticBatch(m.T, m.own, { material: (mat) => m.kit.baked(mat), name: `hotel-${room}`, nameOf: (key) => `hotel:lote:${room}:${key}` });
   const batch = lot("portaria");
   const floor = buildFloor(m, root, ANTESSALA_ROOM);
+  // M2: os materiais da prova B (cor, normal e aspereza do mesmo desenho), no lugar dos desenhos da era PSX
+  const hd = m.kit as HdKit;
+  if (typeof hd.pbr === "function") {
+    // quatro placas com tom um pouco diferente (como placas reais); manter quatro materiais mantém o lote e o assado
+    const tones = [0xffffff, 0xf3efe6, 0xfaf6ee, 0xece8df];
+    const tiles = tones.map((color) => hd.pbr("granilite", granilite, { normalScale: 0.6, color }));
+    floor.mesh.material = Array.isArray(floor.mesh.material) ? floor.mesh.material.map((_, i) => tiles[i % tiles.length]) : tiles[0];
+  }
   batch.add(floor.mesh);
   if (floor.wear) batch.add(floor.wear);
-  for (const wall of buildWalls(m, root, ANTESSALA_ROOM)) batch.add(wall);
+  for (const wall of buildWalls(m, root, ANTESSALA_ROOM)) {
+    if (typeof hd.pbr === "function") {
+      const id = wall.name.replace("parede-", "");
+      const width = id === "norte" || id === "sul" ? ANTESSALA_ROOM.width : ANTESSALA_ROOM.depth;
+      const seed = { norte: 11, sul: 12, oeste: 13, leste: 14 }[id] ?? 15;
+      wall.material = hd.pbr(`parede-${id}`, () => pbrWall(seed, width), { normalScale: 0.5 });
+    }
+    batch.add(wall);
+  }
   batch.add(buildCeiling(m, root, ANTESSALA_ROOM));
   for (const piece of buildSkirting(m, root, ANTESSALA_ROOM)) batch.add(piece);
   await step();

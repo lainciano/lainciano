@@ -40,6 +40,9 @@ export type SurfaceParams = {
   normalMap?: THREE.Texture | null;
   /** Oclusão, rugosidade e metal nos canais R, G e B (convenção do three). */
   ormMap?: THREE.Texture | null;
+  /** Aspereza pintada (prova B: sai do mesmo desenho da cor e da altura). */
+  roughnessMap?: THREE.Texture | null;
+  normalScale?: number;
   roughness?: number;
   metalness?: number;
   emissive?: THREE.ColorRepresentation;
@@ -107,6 +110,19 @@ const FRAGMENT_MAIN_BAKED = /* glsl */ `
   irradiance += bakedLight;
 }
 #endif
+#if defined( RE_IndirectSpecular )
+{
+  // brilho da lâmpada e do luar a partir da direção dominante assada (lightmap direcional): o tampo, o piso e o latão
+  // reluzem como na prova B sem luz em tempo real (M1)
+  vec3 sA = BRDF_GGX( vDirA, geometryViewDir, normal, material ) * step( 0.001, dot( normal, vDirA ) );
+  vec3 sB = BRDF_GGX( vDirB, geometryViewDir, normal, material ) * step( 0.001, dot( normal, vDirB ) );
+  reflectedLight.directSpecular += vIrrA * uGroupA * sA + vIrrB * uGroupB * sB;
+}
+#endif
+#if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
+  // o difuso do ambiente já está na luz assada: do reflexo da sala fica só o especular (M1)
+  iblIrradiance = vec3( 0.0 );
+#endif
 `;
 
 const FRAGMENT_PARS_UNBAKED = /* glsl */ `
@@ -160,6 +176,8 @@ export function createSurface(three: typeof THREE, p: SurfaceParams, light: Ligh
     vertexColors: rest.vertexColors ?? false,
     alphaToCoverage: rest.alphaToCoverage ?? false,
   });
+  if (rest.roughnessMap) m.roughnessMap = rest.roughnessMap;
+  if (rest.normalScale !== undefined) m.normalScale.set(rest.normalScale, rest.normalScale);
   if (ormMap) {
     m.aoMap = ormMap;
     m.roughnessMap = ormMap;

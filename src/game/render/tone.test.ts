@@ -21,7 +21,7 @@ describe("curva Uchimura", () => {
     for (const v of Object.values(TONE)) expect(TONE_GLSL).toContain(v.toFixed(2));
   });
   it("a gradação tem as chaves que a cadeia usa", () => {
-    expect(GRADE).toMatchObject({ exposure: 1.6, grain: 0.035, bloom: 0.24 });
+    expect(GRADE).toMatchObject({ exposure: 2.3, grain: 0.035, bloom: 0.24 });
   });
 });
 

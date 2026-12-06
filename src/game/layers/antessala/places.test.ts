@@ -132,9 +132,10 @@ describe("antessala · planta e lugares", () => {
     const to = { x: COAT_RACK_AT.x - e.x, z: COAT_RACK_AT.z - e.z };
     const cos = (to.x * e.face.x + to.z * e.face.z) / Math.hypot(to.x, to.z);
     expect((Math.acos(cos) * 180) / Math.PI).toBeGreaterThan(35);
-    expect(ANTESSALA_GRAPH.edges.entrada).not.toContain("sofa");
     expect(ANTESSALA_GRAPH.edges.entrada).not.toContain("cabideiro");
-    expect(segmentClear(e, ANTESSALA_PLACES.sofa, PLAYER_RADIUS, COLLIDERS, NO_BOUNDS)).toBe(false);
+    // 06/12: quase encostado na parede sul, à direita de quem entra (como na Antessala completa)
+    expect(COAT_RACK_AT.x).toBeGreaterThan(ANTESSALA_PLACES.entrada.x + 0.5);
+    expect(COAT_RACK_AT.z).toBeGreaterThan(2.1);
   });
 
   it("luz da janela pela hora local: dia, entardecer e noite", () => {

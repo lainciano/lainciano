@@ -62,6 +62,11 @@ export type Engine = {
   setPostMode(m: PostMode): void;
   /** O kit, os pesos da luz assada e a cadeia de quadro. */
   hd: { kit: HdKit; light: LightUniforms; look: Look };
+  /**
+   * Reflexo da sala (M1, prova B §1.4): captura PMREM da cena a partir de `at` e a põe como ambiente (o especular dos
+   * materiais físicos); `null` solta. Refazer só quando a luz muda de vez (a chuva).
+   */
+  captureEnv?(at: readonly [number, number, number] | null): void;
   /** Ajuste de campo de visão (vertical guardado no save); a câmera recebe o valor corrigido pela janela (fov.ts). */
   setFov(vertical: number): void;
   /**
@@ -231,6 +236,12 @@ export async function createEngine(host: HTMLElement, opts: EngineOptions): Prom
     undo.push(() => scene.clear());
 
     const light = createLightUniforms(three);
+    let pmrem: THREE.PMREMGenerator | null = null;
+    let envTarget: THREE.WebGLRenderTarget | null = null;
+    undo.push(() => {
+      envTarget?.dispose();
+      pmrem?.dispose();
+    });
     const kit = createHdKit(three, light);
     undo.push(() => kit.dispose());
     const look = createLook(three, renderer, { coarse, forced: opts.level ?? null });
@@ -313,6 +324,8 @@ export async function createEngine(host: HTMLElement, opts: EngineOptions): Prom
         renderer.info.reset();
         shadowPass.calls = 0;
         shadowPass.triangles = 0;
+        // a névoa acompanha o peso da lâmpada (A) e do luar (B)
+        look.setFogWeights(light.uGroupA.value.x, light.uGroupB.value.x);
         const { sceneCalls, sceneTriangles } = look.render(scene, camera, t, frameMs);
         const { calls, triangles } = renderer.info.render;
         lastFrame.calls = calls;
@@ -409,6 +422,17 @@ export async function createEngine(host: HTMLElement, opts: EngineOptions): Prom
       renderer,
       kit,
       hd: { kit, light, look },
+      captureEnv(at) {
+        if (disposed) return;
+        envTarget?.dispose();
+        envTarget = null;
+        scene.environment = null;
+        if (!at) return;
+        pmrem ??= new three.PMREMGenerator(renderer);
+        // a mão e a lanterna não entram no reflexo da sala: a captura é do mundo
+        envTarget = pmrem.fromScene(scene, 0.02, 0.05, 30, { size: 256, position: new three.Vector3(at[0], at[1], at[2]) });
+        scene.environment = envTarget.texture;
+      },
       start,
       freezeTime(t) {
         frozenTime = t === null || !Number.isFinite(t) ? null : t;

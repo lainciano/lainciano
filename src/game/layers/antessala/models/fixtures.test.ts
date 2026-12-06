@@ -190,13 +190,13 @@ describe("cabideiro · casaco e chapéu", () => {
     expect(b.max.z).toBeLessThanOrEqual(COAT_RACK.z1 + 0.02);
     expect(COAT_RACK.x1 - COAT_RACK.x0 - (b.max.x - b.min.x)).toBeLessThan(0.04);
     expect(COAT_RACK.z1 - COAT_RACK.z0 - (b.max.z - b.min.z)).toBeLessThan(0.04);
-    // o conjunto inteiro (casaco, chapéu) fica na sala e longe das paredes
-    expect(b.max.z).toBeLessThan(ROOM.maxZ - 0.3);
+    // o conjunto inteiro (casaco, chapéu) fica na sala; 06/12: quase encostado na parede sul, por pedido do dono
+    expect(b.max.z).toBeLessThan(ROOM.maxZ - 0.02);
     expect(b.max.x).toBeLessThan(VITRINE.x0 - 0.1);
-    // o casaco pende do gancho +z do cabideiro (a 17 cm do poste) e olha para o oeste, para o estar: de quem nasce na entrada
-    // (a sudeste do poste), a peça fica de perfil, nunca de frente (feedback do dono, 02/12; V0.2.3)
+    // o casaco pende do gancho +z do cabideiro (a 17 cm do poste); 06/12: no canto sudeste, a frente olha para o norte,
+    // para dentro da sala (quem vem do balcão vê o casaco; quem nasce na entrada o vê de lado, à direita)
     expect(COAT_OFFSET.z).toBeGreaterThan(RACK.armReach);
-    expect(Math.sin(COAT_AT.ry)).toBeLessThan(-0.99);
+    expect(Math.cos(COAT_AT.ry)).toBeLessThan(-0.99);
   });
 
   it("a âncora do cabideiro, a do casaco e a do chapéu caem sobre o conjunto (10 cm de folga)", () => {
@@ -370,7 +370,8 @@ describe("vitrine · kit e Antessala", () => {
   it("nenhuma pegada de móvel entra na de outro (todos os pares de FURNITURE_COLLIDERS; encostar vale, sobrepor não)", () => {
     type Rect = { x0: number; x1: number; z0: number; z1: number };
     const gap = (a: Rect, b: Rect) => Math.hypot(Math.max(0, a.x0 - b.x1, b.x0 - a.x1), Math.max(0, a.z0 - b.z1, b.z0 - a.z1));
-    expect(gap(COAT_RACK, VITRINE)).toBeGreaterThan(0.5);
+    // 06/12: os dois ficam no canto sudeste, lado a lado contra a parede (encostar vale, sobrepor não)
+    expect(gap(COAT_RACK, VITRINE)).toBeGreaterThan(0.15);
     const overlap = (a: Box2, b: Box2) => Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX) > 1e-6 && Math.min(a.maxZ, b.maxZ) - Math.max(a.minZ, b.minZ) > 1e-6;
     for (let i = 0; i < FURNITURE_COLLIDERS.length; i++) {
       for (let j = i + 1; j < FURNITURE_COLLIDERS.length; j++) {
