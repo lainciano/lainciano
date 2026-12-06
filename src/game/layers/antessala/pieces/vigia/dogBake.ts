@@ -1,13 +1,14 @@
-import type { SculptedDog } from "./sculptDog";
+import type { DogMesh, SculptedDog } from "./sculptDog";
 
 /**
  * Corpo do Vigia assado (F4): esculpir leva segundos; `pnpm game:dog` esculpe e grava `dogMesh.data.ts` (dados
  * gerados pelo nosso código, como a luz assada). Mudou a escultura (`sculptDog.ts`)? Suba `DOG_SCULPT_VERSION`:
  * com a versão errada o jogo esculpe ao vivo (lento, com aviso) até assar de novo.
  */
-export const DOG_SCULPT_VERSION = 10;
+export const DOG_SCULPT_VERSION = 15;
 
-export type BakedDog = { version: number; eyes: [number, number, number][]; vertices: number; indices: number; data: string };
+type Chunk = { vertices: number; indices: number; data: string };
+export type BakedDog = { version: number; eyes: [number, number, number][]; body: Chunk; shell: Chunk };
 
 const toBase64 = (bytes: Uint8Array) => {
   let s = "";
@@ -24,7 +25,7 @@ const i8 = (v: number) => Math.round(Math.max(-1, Math.min(1, v)) * 127) & 0xff;
 const fromI8 = (b: number) => ((b << 24) >> 24) / 127;
 
 /** 12 B posição, 3 normal, 3 cor, 4 pelo, 3 pesos por vértice; 2 B por índice. */
-export function encodeDog(d: SculptedDog): BakedDog {
+function encodeMesh(d: DogMesh): Chunk {
   const n = d.positions.length / 3;
   const m = d.indices.length;
   const bytes = new Uint8Array(n * 25 + m * 2);
@@ -47,10 +48,14 @@ export function encodeDog(d: SculptedDog): BakedDog {
     bytes[o++] = d.indices[i] & 0xff;
     bytes[o++] = d.indices[i] >> 8;
   }
-  return { version: DOG_SCULPT_VERSION, eyes: d.eyes.map((e) => [...e] as [number, number, number]), vertices: n, indices: m, data: toBase64(bytes) };
+  return { vertices: n, indices: m, data: toBase64(bytes) };
 }
 
-export function decodeDog(b: BakedDog): SculptedDog {
+export function encodeDog(d: SculptedDog): BakedDog {
+  return { version: DOG_SCULPT_VERSION, eyes: d.eyes.map((e) => [...e] as [number, number, number]), body: encodeMesh(d), shell: encodeMesh(d.shell) };
+}
+
+function decodeMesh(b: Chunk): DogMesh {
   const bytes = fromBase64(b.data);
   const n = b.vertices;
   const m = b.indices;
@@ -85,5 +90,9 @@ export function decodeDog(b: BakedDog): SculptedDog {
   }
   const indices = new Uint32Array(m);
   for (let i = 0; i < m; i++) indices[i] = bytes[o++] | (bytes[o++] << 8);
-  return { eyes: [b.eyes[0], b.eyes[1]] as SculptedDog["eyes"], positions, normals, colors, fur, skinIndex, skinWeight, indices };
+  return { positions, normals, colors, fur, skinIndex, skinWeight, indices };
+}
+
+export function decodeDog(b: BakedDog): SculptedDog {
+  return { eyes: [b.eyes[0], b.eyes[1]] as SculptedDog["eyes"], ...decodeMesh(b.body), shell: decodeMesh(b.shell) };
 }

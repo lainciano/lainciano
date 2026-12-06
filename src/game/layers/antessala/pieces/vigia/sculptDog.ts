@@ -13,7 +13,20 @@ import { BONE_INDEX, BONES, type BoneId } from "./skeleton";
  * do pelo (o osso, deitado para trás e para baixo) e o comprimento, para o shader desenhar os fios.
  */
 
+/** Uma malha com ossos e pelo (o corpo, ou a versão leve das cascas). */
+export type DogMesh = {
+  positions: Float32Array;
+  normals: Float32Array;
+  colors: Float32Array;
+  fur: Float32Array;
+  skinIndex: Uint16Array;
+  skinWeight: Float32Array;
+  indices: Uint32Array;
+};
+
 export type SculptedDog = {
+  /** A versão leve da malha, base das cascas de pelo. */
+  shell: DogMesh;
   /** Centro dos olhos (esquerdo, direito), assentados nas órbitas esculpidas. */
   eyes: [Vec3, Vec3];
   positions: Float32Array;
@@ -29,7 +42,8 @@ export type SculptedDog = {
 const P = (id: BoneId): Vec3 => [...BONES[BONE_INDEX[id]].head] as Vec3;
 const B = (id: BoneId) => BONE_INDEX[id];
 
-type Prim = { d: Field; bone: number; k: number; ball: { c: Vec3; r: number } };
+/** `ratio`: quanto a distância aproximada da primitiva pode encolher em relação à real (elipsoide e forma achatada). */
+type Prim = { d: Field; bone: number; k: number; ball: { c: Vec3; r: number }; ratio: number };
 
 const cone = (a: Vec3, b: Vec3, ra: number, rb: number, bone: number, k: number, squash: Vec3 = [1, 1, 1]): Prim => {
   const c = v3.lerp(a, b, 0.5);
@@ -43,6 +57,7 @@ const cone = (a: Vec3, b: Vec3, ra: number, rb: number, bone: number, k: number,
     bone,
     k,
     ball: { c, r: v3.len(v3.sub(b, a)) / 2 + Math.max(ra, rb) * Math.max(...squash) },
+    ratio: Math.min(...squash) / Math.max(...squash),
   };
 };
 /** Aba achatada (orelha): cone arredondado num referencial, com a espessura (`n`) reduzida a `thin`. */
@@ -64,13 +79,14 @@ const flap = (a: Vec3, b: Vec3, ra: number, rb: number, n: Vec3, thin: number, b
     bone,
     k,
     ball: { c: v3.lerp(a, b, 0.5), r: len / 2 + ra },
+    ratio: thin,
   };
 };
 const ell = (c: Vec3, r: Vec3, bone: number, k: number, ex: Vec3 = [1, 0, 0], ey: Vec3 = [0, 1, 0]): Prim => {
   const exn = v3.norm(ex);
   const eyn = v3.ortho(ey, exn);
   const ez = v3.cross(exn, eyn);
-  return { d: (x, y, z) => ellipsoid(x, y, z, c, exn, eyn, ez, r), bone, k, ball: { c, r: Math.max(...r) } };
+  return { d: (x, y, z) => ellipsoid(x, y, z, c, exn, eyn, ez, r), bone, k, ball: { c, r: Math.max(...r) }, ratio: Math.min(...r) / Math.max(...r) };
 };
 
 /** As primitivas de um lado (x > 0) e as do meio; o outro lado é o espelho. */
@@ -90,13 +106,18 @@ function primitives(): Prim[] {
       // metacarpo e pata (dedos juntos, almofada)
       cone(X([0.08, 0.09, 0.212]), X([0.08, 0.032, 0.23]), 0.023, 0.022, id("pawF"), 0.012),
       ell(X([0.08, 0.021, 0.247]), [0.031, 0.022, 0.039], id("pawF"), 0.012),
-      ...[-1.5, -0.5, 0.5, 1.5].map((t) => ell(X([0.08 + t * 0.0105, 0.014, 0.27 - Math.abs(t) * 0.006]), [0.0085, 0.013, 0.013], id("pawF"), 0.006)),
+      ...[-1.5, -0.5, 0.5, 1.5].map((t) => ell(X([0.08 + t * 0.0112, 0.0135, 0.272 - Math.abs(t) * 0.007]), [0.0088, 0.0125, 0.0135], id("pawF"), 0.003)),
+      // cotovelo (olécrano) atrás da junta e a almofada do carpo atrás do metacarpo
+      ell(X([0.08, 0.305, 0.152]), [0.019, 0.026, 0.02], id("foreArm"), 0.012),
+      ell(X([0.08, 0.075, 0.195]), [0.012, 0.012, 0.01], id("pawF"), 0.006),
       // coxa (larga, musculosa), perna e jarrete
       ell(X([0.064, 0.405, -0.215]), [0.055, 0.11, 0.09], id("thigh"), 0.035, [0, 0.35, 1], [0, 1, -0.35]),
       cone(X([0.072, 0.32, -0.18]), X([0.075, 0.155, -0.295]), 0.043, 0.024, id("shin"), 0.02, [0.8, 1, 1]),
       cone(X([0.075, 0.155, -0.3]), X([0.075, 0.035, -0.27]), 0.023, 0.021, id("hock"), 0.012),
       ell(X([0.075, 0.02, -0.255]), [0.029, 0.021, 0.036], id("pawH"), 0.012),
-      ...[-1.5, -0.5, 0.5, 1.5].map((t) => ell(X([0.075 + t * 0.01, 0.013, -0.232 - Math.abs(t) * -0.004]), [0.008, 0.012, 0.012], id("pawH"), 0.006)),
+      ...[-1.5, -0.5, 0.5, 1.5].map((t) => ell(X([0.075 + t * 0.0105, 0.0125, -0.23 + Math.abs(t) * 0.005]), [0.0083, 0.0118, 0.0128], id("pawH"), 0.003)),
+      // jarrete: o calcâneo marca a ponta de trás da junta
+      ell(X([0.075, 0.162, -0.318]), [0.015, 0.022, 0.016], id("hock"), 0.01),
       // bochecha e orelha semicaída: sobe da base e dobra para a frente e para baixo
       ell(X([0.04, 0.664, 0.498]), [0.042, 0.036, 0.044], B("head"), 0.018),
       // orelha semicaída: a base sobe para fora, o terço de cima dobra para a frente e para baixo
@@ -146,7 +167,9 @@ function coat(x: number, y: number, z: number): Vec3 {
     return t * t * (3 - 2 * t);
   };
   let tan = 0;
-  tan = Math.max(tan, sm(0.24, 0.16, y) * (z > 0 ? 1 : sm(0.27, 0.2, y)));
+  // divisa das patas quebrada por ruído (reta, lia como meia)
+  const wob = noise3(x * 25, y * 18, z * 25) * 0.035;
+  tan = Math.max(tan, sm(0.24 + wob, 0.15 + wob, y) * (z > 0 ? 1 : sm(0.27 + wob, 0.19 + wob, y)));
   tan = Math.max(tan, sm(0.07, 0.04, ax) * sm(0.24, 0.29, z) * sm(0.24, 0.3, y) * sm(0.44, 0.38, y) * 0.9);
   tan = Math.max(tan, Math.exp(-((y - 0.703) ** 2) / 0.00007 - ((ax - 0.03) ** 2) / 0.00012) * sm(0.48, 0.5, z));
   tan = Math.max(tan, sm(0.52, 0.55, z) * sm(0.66, 0.645, y) * sm(0.014, 0.026, ax) * 0.85);
@@ -158,13 +181,15 @@ function coat(x: number, y: number, z: number): Vec3 {
   tan = Math.min(1, tan + stripes * (near * 0.7 + flank));
   const black: Vec3 = [0.012, 0.0105, 0.0105];
   const brown: Vec3 = [0.03, 0.021, 0.016];
-  const caramel: Vec3 = [0.36, 0.19, 0.08];
+  const caramel: Vec3 = v3.scale([0.25, 0.125, 0.05], 0.85 + 0.3 * (0.5 + 0.5 * noise3(x * 60, y * 60, z * 60)));
   const base = v3.lerp(black, brown, 0.5 + 0.5 * noise3(x * 14, y * 14, z * 14));
   return v3.lerp(base, caramel, tan);
 }
 
 /** Comprimento do pelo (0 curto … 1 longo): o mesmo mapa do `body.ts`. */
 function furLength(x: number, y: number, z: number): number {
+  // orelhas e cabeça: pelo rente (comprido, as orelhas viravam bolotas contra o céu)
+  if (y > 0.64 && z > 0.4) return 0.12;
   if (y < 0.13) return 0.15;
   if (z > 0.5) return 0.15;
   if (z < -0.36) return 1;
@@ -175,6 +200,8 @@ function furLength(x: number, y: number, z: number): number {
 
 export const DOG_CELL = 0.0042;
 export const DOG_TRIANGLES = 26000;
+/** Malha das cascas de pelo (multiplicada pelo número de cascas). */
+export const SHELL_TRIANGLES = 7000;
 
 /** Raio do olho (a esfera da `body.ts`) e da órbita cavada em volta dele. */
 const EYE_R = 0.0115;
@@ -185,7 +212,8 @@ export function sculptDog(cell = DOG_CELL, triangles = DOG_TRIANGLES): SculptedD
   const solid: Field = (x, y, z) => {
     let d = Infinity;
     for (const p of prims) {
-      if (Math.hypot(x - p.ball.c[0], y - p.ball.c[1], z - p.ball.c[2]) - p.ball.r > d + p.k) continue;
+      // descarte conservador: a distância aproximada pode ser `ratio` da real; pular só quando nem assim ela alcança
+      if ((Math.hypot(x - p.ball.c[0], y - p.ball.c[1], z - p.ball.c[2]) - p.ball.r) * p.ratio > d + p.k) continue;
       d = smin(d, p.d(x, y, z), p.k);
     }
     return d;
@@ -210,46 +238,106 @@ export function sculptDog(cell = DOG_CELL, triangles = DOG_TRIANGLES): SculptedD
   };
   void EYE_R;
   const raw = polygonize(field, { min: [-0.15, 0, -0.5], max: [0.15, 0.78, 0.67], cell, raw: true });
-  const keep = (x: number, y: number, z: number) => (z > 0.42 && y > 0.58 ? 1 : y < 0.06 ? 0.5 : 0);
+  const keep = (x: number, y: number, z: number) => (z > 0.42 && y > 0.58 ? 1 : y < 0.05 ? 1 : 0);
   const simple = simplify(raw.positions, raw.indices, triangles, keep);
   const normals = settle(field, simple.positions, cell * 0.2);
   orient(simple.positions, normals, simple.indices);
-  const positions = simple.positions;
-  const n = positions.length / 3;
-  const parts: Part[] = prims.map((p) => ({ bone: p.bone, cls: 0, d: p.d }));
-  const linked = (a: number, b: number) => parentOf(a) === b || parentOf(b) === a;
-  const colors = new Float32Array(n * 3);
-  const fur = new Float32Array(n * 4);
-  const si = new Uint16Array(n * 4);
-  const sw = new Float32Array(n * 4);
-  for (let v = 0; v < n; v++) {
-    const x = positions[v * 3];
-    const y = positions[v * 3 + 1];
-    const z = positions[v * 3 + 2];
-    const w = skinWeight(parts, linked, 0.03, x, y, z);
-    si[v * 4] = w.a;
-    si[v * 4 + 1] = w.b;
-    sw[v * 4] = 1 - w.wb;
-    sw[v * 4 + 1] = w.wb;
-    // cavidade: escurece axila, virilha, entre os dedos e a dobra da orelha
-    let ao = 1;
-    const nx = normals[v * 3];
-    const ny = normals[v * 3 + 1];
-    const nz = normals[v * 3 + 2];
-    for (const h of [0.006, 0.02]) ao *= Math.min(1, Math.max(0.2, field(x + nx * h, y + ny * h, z + nz * h) / h)) ** 0.5;
-    let c = coat(x, y, z);
-    // trufa e lábios: pretos e mais lisos
-    const nose = Math.exp(-((z - 0.613) ** 2 + (y - 0.665) ** 2 + x * x) / 0.0003);
-    c = v3.lerp(c, [0.012, 0.011, 0.012], Math.min(1, nose * 1.5));
-    c = v3.scale(c, 0.45 + 0.55 * ao);
-    colors.set(c, v * 3);
-    // pelo deitado ao longo do osso dono, da cabeça para o rabo e de cima para baixo nas pernas
-    const bone = BONES[w.a];
-    const child = BONES.find((b) => b.parent === bone.id);
-    let dir: Vec3 = child ? v3.norm(v3.sub(child.head as Vec3, bone.head as Vec3)) : [0, -0.3, -1];
-    if (dir[2] > 0 && !bone.id.startsWith("tail")) dir = v3.scale(dir, -1);
-    dir = v3.norm(v3.add(dir, [0, -0.35, -0.25]));
-    fur.set([dir[0], dir[1], dir[2], furLength(x, y, z) * (1 - nose)], v * 4);
-  }
-  return { eyes, positions, normals, colors, fur, skinIndex: si, skinWeight: sw, indices: simple.indices };
+  const paint = (positions: Float32Array, normals: Float32Array, indices: Uint32Array) => {
+    const n = positions.length / 3;
+    const parts: Part[] = prims.map((p) => ({ bone: p.bone, cls: 0, d: p.d }));
+    const linked = (a: number, b: number) => parentOf(a) === b || parentOf(b) === a;
+    const colors = new Float32Array(n * 3);
+    const fur = new Float32Array(n * 4);
+    const si = new Uint16Array(n * 4);
+    const sw = new Float32Array(n * 4);
+    for (let v = 0; v < n; v++) {
+      const x = positions[v * 3];
+      const y = positions[v * 3 + 1];
+      const z = positions[v * 3 + 2];
+      const w = skinWeight(parts, linked, 0.03, x, y, z);
+      si[v * 4] = w.a;
+      si[v * 4 + 1] = w.b;
+      sw[v * 4] = 1 - w.wb;
+      sw[v * 4 + 1] = w.wb;
+      // cavidade: escurece axila, virilha, entre os dedos e a dobra da orelha
+      let ao = 1;
+      const nx = normals[v * 3];
+      const ny = normals[v * 3 + 1];
+      const nz = normals[v * 3 + 2];
+      for (const h of [0.006, 0.02]) ao *= Math.min(1, Math.max(0.2, field(x + nx * h, y + ny * h, z + nz * h) / h)) ** 0.5;
+      let c = coat(x, y, z);
+      // trufa e lábios: pretos e mais lisos
+      const nose = Math.exp(-((z - 0.613) ** 2 + (y - 0.665) ** 2 + x * x) / 0.0003);
+      c = v3.lerp(c, [0.012, 0.011, 0.012], Math.min(1, nose * 1.5));
+      c = v3.scale(c, 0.45 + 0.55 * ao);
+      colors.set(c, v * 3);
+      // pelo deitado ao longo do osso dono, da cabeça para o rabo e de cima para baixo nas pernas
+      const bone = BONES[w.a];
+      const child = BONES.find((b) => b.parent === bone.id);
+      let dir: Vec3 = child ? v3.norm(v3.sub(child.head as Vec3, bone.head as Vec3)) : [0, -0.3, -1];
+      if (dir[2] > 0 && !bone.id.startsWith("tail")) dir = v3.scale(dir, -1);
+      dir = v3.norm(v3.add(dir, [0, -0.35, -0.25]));
+      fur.set([dir[0], dir[1], dir[2], furLength(x, y, z) * (1 - nose)], v * 4);
+    }
+    // a direção do pelo muda de golpe na divisa entre dois ossos (ombro, pescoço, peito): o desenho dos fios dava um
+    // salto ali e o relevo estourava em linha serrilhada. Média com os vizinhos, várias passadas, projetada no plano
+    // tangente (o comprimento w fica)
+    const nb: number[][] = Array.from({ length: n }, () => []);
+    const ix = indices;
+    for (let t = 0; t < ix.length; t += 3)
+      for (let e = 0; e < 3; e++) {
+        const a = ix[t + e];
+        const b = ix[t + ((e + 1) % 3)];
+        nb[a].push(b);
+        nb[b].push(a);
+      }
+    const tmp = new Float32Array(n * 3);
+    for (let pass = 0; pass < 12; pass++) {
+      for (let v = 0; v < n; v++) {
+        let x = fur[v * 4];
+        let y = fur[v * 4 + 1];
+        let z = fur[v * 4 + 2];
+        for (const u of nb[v]) {
+          x += fur[u * 4];
+          y += fur[u * 4 + 1];
+          z += fur[u * 4 + 2];
+        }
+        const nx = normals[v * 3];
+        const ny = normals[v * 3 + 1];
+        const nz = normals[v * 3 + 2];
+        const k = x * nx + y * ny + z * nz;
+        x -= nx * k;
+        y -= ny * k;
+        z -= nz * k;
+        const l = Math.hypot(x, y, z) || 1;
+        tmp[v * 3] = x / l;
+        tmp[v * 3 + 1] = y / l;
+        tmp[v * 3 + 2] = z / l;
+      }
+      for (let v = 0; v < n; v++) {
+        fur[v * 4] = tmp[v * 3];
+        fur[v * 4 + 1] = tmp[v * 3 + 1];
+        fur[v * 4 + 2] = tmp[v * 3 + 2];
+      }
+    }
+    return { colors, fur, skinIndex: si, skinWeight: sw };
+  };
+  const body = paint(simple.positions, normals, simple.indices);
+  // a malha das cascas de pelo: a mesma forma, mais leve (as cascas multiplicam os triângulos)
+  const lite = simplify(raw.positions, raw.indices, SHELL_TRIANGLES, keep);
+  const liteNormals = settle(field, lite.positions, cell * 0.2);
+  orient(lite.positions, liteNormals, lite.indices);
+  const shell = paint(lite.positions, liteNormals, lite.indices);
+  return {
+    eyes,
+    positions: simple.positions,
+    normals,
+    colors: body.colors,
+    fur: body.fur,
+    skinIndex: body.skinIndex,
+    skinWeight: body.skinWeight,
+    indices: simple.indices,
+    shell: { positions: lite.positions, normals: liteNormals, colors: shell.colors, fur: shell.fur, skinIndex: shell.skinIndex, skinWeight: shell.skinWeight, indices: lite.indices },
+  };
+
 }

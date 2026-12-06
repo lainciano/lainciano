@@ -3,7 +3,7 @@ import type { HdKit } from "../../../../render/hdKit";
 import type { Own } from "../../../types";
 import { createDogAnimator, type DogAnimator, type DogInput } from "./animator";
 import { applyFrame, buildDogBody, buildSkeleton } from "./body";
-import { createFurMaterial } from "./furMaterial";
+import { createFurMaterial, createFurShellMaterial } from "./furMaterial";
 import { BONE_INDEX, BONES } from "./skeleton";
 
 /**
@@ -27,6 +27,8 @@ export type Dog = {
 };
 
 const FAR = 4;
+/** Até onde as cascas de pelo aparecem (m). */
+const COAT_NEAR = 3.5;
 
 /** O que cada degrau aceita. */
 export function clampInput(degree: DogDegree, input: DogInput, distance: number): DogInput {
@@ -62,7 +64,22 @@ export function createDog(T: typeof THREE, kit: HdKit, own: Own, degree: DogDegr
   root.add(body);
   let triangles = built.triangles;
 
-  // O pelo é do shader (`furMaterial.ts`, F4): os cartões saíram ("porco-espinho", 06/12).
+  // Pelo com volume (F4): cascas da malha leve, recortadas em fios no shader (os cartões saíram, "porco-espinho",
+  // 06/12). Só perto da câmera: de longe a silhueta não precisa e a placa agradece.
+  let coat: THREE.SkinnedMesh | null = null;
+  if (!presence) {
+    const shellMat = createFurShellMaterial(T, kit);
+    coat = new T.SkinnedMesh(built.shell, shellMat);
+    coat.name = "vigia-pelo";
+    coat.castShadow = false;
+    coat.receiveShadow = true;
+    coat.frustumCulled = true;
+    coat.boundingSphere = new T.Sphere(new T.Vector3(0, 0.38, 0), 0.78);
+    coat.userData.dynamic = true;
+    coat.bind(skeleton, body.bindMatrix);
+    root.add(coat);
+    triangles += (built.shell.index as THREE.BufferAttribute).count / 3;
+  }
 
   // córnea (A e B: brilho molhado; C: dois pontos que acendem no escuro), presa ao osso da cabeça
   const headRest = BONES[BONE_INDEX.head].head;
@@ -104,6 +121,7 @@ export function createDog(T: typeof THREE, kit: HdKit, own: Own, degree: DogDegr
       const frame = animator.update(clampInput(degree, input, distance), dt, t);
       applyFrame(bones, frame);
       root.rotation.y = frame.heading;
+      if (coat) coat.visible = distance < COAT_NEAR;
     },
     setKey(visible) {
       built.geometry.setDrawRange(0, visible ? Infinity : built.keyRange.start);
@@ -115,6 +133,10 @@ export function createDog(T: typeof THREE, kit: HdKit, own: Own, degree: DogDegr
       skeleton.dispose();
       built.geometry.dispose();
       if (!presence) skin.dispose();
+      if (coat) {
+        (coat.material as THREE.Material).dispose();
+        built.shell.dispose();
+      }
       eyeGeo.dispose();
       lens.dispose();
     },

@@ -32,7 +32,45 @@ export type DogBody = {
   keyRange: { start: number; count: number };
   /** Centro dos olhos (esquerdo, direito) na pose de repouso: a córnea vai aí. */
   eyes: [V3, V3];
+  /** As cascas de pelo: a malha leve repetida `FUR_SHELLS` vezes, cada cópia com o seu `aShell` (0..1). */
+  shell: THREE.BufferGeometry;
 };
+
+/** Quantas cascas de pelo (cada uma é a malha leve inteira). */
+export const FUR_SHELLS = 7;
+
+function shellGeometry(T: typeof THREE, m: SculptedDog["shell"]): THREE.BufferGeometry {
+  const n = m.positions.length / 3;
+  const L = FUR_SHELLS;
+  const pos = new Float32Array(n * 3 * L);
+  const nor = new Float32Array(n * 3 * L);
+  const col = new Float32Array(n * 3 * L);
+  const fur = new Float32Array(n * 4 * L);
+  const si = new Uint16Array(n * 4 * L);
+  const sw = new Float32Array(n * 4 * L);
+  const layer = new Float32Array(n * L);
+  const idx = new Uint32Array(m.indices.length * L);
+  for (let k = 0; k < L; k++) {
+    pos.set(m.positions, k * n * 3);
+    nor.set(m.normals, k * n * 3);
+    col.set(m.colors, k * n * 3);
+    fur.set(m.fur, k * n * 4);
+    si.set(m.skinIndex, k * n * 4);
+    sw.set(m.skinWeight, k * n * 4);
+    layer.fill((k + 1) / L, k * n, (k + 1) * n);
+    for (let i = 0; i < m.indices.length; i++) idx[k * m.indices.length + i] = m.indices[i] + k * n;
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.BufferAttribute(pos, 3));
+  g.setAttribute("normal", new T.BufferAttribute(nor, 3));
+  g.setAttribute("color", new T.BufferAttribute(col, 3));
+  g.setAttribute("aFur", new T.BufferAttribute(fur, 4));
+  g.setAttribute("skinIndex", new T.BufferAttribute(si, 4));
+  g.setAttribute("skinWeight", new T.BufferAttribute(sw, 4));
+  g.setAttribute("aShell", new T.BufferAttribute(layer, 1));
+  g.setIndex(new T.BufferAttribute(idx, 1));
+  return g;
+}
 
 /* ------------------------------------------------------------------ pelagem */
 
@@ -210,9 +248,12 @@ export function buildDogBody(T: typeof THREE): DogBody {
   const wNeck = () => rigid("neck1");
   const neckAxis = norm(sub(rest("neck2"), rest("neck1")));
   const collarAt: V3 = [0, 0.555, 0.355];
-  b.tube(ringPath(collarAt, neckAxis, 0.073, 0.011, 0.004, 24), 6, wNeck, { closed: true, lateral: neckAxis, color: fixed(LEATHER) });
+  // por cima do pelo (as cascas sobem ~6 mm): o pescoço esculpido é oval, mais estreito dos lados
+  const COLLAR_R = 0.089;
+  const collarPath = ringPath(collarAt, neckAxis, COLLAR_R, 0.011, 0.0045, 32).map((sec) => ({ ...sec, c: [sec.c[0] * 0.87, sec.c[1], sec.c[2]] as V3 }));
+  b.tube(collarPath, 6, wNeck, { closed: true, lateral: neckAxis, color: fixed(LEATHER) });
   // ponto de baixo e da frente da coleira, onde pendem a plaqueta e o mosquetão
-  const low: V3 = [0, collarAt[1] - 0.073 * neckAxis[2] - 0.004, collarAt[2] + 0.073 * neckAxis[1]];
+  const low: V3 = [0, collarAt[1] - COLLAR_R * neckAxis[2] - 0.004, collarAt[2] + COLLAR_R * neckAxis[1]];
   b.tube([S(0.006, low[1] - 0.02, low[2] + 0.004, 0.013, 0.013), S(0.006, low[1] - 0.02, low[2] + 0.0062, 0.013, 0.013)], 12, wNeck, { capStart: true, capEnd: true, lateral: [1, 0, 0], color: fixed(BRASS) });
 
   // --- mosquetão e chave mestra (no fim do índice)
@@ -237,7 +278,7 @@ export function buildDogBody(T: typeof THREE): DogBody {
   const fur = new Float32Array((b.pos.length / 3) * 4);
   fur.set(sculpted.fur);
   g.setAttribute("aFur", new T.Float32BufferAttribute(fur, 4));
-  return { geometry: g, triangles: b.idx.length / 3, symmetric, keyRange: { start: keyStart, count: b.idx.length - keyStart }, eyes: sculpted.eyes };
+  return { geometry: g, triangles: b.idx.length / 3, symmetric, keyRange: { start: keyStart, count: b.idx.length - keyStart }, eyes: sculpted.eyes, shell: shellGeometry(T, sculpted.shell) };
 }
 
 /** Ossos planos (todos filhos do osso raiz), na posição de repouso; `applyFrame` os move. */
