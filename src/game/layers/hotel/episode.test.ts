@@ -106,18 +106,30 @@ describe("episódio 1 · café, cigarro, livro, fita", () => {
   it("o café anda em ordem; fora de ordem não faz nada", () => {
     expect(run([{ type: "coffee", step: "pour" }]).s.coffee).toBe("nada");
     const steps = ["kettle", "match", "stove", "sing", "grounds", "pour", "mug"] as const;
-    const { s } = run(steps.map((step) => ({ type: "coffee", step })));
+    const { s } = run([{ type: "take-lighter" }, ...steps.map((step): Ep1Action => ({ type: "coffee", step }))]);
     expect(s.coffee).toBe("caneca");
     expect(run([{ type: "coffee", step: "drink" }], s).s.coffee).toBe("bebido");
   });
 
-  it("o último cigarro: pegar não custa; acender pede fogo e não tem volta; a cena depende do lugar e do momento", () => {
+  it("o fogareiro acende com o isqueiro: sem ele, a chaleira espera", () => {
+    const sem = run([{ type: "coffee", step: "kettle" }, { type: "coffee", step: "match" }]);
+    expect(sem.s.coffee).toBe("chaleira");
+    expect(sem.effects).toContainEqual({ type: "say", text: "Precisa de fogo." });
+    const com = run([{ type: "take-lighter" }, { type: "coffee", step: "kettle" }, { type: "coffee", step: "match" }]);
+    expect(com.s.coffee).toBe("fosforo");
+  });
+
+  it("o último cigarro: o maço no casaco e o isqueiro na copa; acender pede os dois e não tem volta", () => {
     let { s } = run([{ type: "take-pack" }]);
     expect(s.pack).toBe("mao");
     const noFire = run([{ type: "light", where: "varanda" }], s);
     expect(noFire.s.pack).toBe("mao");
     expect(noFire.effects).toContainEqual({ type: "say", text: "Precisa de fogo." });
-    s = run([{ type: "coffee", step: "kettle" }, { type: "coffee", step: "match" }], s).s;
+    const taken = run([{ type: "take-lighter" }], s);
+    expect(taken.s.lighter).toBe(true);
+    expect(taken.effects).toContainEqual({ type: "item", add: "isqueiro" });
+    expect(run([{ type: "take-lighter" }], taken.s).effects).toEqual([]);
+    s = taken.s;
     const lit = run([{ type: "light", where: "varanda" }], s);
     expect(lit.s.pack).toBe("aceso");
     expect(lit.effects).toContainEqual({ type: "cigarette", where: "varanda", rain: false, coffee: false, dog: false });
@@ -125,11 +137,14 @@ describe("episódio 1 · café, cigarro, livro, fita", () => {
     expect(run([{ type: "take-pack" }], lit.s).s.pack).toBe("aceso");
   });
 
-  it("os fósforos da copa são o fogo: acender por eles não precisa do café; sem maço na mão não acende", () => {
-    expect(run([{ type: "light", where: "copa", fire: true }]).s.pack).toBe("casaco");
-    const { s, effects } = run([{ type: "take-pack" }, { type: "light", where: "copa", fire: true }]);
-    expect(s.pack).toBe("aceso");
-    expect(effects).toContainEqual({ type: "cigarette", where: "copa", rain: false, coffee: false, dog: false });
+  it("sem o maço na mão o isqueiro não acende nada", () => {
+    expect(run([{ type: "take-lighter" }, { type: "light", where: "varanda" }]).s.pack).toBe("casaco");
+  });
+
+  it("o retrato se apaga e se refaz (o livro aceita assinar de novo)", () => {
+    const { s } = run([{ type: "write-name", name: "Lain" }, { type: "draw-face" }, { type: "erase-face" }]);
+    expect(s.face).toBe(false);
+    expect(run([{ type: "write-name", name: "Lain C." }, { type: "draw-face" }], s).s).toMatchObject({ name: "Lain C.", face: true });
   });
 
   it("escrever o nome muda a reserva (Observador); o rosto fica marcado", () => {

@@ -175,7 +175,7 @@ export default function Reader({
           ))}
         </div>
       </div>
-      {doc.form?.kind === "guestbook" && <GuestbookForm name={doc.form.name} sign={doc.form.sign} />}
+      {doc.form?.kind === "guestbook" && <GuestbookForm name={doc.form.name} face={doc.form.face ?? null} sign={doc.form.sign} />}
       <div data-reader-acts>
         {doc.actions?.map((a) => (
           <button

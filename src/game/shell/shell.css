@@ -647,7 +647,8 @@
   touch-action: none;
 }
 
-[data-guestbook-sign] {
+[data-guestbook-sign],
+[data-guestbook-erase] {
   min-height: var(--tap-min);
   padding: 0 var(--space-sm);
   border: var(--frame-w) solid var(--linha);
@@ -656,6 +657,17 @@
   font: inherit;
   text-transform: uppercase;
   letter-spacing: 0.08em;
+}
+
+[data-guestbook-erase] {
+  background: transparent;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+[data-guestbook-sign]:disabled,
+[data-guestbook-erase]:disabled {
+  opacity: 0.45;
 }
 
 [data-reader-acts] {

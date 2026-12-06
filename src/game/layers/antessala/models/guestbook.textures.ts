@@ -27,7 +27,8 @@ function serifFamily(): string {
 
 const INKS = ["#1d2b4f", "#241d18", "#2a2418", "#1b3340"] as const;
 
-export type GuestRow = { name: string; time: string };
+/** Uma linha do livro: o nome, a hora (ou o quarto) e, se houver, o retrato desenhado (vai na coluna da direita). */
+export type GuestRow = { name: string; time: string; face?: CanvasImageSource | null; ink?: string };
 
 /** O espelho: `rows` na ordem (as 8 primeiras na página da esquerda, as 8 seguintes na da direita). */
 export function drawGuestbookSpread(head: GuestRow, rows: readonly GuestRow[]): Draw {
@@ -79,9 +80,20 @@ export function drawGuestbookSpread(head: GuestRow, rows: readonly GuestRow[]): 
       const k = n % SPREAD.rows;
       const x0 = p * page;
       const y = SPREAD.top + (k + 1) * SPREAD.pitch - 7;
-      const hand: Pen = { ...pen, size: 7.2 + r() * 2, ink: INKS[(n * 5 + 1) % INKS.length] };
+      const hand: Pen = { ...pen, size: 7.2 + r() * 2, ink: row.ink ?? INKS[(n * 5 + 1) % INKS.length] };
       handwrite(g, row.name, x0 + 22, y, hand, { slope: (r() - 0.5) * 0.016 });
       handwrite(g, row.time, x0 + page * 0.62 + 8, y, hand, { slope: (r() - 0.5) * 0.016 });
+      if (row.face) {
+        // o retrato da pessoa, a lápis, no canto da linha (o desenho dela, multiplicado no papel)
+        const fh = SPREAD.pitch * 0.92;
+        const fw = fh * 0.8;
+        const fx = x0 + page * 0.62 + 24;
+        g.save();
+        g.globalCompositeOperation = "multiply";
+        g.globalAlpha = 0.9;
+        g.drawImage(row.face, fx, y - fh + 4, fw, fh);
+        g.restore();
+      }
     });
     g.restore();
     // calha (sombra funda no meio) e bordas: o papel escurece onde dobra e onde é pego

@@ -9,7 +9,7 @@ import type { Ep1Action } from "./episode";
 import { debugEnabled } from "../../runtime/debug";
 import { createDogRig } from "./dogRig";
 import { CLOCK_TALL } from "./pieces/walls";
-import { createHotelPlay, docs } from "./play";
+import { createHotelPlay, docs, readClose } from "./play";
 import { buildBus } from "./pieces/bus";
 import { createPrologue } from "./prologue";
 import { ARRIVAL_FLAG, BUS_DOCS, clockTime, fechoDoc, PROLOGUE_FLAG } from "./story";
@@ -66,6 +66,7 @@ export const hotelLayer: Layer = {
         cigarette: (o) => cigaretteScene(o),
       },
       dogRig,
+      { root },
     );
     // o ônibus do prólogo (longe da casa, luz em tempo real só enquanto se está nele)
     const bus = buildBus(maker, ctx.hd.kit);
@@ -84,6 +85,11 @@ export const hotelLayer: Layer = {
         if (place === "varanda") play.prologueClock(false);
         ctx.travel?.(place);
       },
+      // descer do ônibus andando pelo corredor; chegou (ou desistiu), o fade da porta começa
+      walk: (place) => {
+        if (!ctx.walk) return prologue.atDoor();
+        void ctx.walk(place).then(() => prologue.atDoor());
+      },
       sfx: (n) => ctx.audio.sfx(n),
       lamp: (v) => (lamp = v),
       bark: () => {
@@ -96,10 +102,14 @@ export const hotelLayer: Layer = {
         ctx.save.patch({ flags: { ...s.flags, [PROLOGUE_FLAG]: true } });
       },
     });
-    const busRead = (doc: Doc): InteractiveObject["act"] => (api) => api.read(doc);
+    // a carta e o mapa se leem de perto (a câmera vai até o papel; E abre o leitor limpo); lidos os dois, a ponte vem logo
+    const busRead = (id: "carta" | "mapa", root: THREE.Object3D, doc: Doc): InteractiveObject["act"] => (api) => {
+      prologue.read(id);
+      readClose(api, ctx.three, ctx.camera, { id, root, label: doc.title, lift: 0.3, back: 0.1, doc: () => doc });
+    };
     play.objects.push(
-      { id: "carta", place: "onibus-banco", roots: [bus.letter], material: "papel", verb: () => "ler a carta", enabled: () => prologue.stage() === "onibus", act: busRead(BUS_DOCS.carta) },
-      { id: "mapa", place: "onibus-banco", roots: [bus.map], material: "papel", verb: () => "abrir o mapa", enabled: () => prologue.stage() === "onibus", act: busRead(BUS_DOCS.mapa) },
+      { id: "carta", place: "onibus-banco", roots: [bus.letter], material: "papel", verb: () => "ler a carta", enabled: () => prologue.stage() === "onibus", act: busRead("carta", bus.letter, BUS_DOCS.carta) },
+      { id: "mapa", place: "onibus-banco", roots: [bus.map], material: "papel", verb: () => "abrir o mapa", enabled: () => prologue.stage() === "onibus", act: busRead("mapa", bus.map, BUS_DOCS.mapa) },
       {
         id: "cordinha",
         place: "onibus-banco",
@@ -115,7 +125,7 @@ export const hotelLayer: Layer = {
     // café, o Vigia confiando) baixa o resto do mundo por um tempo e ele deita encostado na cadeira
     let hushFor = 0;
     function cigaretteScene(o: { where: "portaria" | "copa" | "varanda"; rain: boolean; coffee: boolean; dog: boolean }) {
-      const lines: string[] = ["[o fósforo risca; a brasa acende]"];
+      const lines: string[] = ["[a chama do isqueiro; a brasa acende]"];
       if (o.where === "varanda") lines.push(o.rain ? "[a chuva no telhado da varanda]" : "[o vale escuro; as cigarras]");
       else if (o.where === "copa") lines.push("[a fumaça sobe reta na luz da copa]");
       else lines.push("[a fumaça sobe reta na luz do balcão]");
@@ -130,6 +140,8 @@ export const hotelLayer: Layer = {
     // pular o prólogo (spec §4: as cenas se pulam): segurar Enter por um segundo, sem rótulo
     let enterHeld = -1;
     const onKey = (e: KeyboardEvent) => {
+      // o isqueiro (sentado na varanda): cada E é uma riscada da pedra
+      if (e.code === "KeyE" && e.type === "keydown" && !e.repeat && play.lighterArmed()) return play.strike();
       if (e.code !== "Enter" && e.code !== "NumpadEnter") return;
       if (e.type === "keydown" && !e.repeat && (prologue.stage() !== "jogo" || arrival >= 0)) enterHeld = 0;
       if (e.type === "keyup") enterHeld = -1;
@@ -208,6 +220,12 @@ export const hotelLayer: Layer = {
           }
         }
         prologue.update(dt);
+        // a condução: no ônibus o halo chama a carta, o mapa e a cordinha; no hotel, o próximo ponto do episódio
+        const beat = prologue.busBeat();
+        play.guide({
+          on: prologue.stage() === "jogo" && arrival < 0 && ending < 0,
+          target: prologue.stage() === "onibus" ? (beat === "carta" ? bus.letter : beat === "mapa" ? bus.map : beat === "cordinha" ? bus.cordHit : null) : undefined,
+        });
         if (arrival >= 0) {
           const before = arrival;
           arrival += dt;
@@ -255,6 +273,7 @@ export const hotelLayer: Layer = {
       dispose() {
         ctx.hd?.fog?.(null);
         ctx.hd?.env?.(null);
+        play.dispose();
         dogRig?.dispose();
         root.removeFromParent();
       },

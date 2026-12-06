@@ -77,6 +77,12 @@ describe("o Vigia: cérebro (máquina de estados pura)", () => {
     expect(tick(b2, 30, { trust: 1 }).out.look).not.toBe("fact");
   });
 
+  it("a tigela é dele: chamado para ela, vai até a varanda mesmo sem confiar (condução depois da chuva)", () => {
+    const brain = createDogBrain();
+    expect(brain.call("tigela", 0)).toBe(true);
+    expect(tick(brain, 2, { trust: 0 }).out).toMatchObject({ target: FACT_PLACE.tigela, look: "fact" });
+  });
+
   it("o latido é um pulso de um passo só", () => {
     const brain = createDogBrain();
     brain.bark();

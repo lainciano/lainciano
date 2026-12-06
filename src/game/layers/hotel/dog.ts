@@ -138,10 +138,13 @@ export function createDogBrain() {
 
   return {
     step,
-    /** "Chamar" (emenda 2). Devolve se ele vai até lá (com confiança) ou só olha. */
+    /**
+     * "Chamar" (emenda 2). Devolve se ele vai até lá (com confiança) ou só olha. A tigela é dele: depois da chuva ele vai
+     * até ela mesmo sem confiar (a condução de 06/12: o Vigia anda até a varanda e mostra a próxima coisa).
+     */
     call(fact: string, trust: number): boolean {
       const place = FACT_PLACE[fact] ?? "";
-      const goes = trust >= 1 && place !== "";
+      const goes = (trust >= 1 || fact === "tigela") && place !== "";
       pointing = { place: goes ? place : "", left: T.point };
       return goes;
     },
