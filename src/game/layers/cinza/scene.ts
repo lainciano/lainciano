@@ -129,13 +129,26 @@ const onTable = (dx: number, dz: number) => ({ x: TABLE_CENTER.x + dx, z: TABLE_
  * fixa assada); mesa, bilhete, caderno, armário e porta (interativos) e a luminária (balança) ficam soltos, só com os
  * grupos do mesmo material juntados (`compactMaterialGroups`).
  */
-export async function buildCinzaScene(m: Maker, root: THREE.Group, step: () => Promise<void>): Promise<CinzaScene> {
-  const batch = createStaticBatch(m.T, m.own, { material: (mat) => m.kit.baked(mat), bake: CINZA_BAKE, name: "cinza-lote" });
+/** Alta fidelidade (T0): materiais novos do piso e das paredes; sem as luzes do three (a luz vem assada). */
+export type CinzaHdHooks = { floor: THREE.Material; wall: THREE.Material };
+
+export async function buildCinzaScene(m: Maker, root: THREE.Group, step: () => Promise<void>, hd?: CinzaHdHooks): Promise<CinzaScene> {
+  const batch = createStaticBatch(
+    m.T,
+    m.own,
+    hd
+      ? { material: (mat) => m.kit.baked(mat), name: "cinza-lote", nameOf: (key) => `cinza:lote:${key}` }
+      : { material: (mat) => m.kit.baked(mat), bake: CINZA_BAKE, name: "cinza-lote" },
+  );
   const floor = buildFloor(m, root, CINZA_ROOM);
+  if (hd) floor.mesh.material = Array.isArray(floor.mesh.material) ? floor.mesh.material.map(() => hd.floor) : hd.floor;
   batch.add(floor.mesh);
   if (floor.wear) batch.add(floor.wear);
   await step();
-  for (const wall of buildWalls(m, root, CINZA_ROOM)) batch.add(wall);
+  for (const wall of buildWalls(m, root, CINZA_ROOM)) {
+    if (hd) wall.material = hd.wall;
+    batch.add(wall);
+  }
   batch.add(buildCeiling(m, root, CINZA_ROOM));
   for (const piece of buildSkirting(m, root, CINZA_ROOM)) batch.add(piece);
   await step();
@@ -174,7 +187,8 @@ export async function buildCinzaScene(m: Maker, root: THREE.Group, step: () => P
   const { pivot, bulbY } = buildLamp(m, LAMP.x, ROOM.h, LAMP.z, LAMP.bulbY);
   pivot.userData.dynamic = true;
   root.add(pivot);
-  const lamp = buildLights(m, root, pivot, bulbY);
+  // Na alta fidelidade a lâmpada não é luz do three: a luz dela vem assada (`hd.ts`); o objeto fica para o `update`.
+  const lamp = hd ? m.own(new m.T.SpotLight(0xffffff, 0)) : buildLights(m, root, pivot, bulbY);
   batch.build(root);
   compactMaterialGroups(m.T, root);
   return { lamp, lampPivot: pivot, table, note, notebook, wardrobe, door, rug };

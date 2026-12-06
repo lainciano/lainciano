@@ -24,7 +24,20 @@ try {
   /* sem `ss`: segue */
 }
 
-const server = spawn("pnpm", ["exec", "next", "dev", "-p", String(PORT)], { stdio: ["ignore", "pipe", "inherit"], detached: true });
+// O Next 16 não sobe um segundo `next dev` na mesma pasta: se já houver um, usa o endereço dele.
+const server = spawn("pnpm", ["exec", "next", "dev", "-p", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], detached: true });
+let base = `http://localhost:${PORT}`;
+const reuse = new Promise((resolve) => {
+  let text = "";
+  const read = (chunk) => {
+    text += chunk.toString();
+    const m = /Another next dev server is already running[\s\S]*?Local:\s*(http:\/\/\S+)/.exec(text);
+    if (m) resolve(m[1]);
+  };
+  server.stdout.on("data", read);
+  server.stderr.on("data", read);
+  server.on("exit", () => resolve(null));
+});
 const stop = () => {
   try {
     process.kill(-server.pid, "SIGTERM");
@@ -34,7 +47,11 @@ const stop = () => {
 };
 process.on("exit", stop);
 
-const base = `http://localhost:${PORT}`;
+const other = await Promise.race([reuse, new Promise((r) => setTimeout(() => r(null), 8000))]);
+if (other) {
+  base = other;
+  console.log(`usando o next dev que já está no ar: ${base}`);
+}
 for (let i = 0; i < 240; i++) {
   try {
     if ((await fetch(base)).ok) break;

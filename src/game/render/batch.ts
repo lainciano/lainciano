@@ -60,6 +60,8 @@ export type StaticBatchOptions = {
   bake?: BakeOptions;
   /** Prefixo do nome das malhas do lote (debug). */
   name?: string;
+  /** Nome a partir da chave do balde (única e estável): a alta fidelidade casa a luz assada por ele. */
+  nameOf?(key: string): string;
 };
 
 export type StaticBatch = {
@@ -129,12 +131,12 @@ export function createStaticBatch(three: typeof THREE, own: Own, opts: StaticBat
       }
       let triangles = 0;
       let count = 0;
-      for (const bucket of buckets.values()) {
+      for (const [key, bucket] of buckets) {
         const merged = own(mergeGeometries(three, bucket.parts));
         const material = opts.material ? opts.material(bucket.material) : bucket.material;
         if (material.userData.bakedLight === true && opts.bake) bakeVertexLight(three, merged, opts.bake);
         const mesh = new three.Mesh(merged, material);
-        mesh.name = `${opts.name ?? "lote"}:${bucket.label || count}`;
+        mesh.name = opts.nameOf ? opts.nameOf(key) : `${opts.name ?? "lote"}:${bucket.label || count}`;
         mesh.castShadow = bucket.cast;
         mesh.receiveShadow = bucket.recv;
         mesh.renderOrder = bucket.order;

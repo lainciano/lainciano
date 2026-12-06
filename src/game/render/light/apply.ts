@@ -6,6 +6,9 @@ import type { Rgb } from "./spec";
 /** Luz plana de quem não tem pedaço válido: cinza escuro no grupo A, nada em B e nos secundários. */
 export const FLAT_LIGHT: Rgb = [0.18, 0.18, 0.18];
 
+/** Chave que casa a malha com o pedaço do arquivo: `userData.lightKey` (posta pela camada) ou o nome. */
+export const lightKey = (mesh: THREE.Object3D): string => (mesh.userData.lightKey as string | undefined) ?? mesh.name;
+
 export type ApplyOutcome = { applied: string[]; flat: { name: string; reason: "ausente" | "hash" | "contagem" }[] };
 
 function flatData(count: number): Uint8Array {
@@ -38,17 +41,18 @@ export function applyLight(three: typeof THREE, meshes: readonly THREE.Mesh[], f
   for (const mesh of meshes) {
     const geo = mesh.geometry;
     const count = geo.attributes.position.count;
-    const chunk = byName.get(mesh.name);
+    const key = lightKey(mesh);
+    const chunk = byName.get(key);
     let reason: ApplyOutcome["flat"][number]["reason"] | null = null;
     if (!chunk) reason = "ausente";
     else if (chunk.vertexCount !== count) reason = "contagem";
     else if (opts.checkHash && geometryHash(geo.attributes.position.array, geo.attributes.normal.array) !== chunk.hash) reason = "hash";
     if (reason || !chunk) {
       attach(three, geo, flatData(count));
-      out.flat.push({ name: mesh.name, reason: reason ?? "ausente" });
+      out.flat.push({ name: key, reason: reason ?? "ausente" });
     } else {
       attach(three, geo, chunk.data);
-      out.applied.push(mesh.name);
+      out.applied.push(key);
     }
   }
   return out;

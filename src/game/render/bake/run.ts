@@ -1,7 +1,8 @@
 import type * as THREE from "three";
+import { lightKey } from "../light/apply";
 import { writeLight } from "../light/format";
 import type { RoomLight } from "../light/spec";
-import { collectGeometry, collectReceivers, packChunk, serializeLight } from "./collect";
+import { collectGeometry, collectReceivers, packChunk, serializeLight, smoothReceivers } from "./collect";
 import type { TraceResult } from "./tracer";
 
 /**
@@ -13,9 +14,10 @@ import type { TraceResult } from "./tracer";
 
 export const BAKE_SENTINEL = "__CRIPTA_ASSADOR__";
 export type BakeQuality = "rascunho" | "final";
-export const BAKE_QUALITY: Record<BakeQuality, { samples: number; bounces: number }> = {
-  rascunho: { samples: 64, bounces: 4 },
-  final: { samples: 1024, bounces: 8 },
+/** `smooth` = raio da coleta final (m): média entre vizinhos de mesma orientação, tira o ruído da indireta. */
+export const BAKE_QUALITY: Record<BakeQuality, { samples: number; bounces: number; smooth: number }> = {
+  rascunho: { samples: 64, bounces: 4, smooth: 0.22 },
+  final: { samples: 1024, bounces: 8, smooth: 0.14 },
 };
 export type BakeReport = { sentinel: string; room: string; quality: BakeQuality; vertices: number; triangles: number; seconds: number; bytes: number; workers: number; flatChunks: number };
 export type BakeSource = { spec: RoomLight; meshes(): THREE.Mesh[]; occluders?(): THREE.Mesh[] };
@@ -79,15 +81,16 @@ export async function runBake(light: BakeSource, quality: BakeQuality, onProgres
     for (const w of workers) w.terminate();
   }
 
+  const clean = smoothReceivers(positions, normals, all, q.smooth);
   const chunks = meshes.map((m, i) => {
     const n = recs[i].positions.length / 3;
     const o = offsets[i];
     const slice: TraceResult = {
-      A: all.A.subarray(o * 3, (o + n) * 3),
-      B: all.B.subarray(o * 3, (o + n) * 3),
-      dirA: all.dirA.subarray(o * 3, (o + n) * 3),
-      dirB: all.dirB.subarray(o * 3, (o + n) * 3),
-      S: all.S.subarray(o * 4, (o + n) * 4),
+      A: clean.A.subarray(o * 3, (o + n) * 3),
+      B: clean.B.subarray(o * 3, (o + n) * 3),
+      dirA: clean.dirA.subarray(o * 3, (o + n) * 3),
+      dirB: clean.dirB.subarray(o * 3, (o + n) * 3),
+      S: clean.S.subarray(o * 4, (o + n) * 4),
     };
     return packChunk(m, slice, light.spec);
   });
@@ -104,7 +107,7 @@ export async function runBake(light: BakeSource, quality: BakeQuality, onProgres
       seconds: Math.round((performance.now() - t0) / 100) / 10,
       bytes: bytes.length,
       workers: workers.length,
-      flatChunks: meshes.filter((m) => !m.name).length,
+      flatChunks: meshes.filter((m) => !lightKey(m)).length,
     },
   };
 }

@@ -1,10 +1,14 @@
 import type * as THREE from "three";
 import type { Box2 } from "../../world/collision";
-import type { ActApi, Doc, InteractiveObject, Layer, LayerInstance, LayerPuzzle } from "../types";
+import type { ActApi, Doc, GameCtx, InteractiveObject, Layer, LayerInstance, LayerPuzzle, Own } from "../types";
+import { debugEnabled } from "../../runtime/debug";
 import { createMaker, DOOR_HINGE, DOOR_LEAK } from "./models";
 import { CINZA_GRAPH, DOOR_FLAG, FURNITURE_COLLIDERS, RUG, WALL_COLLIDERS } from "./places";
 import { cinzaPatch, cinzaPuzzle, cinzaSteps, doorHold, DOOR_TARGET, KEY_ITEM, readCinza, type CinzaAction } from "./puzzle";
-import { buildCinzaScene } from "./scene";
+import { buildCinzaScene, type CinzaScene } from "./scene";
+import { applyLight } from "../../render/light/apply";
+import { buildMug, CINZA_LIGHT, nameStatic, paintedSurface, PLASTER_REPEAT, receivesBaked } from "./hd";
+import { paintEnamel, paintGranilite, paintPlaster } from "./hd.textures";
 import { systemReducedMotion } from "../../runtime/motion";
 
 /**
@@ -71,7 +75,21 @@ export const cinzaLayer: Layer = {
       signal.throwIfAborted();
     };
     await step();
-    const built = await buildCinzaScene(maker, root, step);
+    const hd = ctx.hd;
+    let built: CinzaScene;
+    let light: LayerInstance["light"];
+    if (hd) {
+      const floorSet = paintGranilite(1024);
+      await step();
+      const wallSet = paintPlaster(1024);
+      await step();
+      built = await buildCinzaScene(maker, root, step, {
+        floor: paintedSurface(hd.kit, "cinza:granilite", floorSet, 1024),
+        wall: paintedSurface(hd.kit, "cinza:reboco", wallSet, 1024, PLASTER_REPEAT),
+      });
+      root.add(buildMug(maker, hd.kit, paintEnamel(512)));
+      light = await lightUp(ctx.three, hd, root, own, signal);
+    } else built = await buildCinzaScene(maker, root, step);
     signal.throwIfAborted();
 
     const speak = (api: Pick<ActApi, "say">, text: string) => api.say({ text, kind: "speech" });
@@ -178,6 +196,7 @@ export const cinzaLayer: Layer = {
       hint: () => dispatch({ save: ctx.save, say: ctx.say, sfx: (name) => ctx.audio.sfx(name) }, { type: "hint" }),
     };
     const instance: LayerInstance = {
+      light,
       places: CINZA_GRAPH,
       // a sala de prova do motor liga as três mecânicas (controles R25)
       moves: { crouch: true, peek: true, flash: true },
@@ -201,6 +220,8 @@ export const cinzaLayer: Layer = {
           hinge.updateMatrixWorld(true);
           if (swing.t >= 1) swing = null;
         }
+        // Na alta fidelidade a luz da lâmpada está assada: ela não balança nem respira (limite conhecido do T0).
+        if (hd) return;
         const amp = reduced() ? 0.2 : 1;
         lampPivot.rotation.z = Math.sin(t * 0.8) * 0.035 * amp;
         lampPivot.rotation.x = Math.sin(t * 0.55 + 1) * 0.025 * amp;
@@ -216,6 +237,50 @@ export const cinzaLayer: Layer = {
     return instance;
   },
 };
+
+/** URL da luz assada da sala (`pnpm game:bake cinza`). */
+export const CINZA_LIGHT_URL = "/game/cinza/sala.light.bin";
+
+/**
+ * Alta fidelidade: tudo o que é estático recebe luz assada (as peças soltas também, menos instâncias e esqueletos), cada
+ * malha ganha a chave de luz estável, e o `.light.bin` é baixado e aplicado já no `load` (o `enter` é síncrono). Malha sem
+ * pedaço válido fica com luz plana: lança em desenvolvimento (salvo ao assar) e avisa no console em produção.
+ */
+async function lightUp(
+  three: typeof THREE,
+  hd: NonNullable<GameCtx["hd"]>,
+  root: THREE.Group,
+  own: Own,
+  signal: AbortSignal,
+): Promise<NonNullable<LayerInstance["light"]>> {
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh || (mesh as THREE.InstancedMesh).isInstancedMesh || (mesh as THREE.SkinnedMesh).isSkinnedMesh) return;
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => hd.kit.baked(m)) : hd.kit.baked(mesh.material);
+  });
+  nameStatic(root, "cinza", (g) => own(g.clone()));
+  const meshes = () => {
+    const list: THREE.Mesh[] = [];
+    root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh && !(mesh as THREE.InstancedMesh).isInstancedMesh && receivesBaked(mesh)) list.push(mesh);
+    });
+    return list;
+  };
+  const search = typeof window === "undefined" ? "" : window.location.search;
+  const baking = process.env.NODE_ENV !== "production" && /[?&]assar=/.test(search);
+  const file = await hd.loadLight(CINZA_LIGHT_URL, signal);
+  // Prova do caminho de falha (`&luz=velha`, só com debug): finge que a geometria mudou depois do assado.
+  const stale = debugEnabled(search) && /[?&]luz=velha/.test(search);
+  if (stale && file?.chunks[0]) file.chunks[0] = { ...file.chunks[0], hash: (file.chunks[0].hash + 1) >>> 0 };
+  const outcome = applyLight(three, meshes(), file, { checkHash: process.env.NODE_ENV !== "production" || stale });
+  if (outcome.flat.length > 0 && !baking) {
+    const msg = `[jogo] luz assada da sala cinza: ${outcome.flat.length} malha(s) com luz plana (${outcome.flat[0].name}: ${outcome.flat[0].reason}); rode \`pnpm game:bake cinza\``;
+    if (process.env.NODE_ENV !== "production") throw new Error(msg);
+    console.error(msg);
+  }
+  return { spec: CINZA_LIGHT, meshes };
+}
 
 /** Ponto do objeto (Ruling 4): centro XZ da caixa que envolve os `roots`. */
 export function objectPoint(three: typeof THREE, roots: readonly THREE.Object3D[]): { x: number; z: number } {

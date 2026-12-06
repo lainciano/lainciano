@@ -83,3 +83,53 @@ describe("luz para o worker", () => {
     }
   });
 });
+
+describe("coleta final (média entre vizinhos)", () => {
+  it("reduz o ruído entre vizinhos de mesma normal, não mistura normais opostas nem pontos longe", async () => {
+    const { smoothReceivers } = await import("./collect");
+    const { mulberry } = await import("../paint");
+    const rnd = mulberry(3);
+    const pts: number[] = [];
+    const nor: number[] = [];
+    for (let x = 0; x < 10; x++)
+      for (let z = 0; z < 10; z++) {
+        pts.push(x * 0.05, 0, z * 0.05);
+        nor.push(0, 1, 0);
+      }
+    pts.push(0.2, 0.001, 0.2, 9, 0, 9);
+    nor.push(0, -1, 0, 0, 1, 0);
+    const n = pts.length / 3;
+    const r: TraceResult = { A: new Float32Array(n * 3), B: new Float32Array(n * 3), dirA: new Float32Array(n * 3), dirB: new Float32Array(n * 3), S: new Float32Array(n * 4) };
+    for (let i = 0; i < 100; i++) r.A[i * 3] = 1 + (rnd() - 0.5);
+    r.A[100 * 3] = 50;
+    r.A[101 * 3] = 7;
+    const sd = (a: ArrayLike<number>) => {
+      let m = 0;
+      for (let i = 0; i < 100; i++) m += a[i * 3] / 100;
+      let v = 0;
+      for (let i = 0; i < 100; i++) v += (a[i * 3] - m) ** 2 / 100;
+      return Math.sqrt(v);
+    };
+    const out = smoothReceivers(new Float32Array(pts), new Float32Array(nor), r, 0.15);
+    expect(sd(out.A)).toBeLessThan(sd(r.A) / 2);
+    expect(out.A[100 * 3]).toBe(50);
+    expect(out.A[101 * 3]).toBe(7);
+    expect(Math.max(...Array.from({ length: 100 }, (_, i) => out.A[i * 3]))).toBeLessThan(2);
+  });
+});
+
+describe("albedo de material com textura", () => {
+  it("usa a média da textura (sRGB convertido para linear) vezes a cor, com teto de 0,9", async () => {
+    const { albedoOf } = await import("./collect");
+    const tex = new THREE.Texture();
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.userData.mean = [128 / 255, 128 / 255, 128 / 255];
+    const m = new THREE.MeshStandardMaterial({ map: tex });
+    const a = albedoOf(m);
+    expect(a[0]).toBeCloseTo(0.2158, 3);
+    const raw = new THREE.Texture();
+    raw.userData.mean = [1, 1, 1];
+    expect(albedoOf(new THREE.MeshStandardMaterial({ map: raw }))[0]).toBe(0.9);
+    expect(albedoOf(new THREE.MeshStandardMaterial({ color: 0x000000 }))[0]).toBe(0);
+  });
+});
