@@ -27,7 +27,7 @@ export type ReaderClose = {
 
 export type ReaderFlow = {
   /** Abre o documento. `false` se já há um leitor aberto ou a pilha está cheia. Lança (sem empilhar nada) se `returnTo` não bate com a pilha. */
-  open(doc: Doc, opts?: { returnTo?: PanelMode }): boolean;
+  open(doc: Doc, opts?: { returnTo?: PanelMode; clean?: boolean }): boolean;
   close(): ReaderClose;
   /** R: alterna papel e texto limpo. */
   toggle(): void;
@@ -46,7 +46,8 @@ export function createReaderFlow(stack: PanelStack, sync: () => void, ui: Reader
       if (returnTo && stack.top()?.mode !== returnTo) {
         throw new Error(`o leitor pediu voltar ao ${returnTo === "phone" ? "celular" : returnTo}, que não está aberto`);
       }
-      const view: ReaderView = returnTo ? { doc, clean: false, returnTo } : { doc, clean: false };
+      const clean = opts?.clean === true;
+      const view: ReaderView = returnTo ? { doc, clean, returnTo } : { doc, clean };
       try {
         if (!openPanel(stack, returnTo ? { mode: "read", id: doc.id, returnTo } : { mode: "read", id: doc.id }, sync, () => ui.reader(view))) return false;
       } catch (error) {

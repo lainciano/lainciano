@@ -278,9 +278,12 @@ export function bindInput(target: HTMLElement, onAction: (a: Action) => void, op
   on(doc, "pointermove", (ev) => {
     const e = ev as PointerEvent;
     if (lock.locked() && (ev as PointerEvent).pointerType !== "touch") {
-      if (mode() === "walk" && (e.movementX || e.movementY)) onAction({ type: "look", dx: e.movementX, dy: e.movementY });
+      // no close de leitura (06/12) o mouse travado passeia o olhar pela página
+      if ((mode() === "walk" || mode() === "focus") && (e.movementX || e.movementY)) onAction({ type: "look", dx: e.movementX, dy: e.movementY });
       return;
     }
+    // mouse solto no close de leitura: passar o ponteiro (sem botão) já passeia o olhar, como no protótipo
+    if (mode() === "focus" && e.pointerType === "mouse" && e.buttons === 0 && (e.movementX || e.movementY)) onAction({ type: "look", dx: e.movementX, dy: e.movementY });
     gestures.move(e);
   });
 
@@ -302,7 +305,7 @@ export function bindInput(target: HTMLElement, onAction: (a: Action) => void, op
     "wheel",
     (ev) => {
       sync();
-      if (mode() !== "examine") return;
+      if (mode() !== "examine" && mode() !== "focus") return;
       const delta = (ev as WheelEvent).deltaY;
       if (delta === 0) return;
       ev.preventDefault();

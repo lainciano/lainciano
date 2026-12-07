@@ -32,6 +32,12 @@ export const FOCUS = {
   fillMapped: 0.5,
   /** Arrasto para baixo que fecha o painel no toque (px; R15 de controles). */
   swipeClose: 80,
+  /** Leitura em close (06/12): px de mouse que levam o olhar de um lado ao outro da página. */
+  lookSpan: 700,
+  /** Suavização do olhar e da aproximação (1/s). */
+  lookEase: 7,
+  /** Cada clique da roda aproxima esta fração da distância. */
+  zoomStep: 0.12,
 } as const;
 
 /** Como voltar (dito na 1ª abertura): teclado e mouse, ou toque. */
@@ -75,6 +81,12 @@ export type Focus = {
   press(ndcX: number, ndcY: number): boolean;
   /** Toque sem arrastar: foca e, se a peça é de `tap`, age. */
   tap(ndcX: number, ndcY: number): void;
+  /** Leitura em close: movimento do mouse (px) passeia o olhar pela página. */
+  look(dx: number, dy: number): void;
+  /** Leitura em close: a roda aproxima (sinal da roda: negativo aproxima). */
+  zoom(delta: number): void;
+  /** R no close de leitura: a versão em texto. */
+  text(): void;
   update(dt: number): void;
   state(): FocusState;
   dispose(): void;
@@ -88,6 +100,34 @@ const angDiff = (a: number, b: number) => {
   if (d <= -Math.PI) d += Math.PI * 2;
   return d;
 };
+
+/**
+ * Pose do close de leitura com o olhar deslocado (pura): `pan` em metros ao longo da direita e do alto de quem olha,
+ * `zoom` a fração da distância andada na direção da página. O alvo anda junto: o olho passeia paralelo à página.
+ */
+export function readingPose(position: readonly [number, number, number], target: readonly [number, number, number], pan: { x: number; y: number }, zoom: number): CameraPose {
+  const fx = target[0] - position[0];
+  const fy = target[1] - position[1];
+  const fz = target[2] - position[2];
+  const fl = Math.hypot(fx, fy, fz) || 1;
+  const [dx, dy, dz] = [fx / fl, fy / fl, fz / fl];
+  // direita = frente × alto do mundo; olhando reto para baixo, a direita do mundo
+  let rx = -dz;
+  let rz = dx;
+  const rl = Math.hypot(rx, rz);
+  if (rl < 1e-4) [rx, rz] = [1, 0];
+  else [rx, rz] = [rx / rl, rz / rl];
+  // alto da tela = direita × frente
+  const ux = -rz * dy;
+  const uy = rz * dx - rx * dz;
+  const uz = rx * dy;
+  const ox = rx * pan.x + ux * pan.y;
+  const oy = uy * pan.y;
+  const oz = rz * pan.x + uz * pan.y;
+  const p: [number, number, number] = [position[0] + ox + fx * zoom, position[1] + oy + fy * zoom, position[2] + oz + fz * zoom];
+  const t: [number, number, number] = [target[0] + ox, target[1] + oy, target[2] + oz];
+  return poseLookingAt(p, t);
+}
 
 /** Pose da câmera a partir de uma posição e de um ponto para onde olhar. */
 export function poseLookingAt(position: readonly [number, number, number], target: readonly [number, number, number]): CameraPose {
@@ -109,6 +149,8 @@ export function createFocus(d: FocusDeps): Focus {
   let tween: { from: CameraPose; to: CameraPose; t: number; dur: number; release: boolean } | null = null;
   let current: CameraPose | null = null;
   let entry: CameraPose | null = null;
+  // leitura em close: o olhar (meta e atual) e a aproximação
+  const gaze = { x: 0, y: 0, gx: 0, gy: 0, z: 0, gz: 0 };
 
   // moldura do foco
   const frame = new T.Group();
@@ -278,6 +320,7 @@ export function createFocus(d: FocusDeps): Focus {
       moveCamera(poseLookingAt(next.pose.position, next.pose.target), FOCUS.inSeconds, false);
       if (next.fill) lightUp(next.fill);
       d.setExposure?.(next.pose.exposure ?? null);
+      Object.assign(gaze, { x: 0, y: 0, gx: 0, gy: 0, z: 0, gz: 0 });
       focused = null;
       setFocus(next.start);
     },
@@ -295,8 +338,13 @@ export function createFocus(d: FocusDeps): Focus {
       if (panel && focused) panel.act(focused, api());
     },
     swipe,
-    drag(_dx, dy) {
+    drag(dx, dy) {
       if (!panel || !focused) return;
+      // no close de leitura o arrasto (toque) passeia o olhar, ao contrário da mão: puxa-se a página
+      if (panel.read && !swiping) {
+        this.look(-dx, -dy);
+        return;
+      }
       if (swiping) {
         swipeTotal += dy;
         swipe(swipeTotal);
@@ -326,6 +374,23 @@ export function createFocus(d: FocusDeps): Focus {
       if (!p || !panel) return;
       setFocus(p.id);
       if (p.tap) panel.act(p.id, api());
+      // no toque não há R: tocar na página do close de leitura abre a versão em texto
+      else if (panel.read && d.coarse()) panel.text?.(api());
+    },
+    look(dx, dy) {
+      const r = panel?.read;
+      if (!r) return;
+      const k = (2 * r.pan) / FOCUS.lookSpan;
+      gaze.gx = Math.max(-r.pan, Math.min(r.pan, gaze.gx + dx * k));
+      gaze.gy = Math.max(-r.pan, Math.min(r.pan, gaze.gy - dy * k));
+    },
+    zoom(delta) {
+      const r = panel?.read;
+      if (!r) return;
+      gaze.gz = Math.max(0, Math.min(r.zoom, gaze.gz - Math.sign(delta) * FOCUS.zoomStep));
+    },
+    text() {
+      if (panel?.text) panel.text(api());
     },
     update(dt) {
       if (tween) {
@@ -345,7 +410,17 @@ export function createFocus(d: FocusDeps): Focus {
         d.setPose(done && release ? null : p);
         if (done) tween = null;
       }
-      if (panel) place();
+      if (panel?.read && !tween) {
+        const k = d.reduced() ? 1 : 1 - Math.exp(-Math.max(0, dt) * FOCUS.lookEase);
+        gaze.x += (gaze.gx - gaze.x) * k;
+        gaze.y += (gaze.gy - gaze.y) * k;
+        gaze.z += (gaze.gz - gaze.z) * k;
+        if (Math.abs(gaze.x) + Math.abs(gaze.y) + gaze.z > 1e-5) {
+          current = readingPose(panel.pose.position, panel.pose.target, gaze, gaze.z);
+          d.setPose(current);
+        }
+      }
+      if (panel && !panel.read) place();
     },
     state: () => ({ open: panel !== null, id: panel?.id ?? null, focused, pieces: panel?.pieces.map((p) => p.id) ?? [], camera: current, moving: tween !== null, closable: panel !== null && d.coarse() }),
     dispose() {

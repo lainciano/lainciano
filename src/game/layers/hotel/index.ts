@@ -106,7 +106,7 @@ export const hotelLayer: Layer = {
     // a carta e o mapa se leem de perto (a câmera vai até o papel; E abre o leitor limpo); lidos os dois, a ponte vem logo
     const busRead = (id: "carta" | "mapa", root: THREE.Object3D, doc: Doc): InteractiveObject["act"] => (api) => {
       prologue.read(id);
-      readClose(api, ctx.three, ctx.camera, { id, root, label: doc.title, lift: 0.3, back: 0.1, doc: () => doc });
+      readClose(api, ctx.three, ctx.camera, { id, root, label: doc.title, doc: () => doc });
     };
     play.objects.push(
       { id: "carta", place: "onibus-banco", roots: [bus.letter], material: "papel", verb: () => "ler a carta", enabled: () => prologue.stage() === "onibus", act: busRead("carta", bus.letter, BUS_DOCS.carta) },

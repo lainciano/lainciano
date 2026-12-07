@@ -87,3 +87,41 @@ describe("painel de foco · saída no toque (R15)", () => {
     expect(keys.said[0]).toContain("⌫");
   });
 });
+
+describe("painel de foco · leitura em close (06/12)", () => {
+  it("o olhar tem limite, a roda aproxima e o R chama a versão em texto", () => {
+    const t = setup(false);
+    let texted = 0;
+    t.focus.open({ ...t.panel, read: { pan: 0.05, zoom: 0.5 }, text: () => (texted += 1) });
+    t.focus.update(1);
+    t.focus.look(10_000, 0);
+    t.focus.update(1);
+    const cam = t.focus.state().camera!;
+    expect(cam.x).toBeCloseTo(0.05);
+    t.focus.zoom(-1);
+    t.focus.zoom(-1);
+    t.focus.update(1);
+    expect(t.focus.state().camera!.z).toBeCloseTo(-0.24);
+    t.focus.text();
+    expect(texted).toBe(1);
+  });
+
+  it("no toque, tocar na página sem ação abre a versão em texto", () => {
+    const t = setup(true);
+    let texted = 0;
+    t.focus.open({ ...t.panel, pieces: [{ ...t.panel.pieces[0], tap: false }], read: { pan: 0.05, zoom: 0.5 }, text: () => (texted += 1) });
+    t.focus.update(1);
+    t.panel.pieces[0].root.updateWorldMatrix(true, false);
+    t.focus.tap(0, 0);
+    expect(texted).toBe(1);
+  });
+
+  it("painel de peças (sem read) ignora o olhar", () => {
+    const t = setup(false);
+    t.focus.open(t.panel);
+    t.focus.update(1);
+    t.focus.look(500, 0);
+    t.focus.update(1);
+    expect(t.focus.state().camera?.x ?? 0).toBeCloseTo(0);
+  });
+});

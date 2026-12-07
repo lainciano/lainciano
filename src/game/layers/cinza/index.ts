@@ -10,6 +10,7 @@ import { lightUpRoom } from "../hdLight";
 import { buildMug, CINZA_LIGHT, paintedSurface, PLASTER_REPEAT } from "./hd";
 import { paintEnamel, paintGranilite, paintPlaster } from "./hd.textures";
 import { systemReducedMotion } from "../../runtime/motion";
+import { readClose } from "../../interaction/readPage";
 
 /**
  * Sala cinza (Fase 1A): 4 × 4 m, pé-direito 2,6 m, porta trancada ao norte, mesa com bilhete e caderno, guarda-
@@ -144,7 +145,7 @@ export const cinzaLayer: Layer = {
         enabled: () => true,
         act: (api) => {
           dispatch(api, { type: "read-note" });
-          api.read(BILHETE);
+          readClose(api, ctx.three, ctx.camera, { id: "bilhete", root: built.note, label: BILHETE.title, doc: () => BILHETE });
         },
       },
       {

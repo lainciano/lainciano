@@ -9,6 +9,7 @@ import { ALA_FALAS, ALA_VERBOS, DOZE, FATOS, FOLHA_MAQUINA } from "./texts";
 import { HOSPEDES_DONE, seeFact, type Fact } from "./deduce";
 import { TRIP_SECONDS, leaveTrip, onTrip } from "./trip";
 import { mergeSavePatch } from "../../save/merge";
+import { readClose } from "../../interaction/readPage";
 
 /**
  * Camada `ala`: a ala dos quartos do Episódio 2 (saguão, corredor, quartos 9–12, sacada, sala de leitura), só na alta
@@ -89,7 +90,8 @@ export const alaLayer: Layer = {
         material: "metal",
         verb: () => `${ALA_VERBOS.ler} a folha`,
         enabled: () => true,
-        act: (api) => api.read({ id: "folha-maquina", title: "folha na máquina", text: FOLHA_MAQUINA, look: { tone: "#e6e0d0", seed: 404, ruled: false } }),
+        // leitura em close (06/12): a folha pintada em cima da máquina até a F3 modelar a folha no rolo
+        act: (api) => readClose(api, ctx.three, ctx.camera, { id: "folha-maquina", root: scene.facts.typewriter, label: "folha na máquina", doc: () => ({ id: "folha-maquina", title: "folha na máquina", text: FOLHA_MAQUINA, look: { tone: "#e6e0d0", seed: 404, ruled: false } }) }),
       },
       {
         id: "porta-portaria",
@@ -173,7 +175,7 @@ export const alaLayer: Layer = {
         act: (api) => {
           const s = api.save.get();
           if (s.flags[BILHETE_FLAG] !== true) api.save.patch({ flags: { ...s.flags, [BILHETE_FLAG]: true } });
-          api.read({ id: "bilhete-12", title: "bilhete", text: DOZE.bilhete, look: { tone: "#ddd3bc", seed: 1212, ruled: false } });
+          readClose(api, ctx.three, ctx.camera, { id: "bilhete-12", root: scene.facts.bilhete, label: "bilhete", doc: () => ({ id: "bilhete-12", title: "bilhete", text: DOZE.bilhete, look: { tone: "#ddd3bc", seed: 1212, ruled: false } }) });
         },
       },
       {
