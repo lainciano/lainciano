@@ -136,7 +136,10 @@ vComb = aFur.xyz;
   float s = aShell;
   float wave = sin(s * 8.5 + ph) * s;
   float lift = sin(s * 8.5 + ph + 1.7) * s;
-  transformed += n * (s * 0.5 + lift * 0.12) * len + comb * s * (0.35 + 0.65 * s) * len * 1.05 + side * wave * len * 0.35 + vec3(0.0, -1.0, 0.0) * s * s * len * 0.3;
+  // o pelo longo (a juba) fica mais armado; o curto deita
+  float puff = 0.4 + 0.3 * aFur.w;
+  float wave2 = sin(s * 13.0 + ph * 1.7) * s * 0.35;
+  transformed += n * (s * puff + lift * 0.14) * len + comb * s * (0.35 + 0.65 * s) * len * 0.95 + side * (wave + wave2) * len * 0.45 + vec3(0.0, -1.0, 0.0) * s * s * len * 0.3;
 }
 `;
 const SHELL_FRAGMENT_PARS = /* glsl */ `
@@ -167,21 +170,23 @@ const SHELL_FRAGMENT_COLOR = /* glsl */ `
     t = vShell;
     if (strand < t * 0.9) discard;
   } else {
-    // pelo longo cai em MECHAS (~7 mm de largura): cada mecha afina até a ponta, os fios de dentro dela vão até a
+    // pelo longo cai em MECHAS (~1 cm de largura): cada mecha afina até a ponta, os fios de dentro dela vão até a
     // altura dela e a mecha inteira tem um tom próprio (é o que faz ler "mecha" e não tapete de penugem)
-    vec3 lp = q * 140.0;
+    vec3 lp = q * 95.0;
     vec3 lc = floor(lp);
     float lh = shellHash(lc + 3.1);
     vec3 jitter = vec3(shellHash(lc + 11.0), shellHash(lc + 23.0), shellHash(lc + 37.0)) - 0.5;
     t = vShell / mix(0.55, 1.0, lh);
     // a mecha ondula: o centro dela anda de lado enquanto sobe (cada mecha com a sua fase e o seu lado)
     vec3 wdir = normalize(vec3(shellHash(lc + 61.0), shellHash(lc + 67.0), shellHash(lc + 71.0)) - 0.5 + 1e-3);
-    vec3 curl = wdir * sin(t * 7.5 + lh * 6.283) * 0.3 * t;
+    vec3 curl = wdir * sin(t * 7.5 + lh * 6.283) * 0.4 * t;
     d = length(fract(lp) - 0.5 - jitter * 0.35 - curl);
     if (t > 1.0) discard;
     width = 0.62 * pow(1.0 - t, 0.8) + 0.06;
     if (d > width || strand < t * 0.55) discard;
-    tone = mix(0.88, 1.1, shellHash(lc + 51.0)) * mix(1.0, 0.72, d / width);
+    tone = mix(0.84, 1.14, shellHash(lc + 51.0)) * mix(1.0, 0.7, d / width);
+    // a onda pega luz: crista clara e vale escuro correndo ao longo da mecha (~2,4 cm), como nas fotos do Tiago
+    tone *= 0.8 + 0.34 * (0.5 + 0.5 * sin(dot(vRoot, comb) * 260.0 + lh * 6.283 + vShell * 3.0));
   }
   // raiz escura (sombra do pelo), ponta mais clara e quente; borda da mecha mais escura (volume)
   diffuseColor.rgb *= mix(0.45, 1.1, vShell) * tone;
@@ -197,7 +202,7 @@ export function patchShellShader(shader: { vertexShader: string; fragmentShader:
 }
 
 /** Material das cascas: o mesmo pelo do corpo, com os fios recortados por camada. Comprimento máximo em metros. */
-export function createFurShellMaterial(T: typeof THREE, kit: HdKit, length = 0.055): THREE.MeshStandardMaterial {
+export function createFurShellMaterial(T: typeof THREE, kit: HdKit, length = 0.09): THREE.MeshStandardMaterial {
   const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
   m.name = "vigia:cascas";
   attachPatch(m, kit.light, { lit: true, baked: false });
@@ -209,6 +214,6 @@ export function createFurShellMaterial(T: typeof THREE, kit: HdKit, length = 0.0
     shader.uniforms.uFurLen = uFurLen;
     patchShellShader(shader);
   };
-  m.customProgramCacheKey = () => `${key}|cascas7`;
+  m.customProgramCacheKey = () => `${key}|cascas8`;
   return m;
 }

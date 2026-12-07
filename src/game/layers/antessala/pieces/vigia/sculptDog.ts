@@ -196,15 +196,20 @@ function furLength(x: number, y: number, z: number): number {
 
 function furLengthRaw(x: number, y: number, z: number): number {
   // orelhas e cabeça: pelo rente (comprido, as orelhas viravam bolotas contra o céu)
-  if (y > 0.64 && z > 0.4) return 0.12;
-  if (y < 0.13) return 0.15;
-  if (z > 0.5) return 0.15;
-  if (z < -0.36) return 1;
+  if (y > 0.64 && z > 0.4) return 0.1;
+  if (z > 0.5) return 0.12;
+  // do joelho para baixo: o caramelo é curto (o Tiago); sobe macio até a franja da coxa e do braço
+  const leg = Math.min(1, Math.max(0, (y - 0.13) / 0.12));
+  const low = 0.12 + 0.88 * leg * leg * (3 - 2 * leg);
+  // juba: do pescoço ao peito o pelo é o mais longo e armado (fotos do Tiago)
+  if (z > 0.18 && y > 0.36 && y < 0.64) return 1;
+  // calça das coxas e o rabo
+  if (z < -0.36) return 1 * low;
+  if (z < -0.2 && y > 0.18 && y < 0.5) return 0.95 * low;
   // franja da barriga e do peito por baixo (o pelo longo pende)
-  if (y > 0.22 && y < 0.36 && z > -0.28 && z < 0.3) return 1;
-  if (z < -0.26 && y > 0.18 && y < 0.5) return 0.9;
-  if (z > 0.2 && y > 0.28 && y < 0.5) return 0.9;
-  return 0.6 + 0 * x;
+  if (y > 0.22 && y < 0.36 && z > -0.28 && z < 0.3) return 0.9 * low;
+  // dorso e flancos
+  return (0.72 + 0 * x) * low;
 }
 
 export const DOG_CELL = 0.0042;
