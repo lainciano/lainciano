@@ -120,6 +120,20 @@ function buildHum(ctx: AudioContext, out: AudioNode, level: "calm" | "tension"):
     nodes.push(g);
     osc.start(t);
   }
+  // o chiado do reator: serra de 120 Hz, só a faixa aguda
+  const buzz = ctx.createOscillator();
+  buzz.type = "sawtooth";
+  buzz.frequency.value = HUM.buzz.freq;
+  const band = ctx.createBiquadFilter();
+  band.type = "bandpass";
+  band.frequency.value = HUM.buzz.band;
+  band.Q.value = HUM.buzz.q;
+  const buzzGain = ctx.createGain();
+  buzzGain.gain.value = HUM.buzz.gain / 2.2;
+  buzz.connect(band).connect(buzzGain).connect(lowpass);
+  buzz.start(t);
+  stoppers.push(buzz);
+  nodes.push(band, buzzGain);
   const sub = ctx.createOscillator();
   sub.type = "sine";
   sub.frequency.value = HUM.sub.freq;
@@ -146,44 +160,74 @@ type WeatherLoop = { ctx: AudioContext; state: WeatherState; level: GainNode; so
 const WEATHER_LEVEL: Record<WeatherState, number> = { cigarras: 0.03, silencio: 0, chuva: 0.07 };
 
 /**
- * O tempo lá fora em laço (T5d, PLACEHOLDER procedural; PONTO DE TROCA: o dono grava e troca pelo laço dele):
- * cigarras = ruído num filtro estreito e agudo, picotado por um LFO rápido (o cri-cri) e um lento (o coro que respira);
- * chuva = ruído em faixa média (telha) mais um chiado agudo (calha). Silêncio não constrói nada.
+ * Os grilos (troca do dono em 07/12: "troca cigarras por grilos"; o estado segue chamado `cigarras` na API). Cada grilo
+ * canta em chilros de 3 a 5 pulsos de ~20 ms numa nota aguda própria; três por perto e alguns longe, com períodos que
+ * não batem entre si, num laço de 13,7 s gerado uma vez por contexto (nada de ruído picotado).
  */
-function buildWeather(ctx: AudioContext, out: AudioNode, noise: AudioBuffer, state: "cigarras"): WeatherLoop {
+const CRICKET_LOOP = 13.7;
+const cricketCache = new WeakMap<BaseAudioContext, AudioBuffer>();
+export function cricketBuffer(ctx: BaseAudioContext, rand: () => number = Math.random): AudioBuffer {
+  const cached = cricketCache.get(ctx);
+  if (cached) return cached;
+  const sr = ctx.sampleRate;
+  const buf = ctx.createBuffer(1, Math.floor(sr * CRICKET_LOOP), sr);
+  const d = buf.getChannelData(0);
+  const crickets = [
+    { f: 4450, period: 0.47, pulses: 4, rate: 31, gain: 0.5 },
+    { f: 4980, period: 0.61, pulses: 3, rate: 36, gain: 0.32 },
+    { f: 4120, period: 0.83, pulses: 5, rate: 27, gain: 0.26 },
+    { f: 5300, period: 0.39, pulses: 3, rate: 40, gain: 0.12 },
+    { f: 3900, period: 1.13, pulses: 4, rate: 29, gain: 0.1 },
+  ];
+  for (const c of crickets) {
+    let t = rand() * c.period;
+    while (t < CRICKET_LOOP - 0.3) {
+      // o chilro às vezes falha ou atrasa (grilo de verdade não é metrônomo)
+      if (rand() > 0.12) {
+        const amp = c.gain * (0.75 + rand() * 0.25);
+        for (let p = 0; p < c.pulses; p++) {
+          const p0 = Math.floor((t + p / c.rate) * sr);
+          const len = Math.floor(0.019 * sr);
+          for (let k = 0; k < len && p0 + k < d.length; k++) {
+            const env = Math.sin((Math.PI * k) / len);
+            d[p0 + k] += amp * env * env * Math.sin((2 * Math.PI * c.f * k) / sr);
+          }
+        }
+      }
+      t += c.period * (0.92 + rand() * 0.16);
+    }
+  }
+  // fecha o laço sem clique
+  const fade = Math.floor(sr * 0.02);
+  for (let k = 0; k < fade; k++) {
+    d[k] *= k / fade;
+    d[d.length - 1 - k] *= k / fade;
+  }
+  cricketCache.set(ctx, buf);
+  return buf;
+}
+
+/** O tempo lá fora em laço (T5d, PLACEHOLDER procedural; PONTO DE TROCA: o dono grava e troca pelo laço dele). */
+function buildWeather(ctx: AudioContext, out: AudioNode, _noise: AudioBuffer, state: "cigarras", rand: () => number = Math.random): WeatherLoop {
   const t = ctx.currentTime;
   const level = ctx.createGain();
   level.gain.setValueAtTime(0.0001, t);
   level.gain.setTargetAtTime(Math.max(0.0001, WEATHER_LEVEL[state]), t, 0.8);
   level.connect(out);
-  const sources: AudioScheduledSourceNode[] = [];
-  const nodes: AudioNode[] = [level];
   const src = ctx.createBufferSource();
-  src.buffer = noise;
+  src.buffer = cricketBuffer(ctx, rand);
   src.loop = true;
-  sources.push(src);
-  const band = ctx.createBiquadFilter();
-  band.type = "bandpass";
-  band.frequency.value = 4700;
-  band.Q.value = 9;
-  const chirp = ctx.createGain();
-  chirp.gain.value = 0.5;
-  const fast = ctx.createOscillator();
-  fast.type = "square";
-  fast.frequency.value = 27;
-  const fastDepth = ctx.createGain();
-  fastDepth.gain.value = 0.5;
-  fast.connect(fastDepth).connect(chirp.gain);
+  // a noite respira devagar (o coro chega e recua)
   const slow = ctx.createOscillator();
-  slow.frequency.value = 0.31;
+  slow.frequency.value = 0.07;
   const slowDepth = ctx.createGain();
-  slowDepth.gain.value = 0.35;
+  slowDepth.gain.value = 0.25;
   slow.connect(slowDepth).connect(level.gain);
-  src.connect(band).connect(chirp).connect(level);
-  sources.push(fast, slow);
-  nodes.push(band, chirp, fastDepth, slowDepth);
-  for (const s of sources) s.start(t);
-  return { ctx, state, level, sources, nodes };
+  src.connect(level);
+  const sources: AudioScheduledSourceNode[] = [src, slow];
+  src.start(t, rand() * CRICKET_LOOP);
+  slow.start(t);
+  return { ctx, state, level, sources, nodes: [level, slowDepth] };
 }
 
 function stopWeather(w: WeatherLoop, fade: number) {
@@ -244,8 +288,7 @@ export function createGameAudio(
     return out;
   };
 
-  const playTone = (ctx: AudioContext, out: AudioNode, at: number, t: GameTone, scale: number) => {
-    if (voices >= MAX_VOICES) return;
+  const playTone = (ctx: AudioContext, out: AudioNode, at: number, t: GameTone, scale: number): [AudioScheduledSourceNode, number] => {
     const start = at + (t.delay ?? 0);
     const osc = ctx.createOscillator();
     const env_ = ctx.createGain();
@@ -261,16 +304,12 @@ export function createGameAudio(
       osc.connect(lp).connect(env_);
     } else osc.connect(env_);
     env_.connect(out);
-    voices += 1;
-    osc.onended = () => {
-      voices -= 1;
-    };
     osc.start(start);
     osc.stop(start + t.dur + 0.02);
+    return [osc, start + t.dur];
   };
 
-  const playBurst = (ctx: AudioContext, out: AudioNode, at: number, b: GameBurst, scale: number) => {
-    if (voices >= MAX_VOICES) return;
+  const playBurst = (ctx: AudioContext, out: AudioNode, at: number, b: GameBurst, scale: number): [AudioScheduledSourceNode, number] => {
     const start = at + (b.delay ?? 0);
     const src = ctx.createBufferSource();
     src.buffer = env.noise(ctx);
@@ -288,20 +327,24 @@ export function createGameAudio(
     } else g.gain.setValueAtTime(peak, start);
     g.gain.exponentialRampToValueAtTime(0.0001, start + b.dur);
     src.connect(filter).connect(g).connect(out);
-    voices += 1;
-    src.onended = () => {
-      voices -= 1;
-    };
     // cada estalo começa num ponto diferente do ruído (dois passos nunca saem idênticos)
     src.start(start, env.rand() * 1.5);
     src.stop(start + b.dur + 0.02);
+    return [src, start + b.dur];
   };
 
   const procedural =
     (recipe: Recipe): SoundPlayer =>
     (ctx, out, at, scale) => {
-      for (const t of recipe.tones ?? []) playTone(ctx, out, at, t, scale);
-      for (const b of recipe.bursts ?? []) playBurst(ctx, out, at, b, scale);
+      // uma voz por som (a impressora tem dezenas de estalos e conta como um só)
+      if (voices >= MAX_VOICES) return;
+      const parts = [...(recipe.tones ?? []).map((t) => playTone(ctx, out, at, t, scale)), ...(recipe.bursts ?? []).map((b) => playBurst(ctx, out, at, b, scale))];
+      const last = parts.reduce<[AudioScheduledSourceNode, number] | null>((m, p) => (!m || p[1] > m[1] ? p : m), null);
+      if (!last) return;
+      voices += 1;
+      last[0].onended = () => {
+        voices -= 1;
+      };
     };
 
   /** Toca `key` (a troca do dono, se houver; senão a receita procedural). Sem barramento, não faz nada. */
@@ -368,7 +411,7 @@ export function createGameAudio(
       weather = null;
     }
     if (wantCicadas && !weather) {
-      weather = buildWeather(wantCicadas.ctx, graph(wantCicadas), env.noise(wantCicadas.ctx), "cigarras");
+      weather = buildWeather(wantCicadas.ctx, graph(wantCicadas), env.noise(wantCicadas.ctx), "cigarras", env.rand);
       weather.level.gain.setTargetAtTime(cicadaLevel(), wantCicadas.ctx.currentTime, 0.8);
     }
     if (rain && (!wantRain || rain.ctx !== wantRain.ctx)) {

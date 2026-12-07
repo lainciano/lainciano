@@ -20,7 +20,10 @@ export type GameSfxName =
   | "fita"
   | "impressora"
   | "campainha"
-  | "tique";
+  | "tique"
+  // a chave na porta (gravação do dono, 07/12)
+  | "chave-porta"
+  | "chave-nao-gira";
 
 /**
  * Superfície de áudio que as camadas e a sessão enxergam (contrato §3, completada na T13). Tudo procedural

@@ -43,6 +43,8 @@ const SFX_OF: Record<string, string> = {
   gaveta: "gaveta",
   portinhola: "portinhola",
   fechadura: "knock",
+  // a chave 12 entra e não gira (gravação do dono, 07/12)
+  chave12: "chave-nao-gira",
   mosquetao: "key",
   "fita-volta": "wind",
   filtro: "agua",
@@ -380,6 +382,8 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
         if (e.to === "silencio" && e.in === undefined) speak(api, FALAS.cigarras);
         return;
       case "door":
+        // a mestra entra e gira (gravação do dono, 07/12)
+        api.sfx("chave-porta");
         return openNorth();
       case "screen":
         repaintScreen(e.name);

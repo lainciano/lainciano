@@ -162,10 +162,19 @@ describe("createGameAudio · sons", () => {
     expect(b.ctx.count("osc")).toBe(a.ctx.count("osc") + 1);
   });
 
-  it("o limite de vozes segura rajadas", () => {
+  it("o limite de vozes segura rajadas (uma voz por som, não por estalo)", () => {
+    const one = setup();
+    one.audio.step("granilite");
+    const parts = one.ctx.count("src") + one.ctx.count("osc");
     const { ctx, audio } = setup();
     for (let i = 0; i < 100; i++) audio.step("granilite");
-    expect(ctx.count("src") + ctx.count("osc")).toBeLessThanOrEqual(16);
+    expect(ctx.count("src") + ctx.count("osc")).toBeLessThanOrEqual(16 * parts);
+  });
+
+  it("a impressora toca inteira (dezenas de estalos contam como um som)", () => {
+    const { ctx, audio } = setup();
+    audio.sfx("impressora");
+    expect(ctx.count("src")).toBeGreaterThan(30);
   });
 
   it("a troca do dono vence a receita procedural", () => {
@@ -240,7 +249,8 @@ describe("createGameAudio · zumbido da sala", () => {
     audio.weather("cigarras");
     const srcs = ctx.count("src");
     expect(srcs).toBe(1);
-    expect(ctx.count("osc")).toBe(2);
+    // os grilos: um laço gerado e a respiração lenta
+    expect(ctx.count("osc")).toBe(1);
     audio.weather("silencio");
     expect(ctx.made.src.every((o) => o.stopped >= 1)).toBe(true);
     audio.weather("chuva");
