@@ -26,7 +26,7 @@ import { buildAntessalaVitrine } from "../antessala/models/vitrine";
 import { CORKBOARD_AT } from "../antessala/models/walls";
 import { LAMP, NORTH_DOOR, ROOM } from "../antessala/places";
 import { ANTESSALA_ROOM } from "../antessala/scene";
-import { buildCeilingFixtures, buildNorthDoor, buildSouthDoor, buildWindow, shellMaterials, type ShellMaterials } from "../antessala/shell";
+import { buildBasementOpening, buildCeilingFixtures, buildNorthDoor, buildSouthDoor, buildWindow, shellMaterials, type ShellMaterials } from "../antessala/shell";
 
 /**
  * O térreo do Episódio 1 (camada `hotel`, só na alta fidelidade): a casca da portaria (piso, paredes, forro, as portas,
@@ -98,6 +98,10 @@ export async function buildHotelScene(m: Maker, root: THREE.Group, step: () => P
   const north = buildNorthDoor(m, mats);
   root.add(north.root);
   batch.add(north.root);
+  // o vão da copa: batente com a espessura da parede, alisares e soleira (sem ele a borda da parede era uma folha)
+  const copaDoorway = buildBasementOpening(m, mats);
+  root.add(copaDoorway);
+  batch.add(copaDoorway);
   const south = buildSouthDoor(m, mats, "noite", true);
   root.add(south);
   batch.add(south);

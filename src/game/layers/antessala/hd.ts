@@ -1,5 +1,5 @@
 import type { Rgb, RoomLight, V3 } from "../../render/light/spec";
-import { COPA, COPA_COUNTER, VARANDA } from "./annex";
+import { COPA, COPA_COUNTER, COPA_STOVE, VARANDA } from "./annex";
 import { COUNTER, HEATER_GLOW, LAMP, ROOM, WINDOW } from "./places";
 
 /**
@@ -39,8 +39,8 @@ const heater: [V3, V3, V3, V3] = [
 /** Lâmpada nua no teto da copa (mais fria que a âmbar: 2900 K), irradiância ≈ 0,7 na bancada. */
 const COPA_BULB: V3 = [(COPA.minX + COPA.maxX) / 2, COPA.h - 0.3, (COPA.minZ + COPA.maxZ) / 2];
 const COPA_L = (0.7 * (COPA_BULB[1] - COPA_COUNTER.top) ** 2) / (Math.PI * 0.03 * 0.03);
-/** O fogareiro: uma boca de chama azul na bancada (o peso do grupo fica em 0 até acender o café). */
-const FLAME: V3 = [COPA.maxX - 0.22, COPA_COUNTER.top + 0.06, 1.25];
+/** A boca do fogão da copa: chama azul sob a chaleira (o peso do grupo fica em 0 até acender o café). */
+const FLAME: V3 = [COPA_STOVE.burner.x, COPA_STOVE.top + 0.035, COPA_STOVE.burner.z];
 
 /** A varanda é aberta: o céu de luar entra pela frente e pelos lados, acima do guarda-corpo. */
 const vy0 = 0.95;

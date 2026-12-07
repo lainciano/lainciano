@@ -110,6 +110,19 @@ export function buildAnnex(m: Maker, root: THREE.Group, mats: ShellMaterials): A
   for (const s of [-1, 1]) statics.push(m.box(0.2, WH, 0.03, mats.plaster, copa, CW / 2 + 0.1, wy, wz + s * (wh - 0.015), { cast: false }));
   statics.push(m.box(0.2, 0.03, 2 * wh, mats.plaster, copa, CW / 2 + 0.1, COPA_WINDOW.top - 0.015, wz, { cast: false }));
   statics.push(m.box(0.26, 0.04, 2 * wh + 0.08, mats.stone, copa, CW / 2 + 0.07, COPA_WINDOW.sill - 0.02, wz, { chamfer: 0.004 }));
+  // alisares do vão da porta do lado da copa (o batente e o lado da portaria são do `buildBasementOpening`)
+  {
+    const dz = 0.9 - CZ;
+    const hw = 0.4;
+    const top = 2.0;
+    const TR = 0.07;
+    const TT = 0.016;
+    const JW = 0.04;
+    const x = -CW / 2 + TT / 2;
+    const wood = { mode: "world" as const, tile: [0.5, 1.2] as [number, number] };
+    for (const s of [-1, 1]) statics.push(m.box(TT, top + TR - JW, TR, mats.darkWood, copa, x, (top + TR - JW) / 2, dz + s * (hw - JW + TR / 2), { chamfer: 0.004, uv: wood, seg: 3 }));
+    statics.push(m.box(TT, TR, 2 * (hw - JW + TR), mats.darkWood, copa, x, top - JW + TR / 2, dz, { chamfer: 0.004, uv: wood }));
+  }
   const brick = kit.phong({ map: m.tex("muro-tijolo", drawBrick(4310), 256), shininess: 4, specular: 0x000000 });
   statics.push(m.box(0.25, 3.2, 4, brick, copa, CW / 2 + 1.3, 1.6, wz, { cast: false }));
 

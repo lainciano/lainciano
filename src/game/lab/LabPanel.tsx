@@ -16,7 +16,7 @@ const SoundPanel = lazy(() => import("./SoundPanel"));
  * deve ser estável (o efeito abre e fecha o laboratório por ele).
  */
 
-const GROUP_LABEL: Record<LabGroup, string> = { cinza: "sala cinza", jogador: "jogador", antessala: "antessala (casca)" };
+const GROUP_LABEL: Record<LabGroup, string> = { cinza: "sala cinza", jogador: "jogador", antessala: "antessala (casca)", hotel: "hotel (copa)" };
 /** Vistas fixas do visualizador (arte 3.4 e 5.3); a silhueta é a 3 m e a sala usa a luz da Antessala. */
 const VIEW_BUTTONS: { view: LabView; label: string }[] = [
   { view: "frente", label: "frente" },

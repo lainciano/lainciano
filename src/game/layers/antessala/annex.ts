@@ -11,9 +11,9 @@ import { ANTESSALA_GRAPH, ANTESSALA_PLACES, BASEMENT_DOOR, FURNITURE_COLLIDERS, 
  * e caminhos com o raio do jogador.
  *
  *            ┌──────── portaria ────────┐┌── copa ──┐
- *            │                          ║│  filtro  │
- *            │                 porta-porão  bancada │
- *            │                          ║│  mesinha │
+ *            │                          ║│ gel. filtro│
+ *            │                 porta-porão     pia  │
+ *            │                          ║│ mesa  fogão│
  *            └────────[ porta sul ]─────┘└──────────┘
  *            ┌──────── varanda ─────────┐
  *            │ cadeira   cinzeiro        │
@@ -26,10 +26,28 @@ const OUT = 0.3;
 export const COPA = { minX: ROOM.maxX + WALL, maxX: ROOM.maxX + WALL + 2.2, minZ: -0.6, maxZ: 2.4, h: 2.6 } as const;
 export const VARANDA = { minX: ROOM.minX, maxX: ROOM.maxX, minZ: ROOM.maxZ + WALL, maxZ: ROOM.maxZ + WALL + 2.2, h: 2.7 } as const;
 
-/** Copa: bancada com o fogareiro na parede leste, filtro de barro no canto nordeste, mesinha encostada no sul. */
-export const COPA_COUNTER = { x0: COPA.maxX - 0.45, x1: COPA.maxX, z0: 0.4, z1: 2.0, top: 0.88 } as const;
+/**
+ * Copa (F3, 06/12): a cozinhinha dos funcionários, montada como um lugar que alguém usa de vez em quando. Na parede leste
+ * o balcão de pia (gabinete pintado, tampo de fórmica, cuba de inox sob a janela) e, encostado no canto sudeste, o fogão
+ * de quatro bocas com o botijão ao lado; no canto nordeste o filtro de barro no suporte, com o armário aéreo por cima;
+ * no canto noroeste a geladeira velha; a mesa de fórmica com duas cadeiras de ferro encostada na parede sul.
+ */
+export const COPA_COUNTER = { x0: COPA.maxX - 0.57, x1: COPA.maxX, z0: -0.08, z1: 1.72, top: 0.88 } as const;
+/** Fogão de 4 bocas (frente para oeste); `burner` é a boca da frente do lado norte (a da chaleira e da chama do café). */
+export const COPA_STOVE = { x0: COPA.maxX - 0.58, x1: COPA.maxX, z0: 1.8, z1: 2.32, top: 0.86, burner: { x: COPA.maxX - 0.405, z: 1.935 } } as const;
+/** Botijão de gás (P13) no chão, entre o fogão e a mesa. */
+export const COPA_GAS = { x: 3.86, z: 2.2, r: 0.17 } as const;
 export const COPA_FILTER = { x0: COPA.maxX - 0.45, x1: COPA.maxX, z0: COPA.minZ, z1: COPA.minZ + 0.45 } as const;
-export const COPA_TABLE = { x0: 2.8, x1: 3.4, z0: COPA.maxZ - 0.6, z1: COPA.maxZ } as const;
+/** Armário aéreo na parede leste, por cima do filtro e do começo do balcão (acima da cabeça: sem colisão). */
+export const COPA_WALL_CABINET = { x0: COPA.maxX - 0.33, x1: COPA.maxX, z0: COPA.minZ + 0.02, z1: 0.52, y0: 1.5, y1: 2.15 } as const;
+/** Geladeira velha no canto noroeste, frente para o sul. */
+export const COPA_FRIDGE = { x0: COPA.minX + 0.03, x1: COPA.minX + 0.63, z0: COPA.minZ + 0.02, z1: COPA.minZ + 0.66 } as const;
+export const COPA_TABLE = { x0: 2.6, x1: 3.36, z0: COPA.maxZ - 0.59, z1: COPA.maxZ - 0.01 } as const;
+/** As cadeiras: uma puxada (alguém sentou e saiu), outra meio enfiada debaixo da mesa. */
+export const COPA_CHAIRS = [
+  { x0: 2.9, x1: 3.28, z0: 1.36, z1: 1.76 },
+  { x0: 2.62, x1: 3.0, z0: 1.7, z1: 2.08 },
+] as const;
 /** Janela alta da copa (parede leste): dá para o muro de tijolo e um pedaço de céu. */
 export const COPA_WINDOW = { z0: 0.6, z1: 1.4, sill: 1.55, top: 2.2, wallX: COPA.maxX } as const;
 
@@ -56,8 +74,9 @@ const P = (id: string, x: number, z: number, face: Vec2, pitch: number, name: st
 const cx = (COPA.minX + COPA.maxX) / 2;
 export const ANNEX_PLACES: Record<string, Place> = {
   copa: P("copa", cx - 0.25, 0.9, toward(cx - 0.25, 0.9, COPA.maxX, 1.0), -0.12, "a copa"),
-  "copa-filtro": P("copa-filtro", COPA.maxX - 0.8, -0.05, toward(COPA.maxX - 0.8, -0.05, COPA.maxX - 0.2, COPA.minZ + 0.2), -0.25, "o filtro"),
-  "copa-fogareiro": P("copa-fogareiro", COPA.maxX - 0.8, 1.4, toward(COPA.maxX - 0.8, 1.4, COPA.maxX, 1.2), -0.4, "o fogareiro"),
+  "copa-filtro": P("copa-filtro", COPA.maxX - 0.88, -0.05, toward(COPA.maxX - 0.88, -0.05, COPA.maxX - 0.2, COPA.minZ + 0.2), -0.25, "o filtro"),
+  // o id fica (o jogo e o save o usam); o lugar agora é diante do fogão
+  "copa-fogareiro": P("copa-fogareiro", 3.72, 1.62, toward(3.72, 1.62, COPA_STOVE.burner.x, (COPA_STOVE.z0 + COPA_STOVE.z1) / 2), -0.45, "o fogão"),
   varanda: P("varanda", 0, VARANDA.minZ + 0.6, dir(0, 1), -0.05, "a varanda"),
   "varanda-cadeira": P("varanda-cadeira", -1.3, VARANDA.minZ + 0.9, toward(-1.3, VARANDA.minZ + 0.9, -1.8, 4.6), -0.15, "a cadeira"),
   "varanda-degraus": P("varanda-degraus", 0.2, VARANDA.maxZ - 0.35, dir(0, 1), -0.1, "os degraus"),
@@ -86,8 +105,12 @@ export const HOTEL_WALLS: Box2[] = [
 
 export const ANNEX_FURNITURE: Box2[] = [
   box(COPA_COUNTER),
+  box(COPA_STOVE),
+  { minX: COPA_GAS.x - COPA_GAS.r, maxX: COPA_GAS.x + COPA_GAS.r, minZ: COPA_GAS.z - COPA_GAS.r, maxZ: COPA_GAS.z + COPA_GAS.r },
   box(COPA_FILTER),
+  box(COPA_FRIDGE),
   box(COPA_TABLE),
+  ...COPA_CHAIRS.map(box),
   box(PORCH_CHAIR),
   { minX: PORCH_ASHTRAY.x - PORCH_ASHTRAY.r, maxX: PORCH_ASHTRAY.x + PORCH_ASHTRAY.r, minZ: PORCH_ASHTRAY.z - PORCH_ASHTRAY.r, maxZ: PORCH_ASHTRAY.z + PORCH_ASHTRAY.r },
   ...PORCH_POSTS.map((p) => ({ minX: p.x - 0.07, maxX: p.x + 0.07, minZ: p.z - 0.07, maxZ: p.z + 0.07 })),
