@@ -37,7 +37,7 @@ export type DogBody = {
 };
 
 /** Quantas cascas de pelo (cada uma é a malha leve inteira). */
-export const FUR_SHELLS = 7;
+export const FUR_SHELLS = 12;
 
 function shellGeometry(T: typeof THREE, m: SculptedDog["shell"]): THREE.BufferGeometry {
   const n = m.positions.length / 3;

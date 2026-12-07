@@ -188,20 +188,34 @@ function coat(x: number, y: number, z: number): Vec3 {
 
 /** Comprimento do pelo (0 curto … 1 longo): o mesmo mapa do `body.ts`. */
 function furLength(x: number, y: number, z: number): number {
+  // a coleira aperta o pelo: rente numa faixa em volta dela (senão o pelo longo a engole)
+  const ca = (y - 0.555) * 0.659 + (z - 0.355) * 0.752;
+  const band = Math.abs(ca) < 0.035 && Math.hypot(x, y - 0.555, z - 0.355) < 0.14 ? 1 - Math.max(0, Math.abs(ca) - 0.012) / 0.023 : 0;
+  return furLengthRaw(x, y, z) * (1 - 0.85 * band);
+}
+
+function furLengthRaw(x: number, y: number, z: number): number {
   // orelhas e cabeça: pelo rente (comprido, as orelhas viravam bolotas contra o céu)
-  if (y > 0.64 && z > 0.4) return 0.12;
-  if (y < 0.13) return 0.15;
-  if (z > 0.5) return 0.15;
-  if (z < -0.36) return 1;
-  if (z < -0.26 && y > 0.18 && y < 0.5) return 0.9;
-  if (z > 0.2 && y > 0.28 && y < 0.5) return 0.9;
-  return 0.5 + 0 * x;
+  if (y > 0.64 && z > 0.4) return 0.1;
+  if (z > 0.5) return 0.12;
+  // do joelho para baixo: o caramelo é curto (o Tiago); sobe macio até a franja da coxa e do braço
+  const leg = Math.min(1, Math.max(0, (y - 0.13) / 0.12));
+  const low = 0.12 + 0.88 * leg * leg * (3 - 2 * leg);
+  // juba: do pescoço ao peito o pelo é o mais longo e armado (fotos do Tiago)
+  if (z > 0.18 && y > 0.36 && y < 0.64) return 1;
+  // calça das coxas e o rabo
+  if (z < -0.36) return 1 * low;
+  if (z < -0.2 && y > 0.18 && y < 0.5) return 0.95 * low;
+  // franja da barriga e do peito por baixo (o pelo longo pende)
+  if (y > 0.22 && y < 0.36 && z > -0.28 && z < 0.3) return 0.9 * low;
+  // dorso e flancos
+  return (0.72 + 0 * x) * low;
 }
 
 export const DOG_CELL = 0.0042;
 export const DOG_TRIANGLES = 26000;
 /** Malha das cascas de pelo (multiplicada pelo número de cascas). */
-export const SHELL_TRIANGLES = 7000;
+export const SHELL_TRIANGLES = 4200;
 
 /** Raio do olho (a esfera da `body.ts`) e da órbita cavada em volta dele. */
 const EYE_R = 0.0115;
