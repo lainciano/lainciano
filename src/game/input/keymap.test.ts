@@ -94,7 +94,7 @@ describe("keyToAction · painéis (bíblia 12b.5: E, ⌫ ou botão direito fecha
   it("R só existe na leitura", () => {
     expect(keyToAction("KeyR", true, "examine")).toBeNull();
     // no painel de foco (leitura em close) o R abre o leitor limpo, como o E
-    expect(keyToAction("KeyR", true, "focus")).toEqual({ type: "interact", down: true });
+    expect(keyToAction("KeyR", true, "focus")).toEqual({ type: "read" });
     expect(keyToAction("KeyR", false, "focus")).toBeNull();
     expect(keyToAction("KeyR", true, "phone")).toBeNull();
   });

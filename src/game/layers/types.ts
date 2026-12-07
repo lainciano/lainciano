@@ -153,8 +153,10 @@ export type ActApi = {
   say(text: Line): void;
   sfx(name: string): void;
   examine(o: { root: THREE.Object3D; distance: number; title: string; text: string }): void;
-  /** Abre o documento no leitor de dois níveis (T10): o bilhete, a carta, o livro. */
-  read(doc: Doc): void;
+  /** Abre o documento no leitor de dois níveis (T10). `clean` abre direto a versão em texto (o R da leitura em close). */
+  read(doc: Doc, opts?: { clean?: boolean }): void;
+  /** Marca o documento como lido (som de papel e a flag do menu de pausa) sem abrir o leitor: a leitura em close (06/12). */
+  noteRead?(doc: Doc): void;
   /**
    * Senta (a câmera desce e a trilha baixa) ou levanta. Andar levanta sozinho. `look` (V0.2.3): ao sentar, o olhar vira para o
    * ponto na duração da R4 (cancelável; corte com movimento reduzido).
@@ -199,6 +201,13 @@ export type FocusPanel = {
   nav?(pieceId: string, dx: -1 | 0 | 1, dy: -1 | 0 | 1, api: FocusApi): boolean;
   /** Texto dito quando o foco muda ou a peça muda (leitor de tela e legenda). */
   announce?(pieceId: string, state: SaveV1): string;
+  /**
+   * Leitura em close (06/12): o mouse (ou o arrasto) passeia o olhar pela página até `pan` metros para cada lado e a roda
+   * aproxima até a fração `zoom` da distância. Sem isto o painel é de peças (o cadeado).
+   */
+  read?: { pan: number; zoom: number };
+  /** R no close: a versão em texto do papel. */
+  text?(api: FocusApi): void;
 };
 
 /** O segurar de um objeto: quanto tempo e o verbo do aviso ("forçar a porta"). */

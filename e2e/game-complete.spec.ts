@@ -19,7 +19,7 @@ type Interact = {
   examine: { open: boolean; distance: number };
 };
 type CriptaWindow = Window & {
-  __cripta?: { place: string | null; save: Save; interact: Interact | null; aimAt(id: string): boolean; renderer: { frames: number } };
+  __cripta?: { place: string | null; save: Save; interact: Interact | null; focus: { open: boolean; moving: boolean } | null; aimAt(id: string): boolean; renderer: { frames: number } };
   __lines?: string[];
 };
 
@@ -47,7 +47,7 @@ test.beforeEach(async ({ page }) => {
 
 const cripta = (page: Page) => page.evaluate(() => {
   const c = (window as unknown as CriptaWindow).__cripta;
-  return c ? { place: c.place, save: c.save, interact: c.interact, frames: c.renderer.frames } : null;
+  return c ? { place: c.place, save: c.save, interact: c.interact, focus: c.focus, frames: c.renderer.frames } : null;
 });
 const save = async (page: Page) => (await cripta(page))?.save ?? null;
 const prompt = (page: Page) => page.locator("[data-game-prompt]");
@@ -117,15 +117,19 @@ test.describe("desktop · só teclado", () => {
     expect((await save(page))?.flags[DOOR_FLAG]).not.toBe(true);
 
     await goPlace(page, "mesa", /mesa/);
+    // leitura em close (06/12): E leva a câmera ao bilhete; R abre a versão em texto; ⌫ volta a andar
     await cycleTo(page, "ler o bilhete");
     await page.keyboard.press("KeyE");
-    await expect(reader(page)).toBeVisible({ timeout: 20_000 });
+    await expect.poll(async () => (await cripta(page))?.focus?.open ?? false, { timeout: 20_000 }).toBe(true);
+    expect((await save(page))?.puzzles.cinza?.noteRead).toBe(true);
     await page.keyboard.press("KeyR");
+    await expect(reader(page)).toBeVisible({ timeout: 20_000 });
     await expect(page.locator("[data-reader-clean]")).toBeVisible({ timeout: 10_000 });
     await expect(page.locator("[data-reader-clean]")).toContainText("na prateleira de cima, lá no fundo.");
     await page.keyboard.press("KeyE");
     await expect(reader(page)).toHaveCount(0);
-    expect((await save(page))?.puzzles.cinza?.noteRead).toBe(true);
+    await page.keyboard.press("Backspace");
+    await expect.poll(async () => (await cripta(page))?.focus?.open ?? false, { timeout: 20_000 }).toBe(false);
 
     await goPlace(page, "armario", /armário/);
     await cycleTo(page, "pegar a chave");
@@ -206,9 +210,11 @@ test.describe("desktop · só teclado", () => {
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await expect.poll(() => locked(page), { timeout: 10_000 }).toBe(true);
 
-    // leitor: E abre (o mouse solta), E fecha (trava de novo no mesmo gesto, no palco do jogo)
+    // leitor: E leva ao close, R abre o leitor (o mouse solta), E fecha; ⌫ sai do close (trava de novo no gesto)
     await cycleTo(page, "ler o bilhete");
     await page.keyboard.press("KeyE");
+    await expect.poll(async () => (await cripta(page))?.focus?.open ?? false, { timeout: 20_000 }).toBe(true);
+    await page.keyboard.press("KeyR");
     await expect(reader(page)).toBeVisible({ timeout: 20_000 });
     await expect.poll(() => anyLock(page)).toBe(false);
     // com o leitor aberto, Tab e Shift+Tab não saem do diálogo
@@ -218,6 +224,8 @@ test.describe("desktop · só teclado", () => {
     }
     await page.keyboard.press("KeyE");
     await expect(reader(page)).toHaveCount(0);
+    await page.keyboard.press("Backspace");
+    await expect.poll(async () => (await cripta(page))?.focus?.open ?? false, { timeout: 20_000 }).toBe(false);
     await expect.poll(() => locked(page), { timeout: 10_000 }).toBe(true);
 
     // celular: Tab abre (solta), Tab fecha (trava)
@@ -285,12 +293,17 @@ test.describe("mobile · por toque", () => {
     await lightGame(page, testInfo, {});
     await openGame(page);
     await touchPlace(page, "mesa", /mesa/);
+    // leitura em close (06/12): tocar no bilhete leva ao close; tocar na página abre a versão em texto; "fechar" sai
     await tapObject(page, "bilhete");
+    await expect.poll(async () => (await cripta(page))?.focus?.moving === false && (await cripta(page))?.focus?.open, { timeout: 20_000 }).toBe(true);
+    const sb = (await stage(page).boundingBox())!;
+    await page.touchscreen.tap(sb.x + sb.width / 2, sb.y + sb.height / 2);
     await expect(reader(page)).toBeVisible({ timeout: 20_000 });
-    await page.locator("[data-reader-toggle]").tap();
     await expect(page.locator("[data-reader-clean]")).toBeVisible({ timeout: 10_000 });
     await page.locator("[data-reader-close]").tap();
     await expect(reader(page)).toHaveCount(0);
+    await page.locator("[data-game-focus-close]").tap();
+    await expect.poll(async () => (await cripta(page))?.focus?.open ?? false, { timeout: 20_000 }).toBe(false);
 
     await touchPlace(page, "armario", /armário/);
     await tapObject(page, "armario");

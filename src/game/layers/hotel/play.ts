@@ -2,6 +2,7 @@ import type * as THREE from "three";
 import { rotationForDigit, STEP, WHEELS } from "../antessala/models/padlock";
 import { drawGuestbookSpread, type GuestRow } from "../antessala/models/guestbook.textures";
 import { createBeacon } from "../../interaction/beacon";
+import { readClose } from "../../interaction/readPage";
 import { createLighterQte, type QtePhase } from "../../puzzles/lighterQte";
 import { COUNTER_DRAWER, PADLOCK_AT } from "../antessala/models/counter";
 import type { ActApi, Doc, FocusApi, FocusPanel, FocusPiece, GameCtx, InteractiveObject, Line } from "../types";
@@ -174,37 +175,8 @@ export function northDoorAction(s: { north: boolean }, endPending: boolean): "te
   return endPending ? "esperar" : "entrar";
 }
 
-/** Leitura em close (achado do dono, 06/12; a prova B2, `FOCUS`): a câmera sobe acima da página e olha para baixo. */
-/** `exposure`: a página clara pede menos (prova B2: livro 0,72 contra 1,28 andando; o close já acende o papel). */
-export const CLOSE = { lift: 0.34, back: 0.13, exposure: 0.7 } as const;
-
-/** Pose da câmera para ler de perto: acima do centro da página, um pouco para o lado de quem olha. Pura. */
-export function closePose(center: { x: number; y: number; z: number }, eye: { x: number; z: number }, lift: number = CLOSE.lift, back: number = CLOSE.back): FocusPanel["pose"] {
-  const dx = eye.x - center.x;
-  const dz = eye.z - center.z;
-  const l = Math.hypot(dx, dz) || 1;
-  return { position: [center.x + (dx / l) * back, center.y + lift, center.z + (dz / l) * back], target: [center.x, center.y, center.z], exposure: CLOSE.exposure };
-}
-
-/**
- * Painel de foco de leitura: a câmera vai à página pintada (o emissivo do foco a deixa legível) e E (ou R) abre o leitor
- * DOM, a versão limpa e acessível. Sem painel de foco (testes), abre o leitor direto.
- */
-export function readClose(api: Pick<ActApi, "focus" | "read">, T: typeof THREE, camera: THREE.Camera, o: { id: string; root: THREE.Object3D; fill?: THREE.Object3D[]; label: string; lift?: number; back?: number; doc: () => Doc }) {
-  if (!api.focus) return api.read(o.doc());
-  o.root.updateWorldMatrix(true, true);
-  const center = new T.Box3().setFromObject(o.root).getCenter(new T.Vector3());
-  const eye = camera.getWorldPosition(new T.Vector3());
-  api.focus({
-    id: `ler-${o.id}`,
-    pose: closePose(center, eye, o.lift, o.back),
-    pieces: [{ id: "pagina", root: o.root, label: o.label, tap: true }],
-    start: "pagina",
-    fill: o.fill ?? [o.root],
-    act: () => api.read(o.doc()),
-    announce: () => o.label,
-  });
-}
+// a leitura em close mudou-se para `interaction/readPage.ts` (06/12: vale para todo texto); o hotel a reexporta
+export { CLOSE, closePose, readClose } from "../../interaction/readPage";
 
 /** O livro de hóspedes aberto na linha da pessoa: as linhas antigas e o campo do nome com o retrato. */
 function guestbookDoc(s: Ep1State, sign: (name: string, face: string | null) => void, past: string | null = null, remember?: () => void, face: string | null = null): Doc {
@@ -502,7 +474,8 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
       verb: () => `${VERBOS.ler} a tela`,
       act: (api) => {
         dispatch(api, { type: "look", fact: "reserva" });
-        api.read(docs.reserva(ep(api.save.get())));
+        // a tela já mostra a reserva na textura dela: o close só leva o olho até lá
+        readClose(api, ctx.three, ctx.camera, { id: "reserva", root: desk.screen, label: "a tela", paint: false, doc: () => docs.reserva(ep(api.save.get())) });
       },
     }),
     obj({
@@ -513,7 +486,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
       verb: () => `${VERBOS.ler} o cartão`,
       act: (api) => {
         dispatch(api, { type: "look", fact: "cartao" });
-        api.read(docs.cartao);
+        readClose(api, ctx.three, ctx.camera, { id: "cartao", root: desk.printerCard, label: docs.cartao.title, doc: () => docs.cartao });
       },
     }),
     obj({
@@ -557,7 +530,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
           setFace(face);
         };
         const doc = () => guestbookDoc(ep(api.save.get()), sign, pastName(), canTravel(api.save.get()) ? () => remember() : undefined, loadFace());
-        readClose(api, ctx.three, ctx.camera, { id: "livro", root: scene.guestbook.root, fill: [scene.guestbook.pages], label: "livro de hóspedes", lift: 0.36, back: 0.16, doc });
+        readClose(api, ctx.three, ctx.camera, { id: "livro", root: scene.guestbook.root, fill: [scene.guestbook.pages], label: "livro de hóspedes", lift: 0.36, back: 0.16, doc, paint: false });
       },
     }),
     obj({
@@ -571,7 +544,8 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
         const night2 = nightOf(api.save.get()) >= 2;
         if (night2) seeEp2(api.save, "rondas");
         const doc = () => (night2 ? { ...docs.rondas, text: `${docs.rondas.text}\n\n${RONDAS_ALA.join("\n")}` } : docs.rondas);
-        readClose(api, ctx.three, ctx.camera, { id: "rondas", root: desk.logbook, label: docs.rondas.title, doc });
+        // a folha vai na página (2º filho do livro: capa, página, caneta), com a caneta atravessada por cima
+        readClose(api, ctx.three, ctx.camera, { id: "rondas", root: desk.logbook, surface: desk.logbook.children[1], label: docs.rondas.title, doc });
       },
     }),
     obj({
@@ -594,7 +568,9 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
         dispatch(api, { type: "look", fact: "mestra" });
         // o gancho 12 vazio (a chave dele está no pêndulo): dito uma vez, de perto
         if (first) speak(api, FALAS.ganchoLimpo);
-        api.read(docs.mestra);
+        // o cartão do gancho da mestra se lê no próprio cartão; sem ele à vista, o quadro inteiro de perto
+        const card = keyBoard.masterCard.visible;
+        readClose(api, ctx.three, ctx.camera, { id: "mestra", root: card ? keyBoard.masterCard : keyBoard.root, paint: card, label: docs.mestra.title, doc: () => docs.mestra });
       },
     }),
     obj({
@@ -619,7 +595,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
       enabled: (s) => ep(s).drawer,
       act: (api) => {
         if (!ep(api.save.get()).clockKey) dispatch(api, { type: "take-clock-key" });
-        else readClose(api, ctx.three, ctx.camera, { id: "bilhete", root: drawerContents.note, label: docs.bilhete.title, lift: 0.3, back: 0.08, doc: () => docs.bilhete });
+        else readClose(api, ctx.three, ctx.camera, { id: "bilhete", root: drawerContents.note, label: docs.bilhete.title, doc: () => docs.bilhete });
       },
     }),
     obj({

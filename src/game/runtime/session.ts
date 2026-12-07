@@ -14,7 +14,7 @@ import { createAnnouncer, TOUCH_SLOP_PX, type PromptModel } from "../interaction
 import { createLayerRunner, type LayerRunner } from "../layers/loader";
 import { layerEntry, layerForPath } from "../layers/route";
 import { nextNight } from "../save/nights";
-import type { ActApi, GameCtx, InteractiveObject, Layer, LayerPuzzle, Line, SiteInfo } from "../layers/types";
+import type { ActApi, Doc, GameCtx, InteractiveObject, Layer, LayerPuzzle, Line, SiteInfo } from "../layers/types";
 import { createPlayer, type Player } from "../player/controller";
 import type { PhoneKey } from "../player/phone";
 import { disconnectGame } from "../save/disconnect";
@@ -368,6 +368,11 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
   ui.settings(save.get().settings);
   /** Objeto cujo `act` está rodando (o exame herda o material dele para o som de pegar). */
   let acting: InteractiveObject | null = null;
+  /** Lido: som de papel e a flag do menu de pausa (o leitor e a leitura em close, 06/12). */
+  const noteRead = (doc: Doc) => {
+    audio.paper();
+    if (save.get().flags[readFlag(doc.id)] !== true) save.patch({ flags: { [readFlag(doc.id)]: true } });
+  };
   const actApi: ActApi = {
     save,
     say,
@@ -379,11 +384,11 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
       }
       panels.openExamine(o);
     },
-    read: (doc) => {
-      audio.paper();
-      if (save.get().flags[readFlag(doc.id)] !== true) save.patch({ flags: { [readFlag(doc.id)]: true } });
-      panels.openReader(doc);
+    read: (doc, opts) => {
+      noteRead(doc);
+      panels.openReader(doc, opts?.clean ? { clean: true } : undefined);
     },
+    noteRead,
     sit: (on, look, front) => {
       player?.setSeated(on, look, front);
       seat.update(on);

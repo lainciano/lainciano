@@ -53,7 +53,7 @@ export type Panels = {
   mode(): InputMode;
   /** Lanterna, mira e aviso seguem a pilha. */
   sync(): void;
-  openReader(doc: Doc, opts?: { returnTo?: "phone" }): void;
+  openReader(doc: Doc, opts?: { returnTo?: "phone"; clean?: boolean }): void;
   closeReader(): ReaderClose;
   openExamine(o: Parameters<ActApi["examine"]>[0]): void;
   closeExamine(): void;
@@ -81,7 +81,7 @@ export function createPanels(d: PanelsDeps): Panels {
   /** Leitor em dois níveis (T10): painel `read` na pilha; fechar volta ao que estava embaixo (o celular, na T11). */
   const reader = createReaderFlow(stack, sync, { reader: (view) => d.ui.reader(view) });
 
-  function openReader(doc: Doc, opts?: { returnTo?: "phone" }) {
+  function openReader(doc: Doc, opts?: { returnTo?: "phone"; clean?: boolean }) {
     // Primeiro o painel (a lanterna guarda, a mira apaga), depois o diálogo. Aberto por um aperto ou por um segurar
     // que completou no quadro: solta o mouse (idempotente quando o adaptador já viu).
     if (reader.open(doc, opts)) d.input()?.panelOpened();
@@ -170,6 +170,9 @@ export function createPanels(d: PanelsDeps): Panels {
       else if (a.type === "nav") focus?.nav(a.dx, a.dy);
       else if (a.type === "interact" && a.down) focus?.act();
       else if (a.type === "rotate") focus?.drag(a.dx, a.dy);
+      else if (a.type === "look") focus?.look(a.dx, a.dy);
+      else if (a.type === "zoom") focus?.zoom(a.delta);
+      else if (a.type === "read") focus?.text();
       else if (isRelease(a)) player?.apply(a);
       return true;
     }

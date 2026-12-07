@@ -150,8 +150,8 @@ export function keyToAction(code: string, down: boolean, mode: InputMode, preset
   if (mode === "focus") {
     if (code === "Backspace" || code === "Escape") return down ? { type: "back" } : null;
     if (code === "KeyE" || code === "Enter") return { type: "interact", down };
-    // leitura em close (06/12): R abre a versão limpa do papel, como o E (no leitor, R alterna papel e texto)
-    if (code === "KeyR") return down ? { type: "interact", down: true } : null;
+    // leitura em close (06/12): R abre a versão em texto do papel (o E só age quando o papel tem o que fazer)
+    if (code === "KeyR") return down ? { type: "read" } : null;
     if (!down) return null;
     return Object.hasOwn(FOCUS_KEYS, code) ? { ...FOCUS_KEYS[code] } : null;
   }
