@@ -377,7 +377,9 @@ describe("createGameAudio · chuva por lugar e trilha por sala (F6)", () => {
     const { ctx, audio } = setup();
     audio.listen("hotel", 0, 0, 0.016);
     audio.weather("chuva");
-    const master = ctx.made.gain.find((g) => g.connected.includes(ctx.made.gain[0]))!;
+    // a saída da trilha passa pelo ajuste de plano (MUSIC_TRIM); o mestre dos momentos fica logo antes dele
+    const trim = ctx.made.gain.find((g) => g.connected.includes(ctx.made.gain[0]))!;
+    const master = ctx.made.gain.find((g) => g.connected.includes(trim))!;
     audio.weather("silencio");
     expect(master.gain.calls.at(-1)).toEqual(["target", 0.0001]);
     audio.weather("chuva");

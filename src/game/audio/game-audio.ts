@@ -152,12 +152,14 @@ function buildHum(ctx: AudioContext, out: AudioNode, level: "calm" | "tension"):
 
 type WeatherState = "cigarras" | "silencio" | "chuva";
 /** Quanto das cigarras passa em cada zona (lá fora inteiras; nos quartos quase nada). */
-const CICADA_EXPOSURE: Record<SoundZone, number> = { varanda: 1, sacada: 1, portaria: 0.45, onibus: 0.3, copa: 0.35, saguao: 0.3, corredor: 0.22, leitura: 0.3, quarto: 0.15 };
+const CICADA_EXPOSURE: Record<SoundZone, number> = { varanda: 1, sacada: 1, portaria: 0.3, onibus: 0.2, copa: 0.25, saguao: 0.18, corredor: 0.12, leitura: 0.2, quarto: 0.1 };
+/** Dentro de casa as paredes comem o agudo dos grilos (eles ficam lá fora); ao ar livre passam inteiros. */
+const cricketCutoff = (zone: SoundZone) => (zone === "varanda" || zone === "sacada" ? 12000 : 2600);
 /** Sem mapa de som (a sala cinza): a chuva de uma sala fechada, sem trilha. */
 const NEUTRAL: Hearing = { zone: "portaria", window: 0, open: 0 };
-type WeatherLoop = { ctx: AudioContext; state: WeatherState; level: GainNode; sources: AudioScheduledSourceNode[]; nodes: AudioNode[] };
+type WeatherLoop = { ctx: AudioContext; state: WeatherState; level: GainNode; wall: BiquadFilterNode; sources: AudioScheduledSourceNode[]; nodes: AudioNode[] };
 /** Nível de cada laço (antes do volume do jogo): as cigarras ficam baixas; a chuva enche a sala. */
-const WEATHER_LEVEL: Record<WeatherState, number> = { cigarras: 0.03, silencio: 0, chuva: 0.07 };
+const WEATHER_LEVEL: Record<WeatherState, number> = { cigarras: 0.015, silencio: 0, chuva: 0.07 };
 
 /**
  * Os grilos (troca do dono em 07/12: "troca cigarras por grilos"; o estado segue chamado `cigarras` na API). Cada grilo
@@ -213,7 +215,11 @@ function buildWeather(ctx: AudioContext, out: AudioNode, _noise: AudioBuffer, st
   const level = ctx.createGain();
   level.gain.setValueAtTime(0.0001, t);
   level.gain.setTargetAtTime(Math.max(0.0001, WEATHER_LEVEL[state]), t, 0.8);
-  level.connect(out);
+  const wall = ctx.createBiquadFilter();
+  wall.type = "lowpass";
+  wall.frequency.value = 2600;
+  wall.Q.value = 0.5;
+  wall.connect(level).connect(out);
   const src = ctx.createBufferSource();
   src.buffer = cricketBuffer(ctx, rand);
   src.loop = true;
@@ -223,11 +229,11 @@ function buildWeather(ctx: AudioContext, out: AudioNode, _noise: AudioBuffer, st
   const slowDepth = ctx.createGain();
   slowDepth.gain.value = 0.25;
   slow.connect(slowDepth).connect(level.gain);
-  src.connect(level);
+  src.connect(wall);
   const sources: AudioScheduledSourceNode[] = [src, slow];
   src.start(t, rand() * CRICKET_LOOP);
   slow.start(t);
-  return { ctx, state, level, sources, nodes: [level, slowDepth] };
+  return { ctx, state, level, wall, sources, nodes: [level, wall, slowDepth] };
 }
 
 function stopWeather(w: WeatherLoop, fade: number) {
@@ -413,6 +419,7 @@ export function createGameAudio(
     if (wantCicadas && !weather) {
       weather = buildWeather(wantCicadas.ctx, graph(wantCicadas), env.noise(wantCicadas.ctx), "cigarras", env.rand);
       weather.level.gain.setTargetAtTime(cicadaLevel(), wantCicadas.ctx.currentTime, 0.8);
+      weather.wall.frequency.setValueAtTime(cricketCutoff(heard().zone), wantCicadas.ctx.currentTime);
     }
     if (rain && (!wantRain || rain.ctx !== wantRain.ctx)) {
       // o apagão (o silêncio logo depois da chuva) corta seco; o resto sai devagar
@@ -510,7 +517,10 @@ export function createGameAudio(
           if (zoneChanged) rain.breath.moved();
           rain.sound.place(rainAt(heard().zone, heard().window, heard().open), zoneChanged ? 1.2 : 0.4);
         }
-        if (weather && zoneChanged) weather.level.gain.setTargetAtTime(cicadaLevel(), weather.ctx.currentTime, 1.2);
+        if (weather && zoneChanged) {
+          weather.level.gain.setTargetAtTime(cicadaLevel(), weather.ctx.currentTime, 1.2);
+          weather.wall.frequency.setTargetAtTime(cricketCutoff(heard().zone), weather.ctx.currentTime, 1.2);
+        }
         if (zoneChanged) syncMusic();
       }
       if (rain && step > 0 && !suspended) {
