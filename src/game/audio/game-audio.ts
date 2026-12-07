@@ -140,7 +140,7 @@ type WeatherState = "cigarras" | "silencio" | "chuva";
 /** Quanto das cigarras passa em cada zona (lá fora inteiras; nos quartos quase nada). */
 const CICADA_EXPOSURE: Record<SoundZone, number> = { varanda: 1, sacada: 1, portaria: 0.45, onibus: 0.3, copa: 0.35, saguao: 0.3, corredor: 0.22, leitura: 0.3, quarto: 0.15 };
 /** Sem mapa de som (a sala cinza): a chuva de uma sala fechada, sem trilha. */
-const NEUTRAL: Hearing = { zone: "portaria", window: 0 };
+const NEUTRAL: Hearing = { zone: "portaria", window: 0, open: 0 };
 type WeatherLoop = { ctx: AudioContext; state: WeatherState; level: GainNode; sources: AudioScheduledSourceNode[]; nodes: AudioNode[] };
 /** Nível de cada laço (antes do volume do jogo): as cigarras ficam baixas; a chuva enche a sala. */
 const WEATHER_LEVEL: Record<WeatherState, number> = { cigarras: 0.03, silencio: 0, chuva: 0.07 };
@@ -380,7 +380,7 @@ export function createGameAudio(
       const breath = createRainBreath(env.rand);
       const sound = createRainSound(wantRain.ctx, graph(wantRain), env.noise(wantRain.ctx), env.rand, { loop: loops[soundKey.rain], thunder: overrides[soundKey.thunder] });
       sound.breath(breath.gain, 0.05);
-      sound.place(rainAt(heard().zone, heard().window), 0.8);
+      sound.place(rainAt(heard().zone, heard().window, heard().open), 0.8);
       rain = { ctx: wantRain.ctx, sound, breath };
     }
   };
@@ -460,12 +460,12 @@ export function createGameAudio(
       } else pendingFor = 0;
       if (next && hearing && next.zone !== hearing.zone) pendingFor = 0;
       const zoneChanged = next?.zone !== hearing?.zone;
-      const windowMoved = !!next && !!hearing && Math.abs(next.window - hearing.window) > 0.04;
+      const windowMoved = !!next && !!hearing && (Math.abs(next.window - hearing.window) > 0.04 || Math.abs(next.open - hearing.open) > 0.03);
       if (zoneChanged || windowMoved || (!next) !== (!hearing)) {
         hearing = next;
         if (rain) {
           if (zoneChanged) rain.breath.moved();
-          rain.sound.place(rainAt(heard().zone, heard().window), zoneChanged ? 1.2 : 0.4);
+          rain.sound.place(rainAt(heard().zone, heard().window, heard().open), zoneChanged ? 1.2 : 0.4);
         }
         if (weather && zoneChanged) weather.level.gain.setTargetAtTime(cicadaLevel(), weather.ctx.currentTime, 1.2);
         if (zoneChanged) syncMusic();

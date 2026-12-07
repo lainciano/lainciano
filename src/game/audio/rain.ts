@@ -1,37 +1,76 @@
 import type { SoundZone } from "./zones";
 
 /**
- * A chuva por lugar (F6, pedido do dono em 06/12: "a chuva incomoda depois de um tempo"). Dados e relógio PUROS:
- * `game-audio.ts` só traduz o perfil e o fôlego em nós WebAudio.
+ * A chuva por lugar (F6). Dados e relógio PUROS: `rainSound.ts` só traduz a mistura e o fôlego em nós WebAudio.
  *
- * Perfil = como a chuva chega ao ouvido em cada zona: `level` (quanto passa), `cutoff` (parede abafa o agudo),
- * `roof` (o tambor no telhado/teto, grave), `hiss` (o chiado aberto do céu), `glass` (gotas no vidro por segundo,
- * multiplicado pela proximidade da janela), `splash` (pingos grossos de calha e poça perto, por segundo) e `thunder`
- * (quanto do trovão distante passa).
+ * É UMA chuva só (pedido do dono em 07/12, com duas gravações de referência: "dentro de algum lugar", uma cabana de
+ * madeira, e "fora", uma trilha no mato): o mesmo leito ouvido por dois caminhos. FORA é larga, com o detalhe fino das
+ * gotas nas folhas e pingos soltos; DENTRO é a mesma chuva abafada pelas paredes, com o tamborilar grave no telhado.
+ * `open` (0 dentro, 1 ao ar livre) mistura os dois e muda andando: perto da porta para fora a chuva de fora entra,
+ * perto do vidro as gotas batem nele, e quanto mais fundo na casa (`depth`), mais abafada e baixa.
  */
-export type RainProfile = { level: number; cutoff: number; roof: number; hiss: number; glass: number; splash: number; thunder: number; thunderCutoff: number };
-
-export const RAIN_PROFILE: Record<SoundZone, RainProfile> = {
-  // aberta: o céu inteiro, calha e poça perto
-  varanda: { level: 0.085, cutoff: 9000, roof: 0.55, hiss: 0.6, glass: 0, splash: 2.4, thunder: 1, thunderCutoff: 900 },
-  sacada: { level: 0.075, cutoff: 8000, roof: 0.45, hiss: 0.55, glass: 0, splash: 1.6, thunder: 1, thunderCutoff: 800 },
-  // abafada atrás da parede; perto da janela abre e as gotas batem no vidro
-  portaria: { level: 0.03, cutoff: 1300, roof: 0.9, hiss: 0.08, glass: 5, splash: 0, thunder: 0.6, thunderCutoff: 380 },
-  onibus: { level: 0.045, cutoff: 2200, roof: 1, hiss: 0.15, glass: 6, splash: 0, thunder: 0.5, thunderCutoff: 400 },
-  // mais longe
-  copa: { level: 0.018, cutoff: 900, roof: 1, hiss: 0.04, glass: 3, splash: 0, thunder: 0.45, thunderCutoff: 320 },
-  saguao: { level: 0.016, cutoff: 800, roof: 1, hiss: 0.03, glass: 0, splash: 0, thunder: 0.4, thunderCutoff: 300 },
-  corredor: { level: 0.012, cutoff: 650, roof: 1, hiss: 0.02, glass: 0, splash: 0, thunder: 0.35, thunderCutoff: 260 },
-  leitura: { level: 0.014, cutoff: 750, roof: 1, hiss: 0.03, glass: 2.5, splash: 0, thunder: 0.4, thunderCutoff: 300 },
-  // quase só um rumor
-  quarto: { level: 0.007, cutoff: 420, roof: 1, hiss: 0, glass: 1.2, splash: 0, thunder: 0.3, thunderCutoff: 220 },
+export type RainPlace = {
+  /** 0 colado à fachada, 1 no fundo da casa (abafa e abaixa o caminho de dentro). */
+  depth: number;
+  /** Gotas no vidro por segundo, com o ouvido encostado na janela. */
+  glass: number;
+  /** Quanto do trovão passa. */
+  thunder: number;
 };
 
-/** Perto da janela o vidro deixa passar mais e mais agudo (portaria, copa, quartos). */
-export function rainAt(zone: SoundZone, window: number): RainProfile & { glassRate: number } {
-  const p = RAIN_PROFILE[zone];
-  const w = Math.max(0, Math.min(1, window));
-  return { ...p, level: p.level * (1 + w * 0.8), cutoff: p.cutoff * (1 + w * 1.2), glassRate: p.glass * w * w };
+export const RAIN_PLACE: Record<SoundZone, RainPlace> = {
+  varanda: { depth: 0, glass: 0, thunder: 1 },
+  sacada: { depth: 0, glass: 0, thunder: 1 },
+  portaria: { depth: 0.25, glass: 5, thunder: 0.75 },
+  onibus: { depth: 0.1, glass: 6, thunder: 0.5 },
+  copa: { depth: 0.45, glass: 3, thunder: 0.55 },
+  saguao: { depth: 0.55, glass: 0, thunder: 0.5 },
+  leitura: { depth: 0.55, glass: 2.5, thunder: 0.5 },
+  corredor: { depth: 0.7, glass: 0, thunder: 0.45 },
+  quarto: { depth: 0.8, glass: 1.2, thunder: 0.4 },
+};
+
+/** Como a chuva chega ao ouvido agora (o que `rainSound` aplica). */
+export type RainMix = {
+  /** Ganho do caminho de fora (o céu aberto). */
+  outside: number;
+  /** Ganho do caminho de dentro (a mesma chuva através da casa). */
+  inside: number;
+  /** Corte do passa-baixa do caminho de dentro (Hz). */
+  muffle: number;
+  /** Batidas no telhado de madeira por segundo (dentro). */
+  patter: number;
+  /** Gotículas nas folhas por segundo (fora). */
+  detail: number;
+  /** Pingos grossos que caem das folhas e da calha por segundo (fora). */
+  drips: number;
+  /** Gotas no vidro por segundo. */
+  glassRate: number;
+  thunder: number;
+  thunderCutoff: number;
+};
+
+const clamp01 = (v: number) => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
+const OUTSIDE_LEVEL = 0.085;
+const INSIDE_LEVEL = 0.045;
+
+/** A mistura da chuva na zona `zone`, com `window` (perto do vidro) e `open` (quanto do lado de fora chega). */
+export function rainAt(zone: SoundZone, window: number, open: number): RainMix {
+  const p = RAIN_PLACE[zone];
+  const w = clamp01(window);
+  const o = clamp01(open);
+  const inner = 1 - p.depth;
+  return {
+    outside: OUTSIDE_LEVEL * o,
+    inside: (1 - o) * (INSIDE_LEVEL * Math.pow(inner, 1.4) + 0.004),
+    muffle: (260 + 1500 * Math.pow(inner, 1.5)) * (1 + 0.7 * w),
+    patter: 16 * (1 - o) * Math.pow(inner, 0.8),
+    detail: 34 * o,
+    drips: 3.2 * o,
+    glassRate: p.glass * w * w * (1 - o),
+    thunder: p.thunder,
+    thunderCutoff: 260 + 640 * o + 160 * inner,
+  };
 }
 
 /** As fases do fôlego da chuva (nada de laço igual): calma, chuva, rajada. */

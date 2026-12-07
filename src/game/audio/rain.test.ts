@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createRainBreath, HABITUATION, RAIN_PROFILE, rainAt } from "./rain";
+import { createRainBreath, HABITUATION, rainAt } from "./rain";
 
 /** Gerador determinístico (mulberry32) para simular meia hora de chuva. */
 const seeded = (seed: number) => () => {
@@ -10,28 +10,44 @@ const seeded = (seed: number) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
-describe("chuva por lugar", () => {
+describe("chuva por lugar (uma chuva, dentro e fora)", () => {
+  const total = (m: { outside: number; inside: number }) => m.outside + m.inside;
   it("aberta na varanda, abafada na portaria, longe na copa e nos corredores, rumor no quarto", () => {
-    const L = (z: keyof typeof RAIN_PROFILE) => RAIN_PROFILE[z].level;
-    expect(L("varanda")).toBeGreaterThan(L("portaria"));
+    const L = (z: Parameters<typeof rainAt>[0], open = 0) => total(rainAt(z, 0, open));
+    expect(L("varanda", 1)).toBeGreaterThan(L("portaria"));
     expect(L("portaria")).toBeGreaterThan(L("copa"));
     expect(L("copa")).toBeGreaterThan(L("corredor"));
     expect(L("corredor")).toBeGreaterThan(L("quarto"));
-    expect(L("quarto")).toBeLessThan(L("varanda") * 0.12);
-    expect(RAIN_PROFILE.varanda.cutoff).toBeGreaterThan(RAIN_PROFILE.portaria.cutoff * 4);
-    // só lá fora há pingos de calha; só onde há vidro há gotas no vidro
-    expect(RAIN_PROFILE.varanda.splash).toBeGreaterThan(0);
-    expect(RAIN_PROFILE.portaria.splash).toBe(0);
-    expect(RAIN_PROFILE.varanda.glass).toBe(0);
+    expect(L("quarto")).toBeLessThan(L("varanda", 1) * 0.2);
+    // quanto mais fundo na casa, mais fechado o abafado
+    expect(rainAt("portaria", 0, 0).muffle).toBeGreaterThan(rainAt("quarto", 0, 0).muffle * 2.5);
   });
 
-  it("perto da janela passa mais, mais agudo, e as gotas no vidro aparecem", () => {
-    const far = rainAt("portaria", 0);
-    const near = rainAt("portaria", 1);
+  it("é a mesma chuva: fora só o caminho aberto (folhas, pingos), dentro só o abafado (telhado)", () => {
+    const fora = rainAt("varanda", 0, 1);
+    const dentro = rainAt("portaria", 0, 0);
+    expect(fora.inside).toBe(0);
+    expect(fora.detail).toBeGreaterThan(20);
+    expect(fora.drips).toBeGreaterThan(0);
+    expect(fora.patter).toBe(0);
+    expect(dentro.outside).toBe(0);
+    expect(dentro.patter).toBeGreaterThan(5);
+    expect(dentro.detail).toBe(0);
+  });
+
+  it("perto da porta aberta a chuva de fora entra aos poucos", () => {
+    const fundo = rainAt("portaria", 0, 0);
+    const porta = rainAt("portaria", 0, 0.6);
+    expect(porta.outside).toBeGreaterThan(0.04);
+    expect(porta.inside).toBeLessThan(fundo.inside);
+  });
+
+  it("perto da janela passa mais agudo e as gotas no vidro aparecem", () => {
+    const far = rainAt("portaria", 0, 0);
+    const near = rainAt("portaria", 1, 0.15);
     expect(far.glassRate).toBe(0);
     expect(near.glassRate).toBeGreaterThan(3);
-    expect(near.level).toBeGreaterThan(far.level);
-    expect(near.cutoff).toBeGreaterThan(far.cutoff * 2);
+    expect(near.muffle).toBeGreaterThan(far.muffle * 1.5);
   });
 });
 
