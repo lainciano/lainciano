@@ -215,6 +215,7 @@ export const alaLayer: Layer = {
           tripLeft = TRIP_SECONDS;
           ctx.post.mode(2);
           ctx.say({ text: ALA_FALAS.zumbido, kind: "sound" });
+          ctx.audio.moment("lembranca");
         }
         ctx.scene.add(root);
         root.updateMatrixWorld(true);
@@ -230,6 +231,7 @@ export const alaLayer: Layer = {
             ctx.audio.sfx("tique");
             ctx.say({ text: DOZE.clique, kind: "sound" });
             ctx.post.fade(0, 0.05);
+            ctx.audio.moment("fim");
             ctx.audio.hush(true);
             ctx.hd?.light.uGroupS.value.setScalar(0);
             const s = ctx.save.get();

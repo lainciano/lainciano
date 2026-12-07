@@ -25,6 +25,7 @@ class FakeNode {
   gain = new FakeParam();
   frequency = new FakeParam();
   Q = new FakeParam();
+  detune = new FakeParam();
   type = "";
   buffer: unknown = null;
   loop = false;
@@ -60,6 +61,9 @@ class FakeCtx {
   createOscillator = () => this.make("osc");
   createBufferSource = () => this.make("src");
   createBiquadFilter = () => this.make("filter");
+  createConvolver = () => this.make("verb");
+  sampleRate = 800;
+  createBuffer = (_ch: number, len: number) => ({ getChannelData: () => new Float32Array(len) });
   suspend = vi.fn(async () => {
     this.state = "suspended";
   });
@@ -75,7 +79,7 @@ class FakeCtx {
   }
 }
 
-function setup(initialVolume = 1, overrides = {}) {
+function setup(initialVolume = 1, overrides = {}, loops = {}) {
   const ctx = new FakeCtx();
   const dest = new FakeNode();
   const state = { on: true };
@@ -89,7 +93,7 @@ function setup(initialVolume = 1, overrides = {}) {
     noise: () => ({}) as AudioBuffer,
     rand: () => 0.5,
   };
-  const audio = createGameAudio(initialVolume, overrides, env);
+  const audio = createGameAudio(initialVolume, overrides, env, undefined, loops);
   return { ctx, dest, state, listeners, audio, emit: () => listeners.forEach((l) => l()) };
 }
 
@@ -318,5 +322,91 @@ describe("pausa (R17)", () => {
     audio.pause(false);
     expect(ramps.at(-1)?.[0]).toBeCloseTo(full);
     expect(ramps.at(-1)?.[1]).toBeCloseTo(5.3);
+  });
+});
+
+describe("createGameAudio · chuva por lugar e trilha por sala (F6)", () => {
+  it("camada sem mapa de som (cinza) não nasce trilha; no hotel nasce a cena da sala", () => {
+    const { ctx, audio } = setup();
+    audio.listen("cinza", 0, 0, 0.016);
+    expect(ctx.count("verb")).toBe(0);
+    audio.listen("hotel", 0, 0, 0.016);
+    expect(ctx.count("verb")).toBe(1);
+    // andar dentro da mesma sala não recria nada
+    audio.listen("hotel", 0.5, 0.4, 0.016);
+    expect(ctx.count("verb")).toBe(1);
+  });
+
+  it("trocar de sala: a soleira não troca; ficando, a nova abre e a velha vai para trás da parede", () => {
+    const { ctx, audio } = setup();
+    audio.listen("hotel", 0, 0, 0.016);
+    // um pé na copa e volta: nada muda
+    for (let i = 0; i < 30; i++) audio.listen("hotel", 3.4, 1, 0.016);
+    audio.listen("hotel", 0, 0, 0.016);
+    expect(ctx.count("verb")).toBe(1);
+    // ficar na copa mais que a espera troca a trilha
+    for (let i = 0; i < 100; i++) audio.listen("hotel", 3.4, 1, 0.016);
+    expect(ctx.count("verb")).toBe(2);
+    const closed = ctx.made.filter.filter((f) => f.frequency.calls.some((c) => c[0] === "target" && c[1] === 220));
+    expect(closed.length).toBe(1);
+  });
+
+  it("a chuva é mais alta na varanda que no quarto da ala e muda ao andar", () => {
+    const level = (layer: string, x: number, z: number) => {
+      const { ctx, audio } = setup();
+      audio.listen(layer, x, z, 0.016);
+      audio.weather("chuva");
+      // o nível do leito é o 1º ganho criado pela chuva depois da trilha: o maior alvo de "target" entre eles
+      const targets = ctx.made.gain.flatMap((g) => g.gain.calls.filter((c) => c[0] === "target").map((c) => c[1]));
+      return Math.max(...targets.filter((v) => v < 0.2));
+    };
+    expect(level("hotel", 0, 3.6)).toBeGreaterThan(level("ala", 1, -9) * 5);
+  });
+
+  it("chuva → silêncio é o apagão: a trilha cai seca; a chuva de volta a solta", () => {
+    const { ctx, audio } = setup();
+    audio.listen("hotel", 0, 0, 0.016);
+    audio.weather("chuva");
+    const master = ctx.made.gain.find((g) => g.connected.includes(ctx.made.gain[0]))!;
+    audio.weather("silencio");
+    expect(master.gain.calls.at(-1)).toEqual(["target", 0.0001]);
+    audio.weather("chuva");
+    expect(master.gain.calls.at(-1)).toEqual(["target", 1]);
+  });
+
+  it("o laço do dono para a sala substitui a cena procedural", () => {
+    const stop = vi.fn();
+    const loop = vi.fn(() => stop);
+    const { ctx, audio } = setup(1, {}, { [soundKey.music("portaria")]: loop });
+    audio.listen("hotel", 0, 0, 0.016);
+    expect(loop).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 100; i++) audio.listen("hotel", 3.4, 1, 0.016);
+    expect(stop).toHaveBeenCalled();
+    expect(ctx.count("verb")).toBe(2);
+  });
+
+  it("os eventos da sala andam com o tempo de jogo e param no fim (04:44)", () => {
+    const { ctx, audio } = setup();
+    audio.listen("hotel", 0, 0, 0.016);
+    const before = ctx.count("osc");
+    for (let i = 0; i < 400; i++) audio.listen("hotel", 0, 0, 0.1);
+    const during = ctx.count("osc");
+    expect(during).toBeGreaterThan(before);
+    audio.moment("fim");
+    for (let i = 0; i < 400; i++) audio.listen("hotel", 0, 0, 0.1);
+    expect(ctx.count("osc")).toBe(during);
+  });
+
+  it("dispose solta a chuva e a trilha; suspensão some com elas e o resume as traz", () => {
+    const { ctx, audio } = setup();
+    audio.listen("hotel", 0, 3.6, 0.016);
+    audio.weather("chuva");
+    audio.suspend();
+    expect(ctx.made.src.every((o) => o.stopped >= 1)).toBe(true);
+    const verbs = ctx.count("verb");
+    audio.resume();
+    expect(ctx.count("verb")).toBe(verbs + 1);
+    audio.dispose();
+    expect(ctx.made.osc.every((o) => o.stopped >= 1)).toBe(true);
   });
 });
