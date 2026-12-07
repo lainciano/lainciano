@@ -93,10 +93,8 @@ export function createFurMaterial(T: typeof THREE, kit: HdKit): THREE.MeshPhysic
     vertexColors: true,
     roughness: 0.8,
     metalness: 0,
-    sheen: 1,
-    sheenColor: new T.Color(0.2, 0.17, 0.14),
-    sheenRoughness: 0.42,
-    specularIntensity: 0.35,
+    // sem brilho de veludo: nas dobras da pele (coxa do sentado) ele virava mancha clara; o pelo das cascas faz a borda
+    specularIntensity: 0.15,
   });
   m.name = "vigia:pelo";
   attachPatch(m, kit.light, { lit: true, baked: false });

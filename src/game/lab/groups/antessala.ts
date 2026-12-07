@@ -51,7 +51,13 @@ function seedlingLab(m: Maker, s: SeedlingStage): THREE.Object3D {
 function vigiaLab(m: Maker): THREE.Object3D {
   const dog = createDog(m.T, m.kit as HdKit, m.own, "A");
   dog.update({ pose: "em-pe", speed: 0, turn: 0, lookAt: null, wag: 0, ears: 0, bark: false, breathing: 0 }, 1 / 60, 0);
-  dog.root.userData.labDispose = () => dog.dispose();
+  // para fotografar as animações em sequência (scripts de foto do laboratório): `window.__vigiaLab.update(...)`
+  const w = globalThis as { __vigiaLab?: unknown };
+  w.__vigiaLab = dog;
+  dog.root.userData.labDispose = () => {
+    if (w.__vigiaLab === dog) delete w.__vigiaLab;
+    dog.dispose();
+  };
   return dog.root;
 }
 
