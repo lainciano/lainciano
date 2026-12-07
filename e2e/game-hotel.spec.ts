@@ -75,7 +75,7 @@ test("balcão: a tela mostra a reserva 0451, o livro de rondas termina em 04:44 
   await lightGame(page, testInfo, { place: "balcao" });
   await openAt(page, "balcao");
   await use(page, "monitor", "ler a tela");
-  await readAndClose(page, "hóspede: 0451");
+  await readClose(page, "hóspede: 0451");
   await use(page, "rondas", "ler o livro de rondas");
   await readClose(page, "04:44.");
   await use(page, "secretaria", "ouvir");
@@ -220,7 +220,7 @@ test("livro de hóspedes: escrever o nome e assinar; a tela de reservas passa a 
   await page.keyboard.press("Backspace");
   await expect.poll(() => focusOpen(page), { timeout: 20_000 }).toBe(false);
   await use(page, "monitor", "ler a tela");
-  await readAndClose(page, "nome: Lain");
+  await readClose(page, "nome: Lain");
   await use(page, "computador", "sentar ao computador");
   await expect(page.getByRole("dialog", { name: "pausa" })).toBeVisible({ timeout: 30_000 });
 });
@@ -259,7 +259,7 @@ test("beta: a secretária toca as três mensagens apertando E e a última volta 
   await page.locator("[data-game-places]").getByRole("button", { name: "o quadro de chaves" }).click();
   await expect.poll(() => cripta(page).then((c) => c?.place ?? null), { timeout: 90_000 }).toBe("quadro-chaves");
   await use(page, "quadro-chaves", "olhar o quadro de chaves");
-  await readAndClose(page, "fica com o Vigia");
+  await readClose(page, "fica com o Vigia");
 });
 
 test("beta: o prólogo começa na portaria (não na varanda) e segurar Enter pula para a varanda", async ({ page }, testInfo) => {
