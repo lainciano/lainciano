@@ -304,6 +304,32 @@ export function createMusic(
     o.start(at);
     o.stop(at + decay + 0.1);
   };
+  /** Violão de náilon: corda dedilhada, brilho que fecha rápido e corpo de madeira. */
+  const nylon = (into: AudioNode, freq: number, at: number, peak: number) => {
+    const body = ctx.createBiquadFilter();
+    body.type = "peaking";
+    body.frequency.value = 220;
+    body.gain.value = 5;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.setValueAtTime(Math.min(9000, freq * 9), at);
+    lp.frequency.exponentialRampToValueAtTime(Math.max(300, freq * 1.8), at + 0.6);
+    const decay = Math.min(3.2, 1.2 + 200 / freq);
+    [
+      ["sawtooth", 1, 0.45],
+      ["triangle", 1, 1],
+      ["sine", 2, 0.18],
+    ].forEach(([type, ratio, g]) => {
+      const o = detuned(ctx.createOscillator());
+      o.type = type as OscillatorType;
+      o.frequency.value = freq * (ratio as number);
+      const e = env(at, peak * (g as number), 0.003, decay);
+      o.connect(e).connect(lp);
+      o.start(at);
+      o.stop(at + decay * 1.6 + 0.1);
+    });
+    lp.connect(body).connect(into);
+  };
   /** Vassourinha na caixa: um sopro de ruído curto. */
   const brush = (into: AudioNode, at: number, peak: number) => {
     const src = ctx.createBufferSource();
@@ -400,7 +426,7 @@ export function createMusic(
     const bass = bassOf(a, ch);
     const up = upperOf(a, ch);
     for (const part of a.parts) {
-      const isComp = part.startsWith("piano") || part === "escovinha" || part === "violino";
+      const isComp = part.startsWith("piano") || part === "escovinha" || part === "violino" || part === "violao";
       if (isComp && !comp) continue;
       switch (part) {
         case "piano-balada": {
@@ -452,6 +478,25 @@ export function createMusic(
           for (const b of [1, 3]) brush(into, at + beat * b + nudge(), 0.05 * L);
           if (rand() < 0.4) brush(into, at + beat * 2.5, 0.025 * L);
           break;
+        case "violao": {
+          // polegar no baixo (às vezes atrasado), os dedos escolhem 2 a 5 notas do acorde em lugares soltos do compasso;
+          // de vez em quando só um acorde rasgado devagar e o resto deixa soar
+          const thumb = changed || rand() < 0.5;
+          if (thumb) nylon(into, midiHz(bass), at + (rand() < 0.25 ? beat * 0.5 : 0) + nudge(), 0.05 * L);
+          if (rand() < 0.2) {
+            up.forEach((n, i) => nylon(into, midiHz(n), at + beat * 0.02 + i * (0.05 + rand() * 0.04), 0.022 * L));
+            break;
+          }
+          const slots = [0.5, 1, 1.5, 2, 2.5, 3, 3.5].filter(() => rand() < 0.5).slice(0, 2 + Math.floor(rand() * 4));
+          let prev = -1;
+          for (const b of slots) {
+            let k = Math.floor(rand() * up.length);
+            if (k === prev) k = (k + 1) % up.length;
+            prev = k;
+            nylon(into, midiHz(up[k]), at + beat * b + nudge(), (0.02 + rand() * 0.012) * L);
+          }
+          break;
+        }
         case "coracao":
           if (rand() < 0.7) {
             const t = at + rand() * beat;

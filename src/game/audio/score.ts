@@ -72,7 +72,8 @@ export type Part =
   | "pizz" // contrabaixo pizzicato no 1 (e no 3 da valsa)
   | "pizz-anda" // contrabaixo andando em semínimas
   | "escovinha" // vassourinha na caixa no 2 e no 4
-  | "coracao"; // pizz grave em batida dupla, irregular
+  | "coracao" // pizz grave em batida dupla, irregular
+  | "violao"; // violão de náilon dedilhado à mão: polegar no baixo, dedos soltos, nunca o mesmo desenho
 
 export type ThemeVoice = "piano" | "violino" | "clarinete" | "vibrafone" | "caixinha";
 export type Chord = { name: string; notes: number[] };
@@ -118,6 +119,15 @@ const MOTIF_MAIOR: [number, number][] = [
   [4, 1],
   [2, 1],
 ];
+/** A frase da varanda: desce devagar e pousa na nona, sem resolver. */
+const MOTIF_VARANDA: [number, number][] = [
+  [9, 1.5],
+  [7, 0.5],
+  [4, 2],
+  [5, 1],
+  [4, 1],
+  [2, 3],
+];
 const c = (name: string, ...notes: number[]): Chord => ({ name, notes });
 
 export const SALAO_ROOMS: Record<SoundZone, Arrangement> = {
@@ -145,15 +155,16 @@ export const SALAO_ROOMS: Record<SoundZone, Arrangement> = {
     theme: { voice: "vibrafone", notes: MOTIF_MAIOR, every: 8 },
   },
   varanda: {
-    gain: 2.6,
-    tonic: 50,
-    key: "ré dórico",
+    gain: 2.8,
+    tonic: 53,
+    key: "fá maior (com o si bemol menor emprestado)",
     meter: 4,
-    bpm: 40,
+    bpm: 60,
     hold: 2,
-    rubato: 0.45,
-    chords: [c("Dm(add9)", 0, 3, 7, 14), c("Gm6", 5, 8, 12, 14), c("Dm/A", -5, 0, 3, 7), c("A7sus4", -5, 0, 2, 5)],
-    parts: ["violino", "piano-solto"],
+    rubato: 0.3,
+    chords: [c("Fmaj7", 0, 4, 7, 11), c("Am7", 4, 7, 11, 14), c("B♭maj7", 5, 9, 12, 16), c("B♭m6", 5, 8, 12, 14)],
+    parts: ["violao"],
+    theme: { voice: "piano", notes: MOTIF_VARANDA, every: 4 },
   },
   onibus: {
     gain: 1.5,
