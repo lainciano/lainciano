@@ -364,6 +364,188 @@
         "count": 75219,
         "reason": "76118 > 900 · chamadas 3 > 2: F4 (06/12), corpo esculpido contínuo (26 mil) mais 7 cascas de pelo da malha leve (só a menos de 3,5 m da câmera); substitui tubos e cartões ('porco-espinho'); único ser vivo de perto da cena (exceção anotada no registro)"
       }
+    },
+    "copa-balcao-pia": {
+      "coplanar": {
+        "count": 7,
+        "reason": "F3 (06/12): ferragem e acabamento encostados de propósito (cinta e perfil de alumínio no tampo, moldura das portas, borracha da porta da geladeira, talhas do filtro): faces paralelas a 1–6 mm, sem cintilação na distância de jogo"
+      },
+      "classe": {
+        "count": 13190,
+        "reason": "F3 (06/12): receita da prova B2 (torneados de 40–72 gomos, caixa de cantos redondos, ferragem modelada, uma malha por material e por parte que o jogo move); no jogo o estático vai para o lote da copa e o teto do laboratório segura a regressão"
+      },
+      "textura": {
+        "count": 8,
+        "reason": "F3 (06/12): materiais da biblioteca PBR da prova B (cor, normal e aspereza do mesmo desenho, 512–2048 px), acima do teto antigo por classe por decisão da direção visual (M2)"
+      }
+    },
+    "copa-armario-aereo": {
+      "coplanar": {
+        "count": 7,
+        "reason": "F3 (06/12): ferragem e acabamento encostados de propósito (cinta e perfil de alumínio no tampo, moldura das portas, borracha da porta da geladeira, talhas do filtro): faces paralelas a 1–6 mm, sem cintilação na distância de jogo"
+      },
+      "classe": {
+        "count": 10675,
+        "reason": "F3 (06/12): receita da prova B2 (torneados de 40–72 gomos, caixa de cantos redondos, ferragem modelada, uma malha por material e por parte que o jogo move); no jogo o estático vai para o lote da copa e o teto do laboratório segura a regressão"
+      },
+      "textura": {
+        "count": 6,
+        "reason": "F3 (06/12): materiais da biblioteca PBR da prova B (cor, normal e aspereza do mesmo desenho, 512–2048 px), acima do teto antigo por classe por decisão da direção visual (M2)"
+      }
+    },
+    "copa-fogao": {
+      "classe": {
+        "count": 12505,
+        "reason": "F3 (06/12): receita da prova B2 (torneados de 40–72 gomos, caixa de cantos redondos, ferragem modelada, uma malha por material e por parte que o jogo move); no jogo o estático vai para o lote da copa e o teto do laboratório segura a regressão"
+      },
+      "textura": {
+        "count": 2,
+        "reason": "F3 (06/12): materiais da biblioteca PBR da prova B (cor, normal e aspereza do mesmo desenho, 512–2048 px), acima do teto antigo por classe por decisão da direção visual (M2)"
+      }
+    },
+    "copa-botijao": {
+      "classe": {
+        "count": 3064,
+        "reason": "F3 (06/12): receita da prova B2 (torneados de 40–72 gomos, caixa de cantos redondos, ferragem modelada, uma malha por material e por parte que o jogo move); no jogo o estático vai para o lote da copa e o teto do laboratório segura a regressão"
+      },
+      "textura": {
+        "count": 4,
+        "reason": "F3 (06/12): materiais da biblioteca PBR da prova B (cor, normal e aspereza do mesmo desenho, 512–2048 px), acima do teto antigo por classe por decisão da direção visual (M2)"
+      }
+    },
+    "copa-geladeira": {
+      "classe": {
+        "count": 5808,
+        "reason": "F3 (06/12): receita da prova B2 (torneados de 40–72 gomos, caixa de cantos redondos, ferragem modelada, uma malha por material e por parte que o jogo move); no jogo o estático vai para o lote da copa e o teto do laboratório segura a regressão"
+      },
+      "textura": {
+        "count": 3,
+        "reason": "F3 (06/12): materiais da biblioteca PBR da prova B (cor, normal e aspereza do mesmo desenho, 512–2048 px), acima do teto antigo por classe por decisão da direção visual (M2)"
+      }
+    },
+    "copa-mesa": {
+      "coplanar": {
+        "count": 8,
+        "reason": "F3 (06/12): ferragem e acabamento encostados de propósito (cinta e perfil de alumínio no tampo, moldura das portas, borracha da porta da geladeira, talhas do filtro): faces paralelas a 1–6 mm, sem cintilação na distância de jogo"
+      },
+      "classe": {
+        "count": 349,
+        "reason": "F3 (06/12): receita da prova B2 (torneados de 40–72 gomos, caixa de cantos redondos, ferragem modelada, uma malha por material e por parte que o jogo move); no jogo o estático vai para o lote da copa e o teto do laboratório segura a regressão"
+      },
+      "textura": {
+        "count": 4,
+        "reason": "F3 (06/12): materiais da biblioteca PBR da prova B (cor, normal e aspereza do mesmo desenho, 512–2048 px), acima do teto antigo por classe por decisão da direção visual (M2)"
+      }
+    },
+    "copa-cadeira": {
+      "classe": {
+        "count": 1801,
+        "reason": "F3 (06/12): receita da prova B2 (torneados de 40–72 gomos, caixa de cantos redondos, ferragem modelada, uma malha por material e por parte que o jogo move); no jogo o estático vai para o lote da copa e o teto do laboratório segura a regressão"
+      },
+      "textura": {
+        "count": 6,
+        "reason": "F3 (06/12): materiais da biblioteca PBR da prova B (cor, normal e aspereza do mesmo desenho, 512–2048 px), acima do teto antigo por classe por decisão da direção visual (M2)"
+      }
+    },
+    "copa-filtro": {
+      "coplanar": {
+        "count": 1,
+        "reason": "F3 (06/12): ferragem e acabamento encostados de propósito (cinta e perfil de alumínio no tampo, moldura das portas, borracha da porta da geladeira, talhas do filtro): faces paralelas a 1–6 mm, sem cintilação na distância de jogo"
+      },
+      "classe": {
+        "count": 9716,
+        "reason": "F3 (06/12): receita da prova B2 (torneados de 40–72 gomos, caixa de cantos redondos, ferragem modelada, uma malha por material e por parte que o jogo move); no jogo o estático vai para o lote da copa e o teto do laboratório segura a regressão"
+      },
+      "textura": {
+        "count": 6,
+        "reason": "F3 (06/12): materiais da biblioteca PBR da prova B (cor, normal e aspereza do mesmo desenho, 512–2048 px), acima do teto antigo por classe por decisão da direção visual (M2)"
+      }
+    },
+    "copa-chaleira": {
+      "classe": {
+        "count": 1964,
+        "reason": "F3 (06/12): receita da prova B2 (torneados de 40–72 gomos, caixa de cantos redondos, ferragem modelada, uma malha por material e por parte que o jogo move); no jogo o estático vai para o lote da copa e o teto do laboratório segura a regressão"
+      }
+    },
+    "copa-bule": {
+      "coplanar": {
+        "count": 2,
+        "reason": "F3 (06/12): ferragem e acabamento encostados de propósito (cinta e perfil de alumínio no tampo, moldura das portas, borracha da porta da geladeira, talhas do filtro): faces paralelas a 1–6 mm, sem cintilação na distância de jogo"
+      },
+      "espessura": {
+        "count": 3,
+        "reason": "F3 (06/12): o pano do coador é um torneado de parede única nas dobras do fundo (3 triângulos que a borra cobre)"
+      },
+      "classe": {
+        "count": 9674,
+        "reason": "F3 (06/12): receita da prova B2 (torneados de 40–72 gomos, caixa de cantos redondos, ferragem modelada, uma malha por material e por parte que o jogo move); no jogo o estático vai para o lote da copa e o teto do laboratório segura a regressão"
+      },
+      "textura": {
+        "count": 4,
+        "reason": "F3 (06/12): materiais da biblioteca PBR da prova B (cor, normal e aspereza do mesmo desenho, 512–2048 px), acima do teto antigo por classe por decisão da direção visual (M2)"
+      }
+    },
+    "copa-lata-cafe": {
+      "classe": {
+        "count": 2019,
+        "reason": "F3 (06/12): receita da prova B2 (torneados de 40–72 gomos, caixa de cantos redondos, ferragem modelada, uma malha por material e por parte que o jogo move); no jogo o estático vai para o lote da copa e o teto do laboratório segura a regressão"
+      },
+      "textura": {
+        "count": 1,
+        "reason": "F3 (06/12): materiais da biblioteca PBR da prova B (cor, normal e aspereza do mesmo desenho, 512–2048 px), acima do teto antigo por classe por decisão da direção visual (M2)"
+      }
+    },
+    "copa-caneca": {
+      "classe": {
+        "count": 2740,
+        "reason": "F3 (06/12): receita da prova B2 (torneados de 40–72 gomos, caixa de cantos redondos, ferragem modelada, uma malha por material e por parte que o jogo move); no jogo o estático vai para o lote da copa e o teto do laboratório segura a regressão"
+      },
+      "textura": {
+        "count": 2,
+        "reason": "F3 (06/12): materiais da biblioteca PBR da prova B (cor, normal e aspereza do mesmo desenho, 512–2048 px), acima do teto antigo por classe por decisão da direção visual (M2)"
+      }
+    },
+    "copa-escorredor": {
+      "classe": {
+        "count": 1705,
+        "reason": "F3 (06/12): receita da prova B2 (torneados de 40–72 gomos, caixa de cantos redondos, ferragem modelada, uma malha por material e por parte que o jogo move); no jogo o estático vai para o lote da copa e o teto do laboratório segura a regressão"
+      },
+      "textura": {
+        "count": 2,
+        "reason": "F3 (06/12): materiais da biblioteca PBR da prova B (cor, normal e aspereza do mesmo desenho, 512–2048 px), acima do teto antigo por classe por decisão da direção visual (M2)"
+      }
+    },
+    "copa-isqueiro": {
+      "classe": {
+        "count": 282,
+        "reason": "F3 (06/12): receita da prova B2 (torneados de 40–72 gomos, caixa de cantos redondos, ferragem modelada, uma malha por material e por parte que o jogo move); no jogo o estático vai para o lote da copa e o teto do laboratório segura a regressão"
+      }
+    },
+    "copa-acendedor": {
+      "classe": {
+        "count": 495,
+        "reason": "F3 (06/12): receita da prova B2 (torneados de 40–72 gomos, caixa de cantos redondos, ferragem modelada, uma malha por material e por parte que o jogo move); no jogo o estático vai para o lote da copa e o teto do laboratório segura a regressão"
+      },
+      "textura": {
+        "count": 2,
+        "reason": "F3 (06/12): materiais da biblioteca PBR da prova B (cor, normal e aspereza do mesmo desenho, 512–2048 px), acima do teto antigo por classe por decisão da direção visual (M2)"
+      }
+    },
+    "copa-garrafa": {
+      "classe": {
+        "count": 1001,
+        "reason": "F3 (06/12): receita da prova B2 (torneados de 40–72 gomos, caixa de cantos redondos, ferragem modelada, uma malha por material e por parte que o jogo move); no jogo o estático vai para o lote da copa e o teto do laboratório segura a regressão"
+      }
+    },
+    "copa-pano": {
+      "classe": {
+        "count": 4196,
+        "reason": "F3 (06/12): receita da prova B2 (torneados de 40–72 gomos, caixa de cantos redondos, ferragem modelada, uma malha por material e por parte que o jogo move); no jogo o estático vai para o lote da copa e o teto do laboratório segura a regressão"
+      },
+      "textura": {
+        "count": 2,
+        "reason": "F3 (06/12): materiais da biblioteca PBR da prova B (cor, normal e aspereza do mesmo desenho, 512–2048 px), acima do teto antigo por classe por decisão da direção visual (M2)"
+      }
     }
   }
 }

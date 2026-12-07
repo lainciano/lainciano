@@ -1,238 +1,285 @@
 import type * as THREE from "three";
 import type { HdKit } from "../../../render/hdKit";
 import type { Maker } from "../../../render/kit";
-import { type Draw } from "../../../render/paint";
-import { COPA, COPA_COUNTER, COPA_FILTER, COPA_TABLE } from "../../antessala/annex";
+import { COPA, COPA_CHAIRS, COPA_COUNTER, COPA_FILTER, COPA_FRIDGE, COPA_GAS, COPA_STOVE, COPA_TABLE, COPA_WALL_CABINET } from "../../antessala/annex";
+import { buildChair, buildFridge, buildGasBottle, buildSinkCounter, buildStove, buildTable, buildWallCabinet } from "./copa.furniture";
+import { createCopaTools, loose, type CopaTools, type V3 } from "./copa.kit";
+import {
+  buildBareBulb,
+  buildCalendar,
+  buildCanister,
+  buildClayFilter,
+  buildClothFilter,
+  buildCoffeePot,
+  buildCoffeeTin,
+  buildDishRack,
+  buildDishTowel,
+  buildEnamelMug,
+  buildFeedPot,
+  buildFlashlight,
+  buildGlass,
+  buildKettle,
+  buildLighter,
+  buildNewspaper,
+  buildSoap,
+  buildSparkLighter,
+  buildThermos,
+} from "./copa.things";
 
 /**
- * A copa do vigia (T3, ficha de gesto: fez café e saiu sem lavar a segunda caneca). Bancada de madeira na parede leste
- * com o fogareiro de uma boca e a chaleira amassada em cima (apagado), o coador de pano no suporte ainda manchado, a
- * lata de café com a tampa encostada, a caixa de fósforos aberta, a caneca lascada molhada no escorredor; o filtro de
- * barro no canto; a lanterna no prego; o pote de ração com "hoje" a lápis na tampa; o calendário de abril de 2005; a
- * mesinha com o banco. Coordenadas da portaria (a copa está a leste dela).
+ * A copa dos funcionários (F3, 06/12; pedido do dono: "como se aquele ambiente fosse de vez em quando frequentado e
+ * usado"). Ficha de gesto: o Vigia fez café de madrugada e saiu sem arrumar. A chaleira ficou na boca da frente do
+ * fogão, o coador de pano ainda em cima do bule, a lata de pó aberta com a colher enfiada e a tampa encostada, um pouco
+ * de pó no tampo; a caneca dele lavada de boca para baixo no escorredor, a outra, limpa, ao lado do bule; o isqueiro
+ * largado na beira do balcão; o pano de prato no puxador do forno; a porta debaixo da pia e a do meio do armário aéreo
+ * ficaram abertas; uma cadeira puxada, a outra enfiada na mesa com o jornal de ontem e um copo com um resto d'água.
+ *
+ * Nós para o jogo (F5): o que se mexe é solto (`userData.interactive` ou `dynamic`, fora do lote) e tem nome:
+ * - `fogao:botao-1..4` (girar `rotation.z`; 1 = boca da frente-norte, a da chaleira), `fogao:acendedor` (afunda em z),
+ *   `fogao:boca-1..4`, `fogao:chama-1..4` (escondidas), `fogao:forno` (girar `rotation.x` positivo abre);
+ * - `botijao:registro` (girar `rotation.y`), `acendedor` + `acendedor:gatilho` (a pistola de faísca no prego);
+ * - `chaleira` + `chaleira:tampa`, `bule` + `bule:tampa`, `coador`;
+ * - `lata-cafe` + `lata-cafe:tampa`, `lata-cafe:colher`, `lata-cafe:po` (o nível do pó);
+ * - `caneca` (a limpa), `caneca-lascada` (no escorredor), `isqueiro`, `filtro` + `filtro:torneira-chave`,
+ *   `pano-prato` (filho da porta do forno), `pote-racao`, `lanterna`.
+ * Coordenadas da portaria (a copa está a leste dela).
  */
 
 const TOP = COPA_COUNTER.top;
-
-const drawCalendar: Draw = (g, w, h) => {
-  g.fillStyle = "#f1ead6";
-  g.fillRect(0, 0, w, h);
-  g.fillStyle = "#7a1c18";
-  g.fillRect(0, 0, w, h * 0.22);
-  g.fillStyle = "#f1ead6";
-  g.font = `bold ${h * 0.09}px Georgia, serif`;
-  g.textAlign = "center";
-  g.fillText("ABRIL  2005", w / 2, h * 0.14);
-  g.fillStyle = "#2a2622";
-  g.font = `${h * 0.045}px Georgia, serif`;
-  ["D", "S", "T", "Q", "Q", "S", "S"].forEach((d, i) => g.fillText(d, ((i + 0.5) / 7) * w, h * 0.3));
-  for (let day = 1; day <= 30; day++) {
-    const cell = day + 4;
-    const col = cell % 7;
-    const row = Math.floor(cell / 7);
-    g.fillText(String(day), ((col + 0.5) / 7) * w, h * (0.38 + row * 0.11));
-  }
-  g.fillStyle = "#3a2a1a";
-  g.font = `${h * 0.035}px Georgia, serif`;
-  g.fillText("Mercearia Santa Rita · Vale das Águas", w / 2, h * 0.96);
-};
-
-const drawCoffeeTin: Draw = (g, w, h) => {
-  g.fillStyle = "#b0241c";
-  g.fillRect(0, 0, w, h);
-  g.fillStyle = "#e9d8a0";
-  g.fillRect(0, h * 0.32, w, h * 0.36);
-  g.fillStyle = "#3a1a10";
-  g.font = `bold ${h * 0.18}px Georgia, serif`;
-  g.textAlign = "center";
-  g.fillText("CAFÉ  SERRA", w / 2, h * 0.56);
-};
-
-const drawFeedLid: Draw = (g, w, h) => {
-  g.fillStyle = "#c9c2b0";
-  g.fillRect(0, 0, w, h);
-  g.fillStyle = "#4a4a4a";
-  g.font = `italic ${h * 0.3}px "Segoe Script", "Comic Sans MS", cursive`;
-  g.textAlign = "center";
-  g.fillText("hoje", w / 2, h * 0.6);
-};
+const EAST = -Math.PI / 2;
 
 export type CopaParts = {
   root: THREE.Group;
+  /** A chaleira de alumínio na boca 1 do fogão. */
   kettle: THREE.Group;
-  /** A chama do fogareiro (aparece quando acende, T5). */
+  kettleLid: THREE.Group;
+  /** A chama da boca da chaleira (aparece quando acende, T5); as quatro estão em `stove.flames`. */
   flame: THREE.Mesh;
-  /** A caneca lascada, molhada no escorredor. */
+  stove: { root: THREE.Group; knobs: THREE.Group[]; burners: THREE.Group[]; flames: THREE.Mesh[]; igniter: THREE.Group; ovenDoor: THREE.Group };
+  gasValve: THREE.Group;
+  sparkLighter: THREE.Group;
+  sparkTrigger: THREE.Group;
+  /** O bule de esmalte com o coador de pano em cima. */
+  coffeePot: THREE.Group;
+  coffeePotLid: THREE.Group;
+  clothFilter: THREE.Group;
+  /** A caneca lavada, de boca para baixo no escorredor. */
   wetMug: THREE.Group;
-  /** A caneca limpa pendurada (a que se usa para o café e para a água do cachorro, T5). */
+  /** A caneca limpa ao lado do bule (a do café e da água do cachorro, T5). */
   cleanMug: THREE.Group;
   filter: THREE.Group;
+  filterTap: THREE.Group;
   feed: THREE.Group;
+  /** O isqueiro (no lugar dos fósforos, 06/12). */
+  lighter: THREE.Group;
+  /** Nome antigo do isqueiro (o jogo o usa como `matches`). */
   matches: THREE.Group;
   flashlight: THREE.Group;
   coffeeTin: THREE.Group;
+  coffeeTinLid: THREE.Group;
+  coffeeSpoon: THREE.Group;
+  coffeePowder: THREE.Mesh;
+  dishTowel: THREE.Mesh;
+  cabinetDoors: THREE.Group[];
+  fridgeDoor: THREE.Group;
 };
 
+/** Põe a peça no lugar (base no chão ou no tampo), girada. */
+function place<O extends THREE.Object3D>(root: THREE.Object3D, o: O, x: number, y: number, z: number, ry = 0): O {
+  o.position.set(x, y, z);
+  o.rotation.y = ry;
+  root.add(o);
+  return o;
+}
+
+const mid = (a: number, b: number) => (a + b) / 2;
+
+/**
+ * Sombra de contato macia sob um objeto solto no tampo: os soltos ficam fora do lote e o assado não escurece o tampo
+ * debaixo deles, então um decalque de gradiente (sem luz, transparente) assenta o objeto. Raios em metros.
+ */
+function contactShadow(t: CopaTools, parent: THREE.Object3D, x: number, y: number, z: number, rx: number, rz: number, ry = 0): void {
+  const mat = t.kit.surface("hotel:copa:sombra-contato", { color: 0x000000, roughness: 1, transparent: true, opacity: 0.85, lit: false });
+  if (!mat.map) {
+    mat.map = t.kit.paint(
+      "hotel:copa:sombra-contato",
+      (g, w, h) => {
+        const grd = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+        grd.addColorStop(0, "rgba(0,0,0,.7)");
+        grd.addColorStop(0.55, "rgba(0,0,0,.35)");
+        grd.addColorStop(1, "rgba(0,0,0,0)");
+        g.clearRect(0, 0, w, h);
+        g.fillStyle = grd;
+        g.fillRect(0, 0, w, h);
+      },
+      256,
+      "color",
+    );
+    mat.depthWrite = false;
+  }
+  const decal = t.m.mesh(new t.T.PlaneGeometry(2 * rx, 2 * rz).rotateX(-Math.PI / 2), mat, parent, x, y + 0.0008, z, { cast: false, recv: false, ry });
+  decal.name = "sombra-contato";
+  decal.renderOrder = 1;
+}
+
 export function buildCopa(m: Maker, kit: HdKit): CopaParts {
+  const t: CopaTools = createCopaTools(m, kit);
   const { T } = m;
-  const S = (key: string, color: number, roughness: number, metalness = 0) => kit.surface(`hotel:copa:${key}`, { color, roughness, metalness });
   const root = new T.Group();
   root.name = "copa-pecas";
-  const wood = S("bancada", 0x6a4a2c, 0.6);
-  const enamelW = S("esmalte-branco", 0xe8e3d6, 0.25);
-  const enamelB = S("esmalte-azul", 0x23395a, 0.25);
-  const iron = S("ferro-fogareiro", 0x1f1f20, 0.55, 0.6);
-  const alu = S("aluminio", 0xa8a8a4, 0.32, 0.9);
-  const clay = S("barro", 0x9a5434, 0.85);
-  const cloth = S("pano-coador", 0xd8c9a0, 0.95);
 
-  // --- bancada: tampo sobre dois cavaletes, encostada na parede leste
-  const cx = (COPA_COUNTER.x0 + COPA_COUNTER.x1) / 2;
-  const cz = (COPA_COUNTER.z0 + COPA_COUNTER.z1) / 2;
-  const len = COPA_COUNTER.z1 - COPA_COUNTER.z0;
-  const dep = COPA_COUNTER.x1 - COPA_COUNTER.x0;
-  m.box(dep, 0.035, len, wood, root, cx, TOP - 0.0175, cz, { chamfer: 0.004 });
-  for (const z of [COPA_COUNTER.z0 + 0.12, COPA_COUNTER.z1 - 0.12]) m.box(dep - 0.06, TOP - 0.035, 0.04, wood, root, cx, (TOP - 0.035) / 2, z, { chamfer: 0.004 });
-  m.box(0.02, 0.06, len - 0.2, wood, root, COPA_COUNTER.x0 + 0.04, 0.25, cz, {});
+  // --- balcão de pia na parede leste (frente para oeste); a cuba sob a janela
+  const counterLen = COPA_COUNTER.z1 - COPA_COUNTER.z0;
+  const counterD = COPA_COUNTER.x1 - COPA_COUNTER.x0;
+  const counterZ = mid(COPA_COUNTER.z0, COPA_COUNTER.z1);
+  const sinkZ = 1.0;
+  const counter = buildSinkCounter(t, counterLen, counterD, TOP, sinkZ - counterZ);
+  place(root, counter.root, mid(COPA_COUNTER.x0, COPA_COUNTER.x1), 0, counterZ, EAST);
 
-  // --- fogareiro de uma boca com a chaleira amassada em cima
-  const stove = new T.Group();
-  m.box(0.24, 0.07, 0.24, iron, stove, 0, 0.035, 0, { chamfer: 0.01 });
-  m.mesh(new T.TorusGeometry(0.06, 0.008, 6, 16).rotateX(Math.PI / 2), iron, stove, 0, 0.075, 0, {});
-  const flame = m.mesh(new T.ConeGeometry(0.035, 0.03, 16, 1, true), kit.surface("hotel:copa:chama", { color: 0x000000, emissive: 0x3a6cff, emissiveIntensity: 3, transparent: true, opacity: 0.8, lit: false }), stove, 0, 0.088, 0, { cast: false });
-  flame.visible = false;
-  stove.position.set(COPA.maxX - 0.22, TOP, 1.25);
-  root.add(stove);
-  const kettle = new T.Group();
-  kettle.name = "chaleira";
-  const kettleProfile = [
-    [0.001, 0],
-    [0.07, 0.002],
-    [0.085, 0.03],
-    [0.085, 0.09],
-    [0.06, 0.12],
-    [0.03, 0.13],
-    [0.028, 0.14],
-    [0.001, 0.14],
-  ].map(([x, y]) => new T.Vector2(x, y));
-  const body = m.mesh(new T.LatheGeometry(kettleProfile, 28), alu, kettle, 0, 0, 0, {});
-  body.scale.set(1, 1, 0.97);
-  m.mesh(new T.CylinderGeometry(0.008, 0.012, 0.1, 8).rotateZ(-0.9), alu, kettle, 0.1, 0.09, 0, {});
-  m.mesh(new T.TorusGeometry(0.06, 0.006, 6, 16, Math.PI), S("cabo-baquelite", 0x141210, 0.5), kettle, 0, 0.14, 0, {});
-  kettle.position.set(COPA.maxX - 0.22, TOP + 0.085, 1.25);
-  kettle.rotation.y = 0.6;
-  root.add(kettle);
+  // azulejo branco atrás da pia e do fogão, do tampo até a altura do peitoril
+  const tileH = 1.5 - TOP;
+  const tileZ0 = COPA_COUNTER.z0;
+  const tileZ1 = COPA_STOVE.z1;
+  t.rbox(0.008, tileH, tileZ1 - tileZ0, 0.002, t.mats.tiles, root, COPA.maxX - 0.004, TOP + tileH / 2, mid(tileZ0, tileZ1), { maxCell: 0.15 });
 
-  // --- coador de pano no suporte de arame, manchado, sobre um bule
-  const holder = new T.Group();
-  m.mesh(new T.CylinderGeometry(0.06, 0.06, 0.22, 10, 1, true), S("arame", 0x2a2a2a, 0.5, 0.8), holder, 0, 0.11, 0, {});
-  m.mesh(new T.ConeGeometry(0.055, 0.12, 14, 1, true).rotateX(Math.PI), cloth, holder, 0, 0.18, 0, {});
-  m.mesh(new T.CylinderGeometry(0.05, 0.055, 0.12, 18), enamelW, holder, 0, 0.06, 0, {});
-  holder.position.set(COPA.maxX - 0.25, TOP, 0.78);
-  root.add(holder);
+  // --- armário aéreo por cima do filtro e do começo do balcão
+  const W = COPA_WALL_CABINET;
+  const cab = buildWallCabinet(t, W.z1 - W.z0, W.y1 - W.y0, W.x1 - W.x0);
+  place(root, cab.root, mid(W.x0, W.x1), W.y0, mid(W.z0, W.z1), EAST);
 
-  // --- lata de café com a tampa encostada, colher dentro
-  const coffeeTin = new T.Group();
-  coffeeTin.name = "lata-cafe";
-  const tinMat = kit.surface("hotel:copa:lata-cafe", { roughness: 0.35, metalness: 0.6 });
-  tinMat.map = kit.paint("hotel:copa:lata-cafe", drawCoffeeTin, 256, "color");
-  m.mesh(new T.CylinderGeometry(0.05, 0.05, 0.13, 24, 1, true), tinMat, coffeeTin, 0, 0.065, 0, {});
-  m.mesh(new T.CircleGeometry(0.048, 24).rotateX(-Math.PI / 2), S("po-cafe", 0x2a1608, 0.95), coffeeTin, 0, 0.115, 0, {});
-  const lid = m.mesh(new T.CylinderGeometry(0.052, 0.052, 0.012, 24), tinMat, coffeeTin, 0.06, 0.06, 0.02, {});
-  lid.rotation.set(0.1, 0, 1.4);
-  m.box(0.01, 0.003, 0.12, alu, coffeeTin, 0, 0.12, 0.02, {}).rotation.x = -0.6;
-  coffeeTin.position.set(COPA.maxX - 0.25, TOP, 0.55);
-  root.add(coffeeTin);
+  // --- fogão no canto sudeste, botijão ao lado, a mangueira por trás
+  const stove = buildStove(t, COPA_STOVE.top);
+  const stoveX = mid(COPA_STOVE.x0, COPA_STOVE.x1);
+  const stoveZ = mid(COPA_STOVE.z0, COPA_STOVE.z1);
+  place(root, stove.root, stoveX, 0, stoveZ, EAST);
+  const hoseWorld: V3[] = [
+    [COPA_GAS.x + 0.065 * Math.cos(0.6), 0.505, COPA_GAS.z - 0.065 * Math.sin(0.6)],
+    [COPA_GAS.x + 0.12, 0.47, COPA_GAS.z + 0.02],
+    [COPA_GAS.x + 0.12, 0.36, COPA_GAS.z + 0.1],
+    [COPA_GAS.x + 0.2, 0.1, 2.345],
+    [COPA_GAS.x + 0.5, 0.07, 2.35],
+    [COPA.maxX - 0.08, 0.3, 2.345],
+    [COPA.maxX - 0.1, 0.5, 2.335],
+  ];
+  const gas = buildGasBottle(
+    t,
+    hoseWorld.map(([x, y, z]) => [x - COPA_GAS.x, y, z - COPA_GAS.z] as V3),
+  );
+  place(root, gas.root, COPA_GAS.x, 0, COPA_GAS.z, 0.6);
+  gas.root.children.at(-1)!.rotation.y = -0.6; // a mangueira está no referencial do mundo, sem o giro do casco
+  // o pano de prato no puxador do forno (vai junto com a porta)
+  const towel = buildDishTowel(t, 0.18, 0.007);
+  towel.position.set(0.04, stove.ovenHandle.y, stove.ovenHandle.z);
+  towel.rotation.y = 0.04;
+  stove.ovenDoor.add(towel);
+  // a pistola de faísca num prego no azulejo, entre o balcão e o fogão
+  const spark = buildSparkLighter(t);
+  t.cyl(0.0025, 0.0025, 0.03, 8, t.mats.iron, root, COPA.maxX - 0.015, 1.47, 1.76, { rz: Math.PI / 2 });
+  place(root, spark.root, COPA.maxX - 0.022, 1.47, 1.76, EAST + 0.15);
+  loose(spark.root, "acendedor");
 
-  // --- fósforos abertos e um palito queimado ao lado
-  const matches = new T.Group();
-  matches.name = "fosforos";
-  m.box(0.05, 0.015, 0.035, S("caixa-fosforo", 0x2a4a8a, 0.8), matches, 0, 0.0075, 0, { chamfer: 0.001 });
-  m.box(0.042, 0.012, 0.03, S("gaveta-fosforo", 0xcfc4a0, 0.9), matches, 0.022, 0.009, 0, {});
-  m.box(0.045, 0.002, 0.002, S("palito", 0x1a1410, 0.9), matches, -0.03, 0.001, 0.04, {}).rotation.y = 0.7;
-  matches.position.set(COPA.maxX - 0.3, TOP, 1.5);
-  matches.rotation.y = 0.4;
-  root.add(matches);
+  // --- a chaleira na boca 1 (apagada; a água de ontem ainda morna)
+  const kettle = buildKettle(t);
+  place(root, kettle.root, COPA_STOVE.burner.x, COPA_STOVE.top + 0.04, COPA_STOVE.burner.z, 2.2);
+  loose(kettle.root, "chaleira");
 
-  // --- escorredor com a caneca lascada molhada (de boca para baixo)
-  const rack = new T.Group();
-  m.box(0.3, 0.015, 0.2, S("escorredor", 0x8a8a86, 0.4, 0.7), rack, 0, 0.0075, 0, {});
-  for (let i = 0; i < 6; i++) m.mesh(new T.CylinderGeometry(0.002, 0.002, 0.09, 4), S("escorredor", 0x8a8a86, 0.4, 0.7), rack, -0.12 + i * 0.048, 0.05, -0.08, {});
-  rack.position.set(COPA.maxX - 0.24, TOP, 1.75);
-  root.add(rack);
-  const mug = (lip: boolean) => {
-    const g = new T.Group();
-    m.mesh(new T.CylinderGeometry(0.042, 0.04, 0.09, 22, 1, true), enamelW, g, 0, 0.045, 0, {});
-    m.mesh(new T.TorusGeometry(0.042, 0.0035, 6, 22).rotateX(Math.PI / 2), enamelB, g, 0, 0.09, 0, {});
-    m.mesh(new T.CircleGeometry(0.04, 22).rotateX(-Math.PI / 2), enamelW, g, 0, 0.003, 0, {});
-    m.mesh(new T.TorusGeometry(0.022, 0.005, 6, 12, Math.PI), enamelW, g, 0.045, 0.05, 0, {}).rotation.z = -Math.PI / 2;
-    if (lip) m.mesh(new T.CircleGeometry(0.008, 8), S("lasca", 0x1a1814, 0.6), g, 0, 0.07, 0.0405, {});
-    return g;
-  };
-  const wetMug = mug(true);
-  wetMug.name = "caneca-lascada";
-  wetMug.position.set(COPA.maxX - 0.22, TOP + 0.1, 1.72);
-  wetMug.rotation.x = Math.PI;
+  // --- em cima do balcão, de sul para norte
+  const front = COPA_COUNTER.x0;
+  const lighter = place(root, buildLighter(t), front + 0.07, TOP, 1.69, 0.5);
+  loose(lighter, "isqueiro");
+  const tin = buildCoffeeTin(t);
+  place(root, tin.root, front + 0.22, TOP, 1.63, -2.1);
+  loose(tin.root, "lata-cafe");
+  const pot = buildCoffeePot(t);
+  place(root, pot.root, front + 0.39, TOP, 1.5, Math.PI - 0.3);
+  loose(pot.root, "bule");
+  const clothFilter = buildClothFilter(t);
+  place(root, clothFilter, front + 0.39, TOP + 0.168, 1.5, Math.PI + 0.35);
+  loose(clothFilter, "coador");
+  const cleanMug = place(root, buildEnamelMug(t, "caneca"), front + 0.17, TOP, 1.42, 2.4);
+  loose(cleanMug, "caneca");
+  place(root, buildSoap(t), front + 0.08, TOP, 1.3, 0.3);
+  // as sombras de contato dos soltos no tampo
+  contactShadow(t, root, front + 0.07, TOP, 1.69, 0.055, 0.03, 0.5);
+  contactShadow(t, root, front + 0.22, TOP, 1.63, 0.085, 0.085);
+  contactShadow(t, root, front + 0.39, TOP, 1.5, 0.1, 0.1);
+  contactShadow(t, root, front + 0.17, TOP, 1.42, 0.065, 0.065);
+  contactShadow(t, root, front + 0.42, TOP, 0.06, 0.08, 0.08);
+  contactShadow(t, root, front + 0.46, TOP, 0.2, 0.09, 0.09);
+  // escorredor ao norte da cuba, com a caneca lascada emborcada
+  const rack = place(root, buildDishRack(t), front + 0.29, TOP, 0.5, EAST);
+  const wetMug = buildEnamelMug(t, "caneca-lascada");
+  wetMug.position.set(front + 0.2, TOP + 0.032 + 0.0988, 0.42);
+  wetMug.rotation.set(Math.PI, 0.7, 0);
   root.add(wetMug);
-  const cleanMug = mug(false);
-  cleanMug.name = "caneca";
-  cleanMug.position.set(COPA.maxX - 0.3, TOP, 1.05);
-  cleanMug.rotation.y = 2.1;
-  root.add(cleanMug);
+  loose(wetMug, "caneca-lascada");
+  void rack;
+  // a garrafa térmica e a lata de açúcar no fundo, embaixo do aéreo
+  place(root, buildThermos(t), front + 0.42, TOP, 0.06, -1.9);
+  place(root, buildCanister(t, "AÇÚCAR", 0.065, 0.16, "#2d5a8a"), front + 0.46, TOP, 0.2, -1.4);
 
-  // --- filtro de barro no suporte de madeira
-  const filter = new T.Group();
-  filter.name = "filtro";
-  const fx = (COPA_FILTER.x0 + COPA_FILTER.x1) / 2;
-  const fz = (COPA_FILTER.z0 + COPA_FILTER.z1) / 2;
-  m.box(0.36, 0.7, 0.36, wood, filter, 0, 0.35, 0, { chamfer: 0.01 });
-  const potProfile = [
-    [0.001, 0],
-    [0.12, 0.01],
-    [0.15, 0.12],
-    [0.15, 0.3],
-    [0.13, 0.36],
-    [0.135, 0.5],
-    [0.12, 0.56],
-    [0.06, 0.6],
-    [0.001, 0.62],
-  ].map(([x, y]) => new T.Vector2(x, y));
-  m.mesh(new T.LatheGeometry(potProfile, 32), clay, filter, 0, 0.7, 0, {});
-  m.mesh(new T.CylinderGeometry(0.008, 0.008, 0.05, 8).rotateZ(Math.PI / 2), S("torneira", 0xb08a3a, 0.3, 0.9), filter, -0.16, 0.78, 0, {});
-  filter.position.set(fx, 0, fz);
-  root.add(filter);
+  // --- filtro de barro no canto nordeste, a torneira para a copa
+  const filter = buildClayFilter(t, 0.45);
+  place(root, filter.root, mid(COPA_FILTER.x0, COPA_FILTER.x1), 0, mid(COPA_FILTER.z0, COPA_FILTER.z1), EAST);
+  filter.root.name = "filtro";
+  filter.root.userData.interactive = true;
 
-  // --- lanterna grande pendurada num prego (parede sul da copa)
-  const flashlight = new T.Group();
-  flashlight.name = "lanterna";
-  m.mesh(new T.CylinderGeometry(0.022, 0.022, 0.22, 16).rotateX(Math.PI / 2), S("lanterna-corpo", 0x1a1a1a, 0.4, 0.5), flashlight, 0, 0, 0, {});
-  m.mesh(new T.CylinderGeometry(0.04, 0.025, 0.06, 18).rotateX(Math.PI / 2), alu, flashlight, 0, 0, 0.13, {});
-  flashlight.position.set(COPA.minX + 0.6, 1.45, COPA.maxZ - 0.04);
-  flashlight.rotation.x = -Math.PI / 2;
-  root.add(flashlight);
+  // --- geladeira no canto noroeste
+  const fridge = buildFridge(t, COPA_FRIDGE.x1 - COPA_FRIDGE.x0, 1.5, COPA_FRIDGE.z1 - COPA_FRIDGE.z0);
+  place(root, fridge.root, mid(COPA_FRIDGE.x0, COPA_FRIDGE.x1), 0, mid(COPA_FRIDGE.z0, COPA_FRIDGE.z1), 0);
 
-  // --- pote de ração com a tampa escrita "hoje" (cheio: ele volta)
-  const feed = new T.Group();
-  feed.name = "pote-racao";
-  m.mesh(new T.CylinderGeometry(0.11, 0.1, 0.26, 24), S("pote-plastico", 0x7a8a6a, 0.55), feed, 0, 0.13, 0, {});
-  const lidMat = kit.surface("hotel:copa:tampa-racao", { roughness: 0.6 });
-  lidMat.map = kit.paint("hotel:copa:tampa-racao", drawFeedLid, 256, "color");
-  m.mesh(new T.CylinderGeometry(0.115, 0.115, 0.02, 24), lidMat, feed, 0, 0.27, 0, {});
-  feed.position.set(COPA.minX + 0.3, 0, COPA.minZ + 0.3);
-  root.add(feed);
+  // --- mesa encostada no sul, as duas cadeiras; o jornal e o copo
+  const tableH = 0.76;
+  place(root, buildTable(t, COPA_TABLE.x1 - COPA_TABLE.x0, COPA_TABLE.z1 - COPA_TABLE.z0, tableH), mid(COPA_TABLE.x0, COPA_TABLE.x1), 0, mid(COPA_TABLE.z0, COPA_TABLE.z1), 0);
+  const [ca, cb] = COPA_CHAIRS;
+  place(root, buildChair(t, true), mid(ca.x0, ca.x1), 0, mid(ca.z0, ca.z1), 0.55);
+  place(root, buildChair(t, false), mid(cb.x0, cb.x1), 0, mid(cb.z0, cb.z1), 0.06);
+  place(root, buildNewspaper(t), COPA_TABLE.x0 + 0.24, tableH, COPA_TABLE.z0 + 0.3, 0.35);
+  place(root, buildGlass(t), COPA_TABLE.x1 - 0.18, tableH, COPA_TABLE.z0 + 0.16, 0);
 
-  // --- calendário de abril de 2005 na parede norte
-  const calMat = kit.surface("hotel:copa:calendario", { roughness: 0.9 });
-  calMat.map = kit.paint("hotel:copa:calendario", drawCalendar, 512, "color");
-  m.mesh(new T.PlaneGeometry(0.3, 0.42), calMat, root, COPA.minX + 1.0, 1.5, COPA.minZ + 0.012, { cast: false }).rotation.z = 0.02;
+  // --- o resto: pano de chão na frente da pia, pote de ração, lanterna no prego, calendário, lâmpada nua
+  t.rbox(0.42, 0.008, 0.3, 0.003, t.mats.rag, root, front - 0.22, 0.004, sinkZ + 0.04, { ry: 0.12, cast: false, maxCell: 0.1 });
+  const feed = place(root, buildFeedPot(t), COPA_FRIDGE.x1 + 0.2, 0, COPA.minZ + 0.2, 0.4);
+  loose(feed, "pote-racao");
+  t.cyl(0.0025, 0.0025, 0.04, 8, t.mats.iron, root, COPA.minX + 0.6, 1.47, COPA.maxZ - 0.02, { rx: Math.PI / 2 });
+  const flashlight = place(root, buildFlashlight(t), COPA.minX + 0.6, 1.39, COPA.maxZ - 0.045, Math.PI);
+  loose(flashlight, "lanterna");
+  place(root, buildCalendar(t), COPA.minX + 1.0, 1.5, COPA.minZ + 0.008, 0).rotation.z = 0.02;
+  const bulbDrop = 0.19;
+  place(root, buildBareBulb(t, bulbDrop), mid(COPA.minX, COPA.maxX), COPA.h, mid(COPA.minZ, COPA.maxZ), 0);
 
-  // --- mesinha com o banco (encostada no sul)
-  const tx = (COPA_TABLE.x0 + COPA_TABLE.x1) / 2;
-  const tz = (COPA_TABLE.z0 + COPA_TABLE.z1) / 2;
-  m.box(COPA_TABLE.x1 - COPA_TABLE.x0, 0.03, COPA_TABLE.z1 - COPA_TABLE.z0, wood, root, tx, 0.74, tz, { chamfer: 0.004 });
-  for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) m.box(0.04, 0.725, 0.04, wood, root, tx + dx * 0.26, 0.3625, tz + dz * 0.26, {});
-  m.box(0.36, 0.03, 0.26, wood, root, tx - 0.05, 0.44, tz - 0.55, { chamfer: 0.004 });
-  for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) m.box(0.03, 0.425, 0.03, wood, root, tx - 0.05 + dx * 0.15, 0.2125, tz - 0.55 + dz * 0.1, {});
+  // a chama da boca 1 é a que o café acende
+  const flame = stove.flames[0];
+  loose(flame, "fogao:chama-1");
+  // as portas dos armários e da geladeira ficam no lote (ninguém as abre no jogo, por ora)
+  for (const o of [...stove.knobs, stove.igniter, stove.ovenDoor, gas.valve, spark.trigger, kettle.lid, pot.lid, tin.lid, tin.spoon]) o.userData.dynamic = true;
 
-  return { root, kettle, flame, wetMug, cleanMug, filter, feed, matches, flashlight, coffeeTin };
+  return {
+    root,
+    kettle: kettle.root,
+    kettleLid: kettle.lid,
+    flame,
+    stove: { root: stove.root, knobs: stove.knobs, burners: stove.burners, flames: stove.flames, igniter: stove.igniter, ovenDoor: stove.ovenDoor },
+    gasValve: gas.valve,
+    sparkLighter: spark.root,
+    sparkTrigger: spark.trigger,
+    coffeePot: pot.root,
+    coffeePotLid: pot.lid,
+    clothFilter,
+    wetMug,
+    cleanMug,
+    filter: filter.root,
+    filterTap: filter.tap,
+    feed,
+    lighter,
+    matches: lighter,
+    flashlight,
+    coffeeTin: tin.root,
+    coffeeTinLid: tin.lid,
+    coffeeSpoon: tin.spoon,
+    coffeePowder: tin.powder,
+    dishTowel: towel,
+    cabinetDoors: [...cab.doors, ...counter.doors],
+    fridgeDoor: fridge.door,
+  };
 }

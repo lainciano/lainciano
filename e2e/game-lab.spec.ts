@@ -93,6 +93,7 @@ test("&model=<id> abre direto naquele modelo", async ({ page }) => {
 });
 
 test("cada modelo do registro respeita o próprio orçamento (e o desenhado de verdade também)", async ({ page }) => {
+  test.setTimeout(LAB_IDS.length * 6_000); // um passo por modelo: o teto cresce com o registro
   await openLab(page);
   const report: string[] = [];
   for (const id of LAB_IDS) {
