@@ -153,8 +153,25 @@ function stagedBlend(a: Pose, b: Pose, t: number, lead: "hips" | "chest" | undef
   if (lead) {
     const kl = smooth(clamp(t / 0.72, 0, 1));
     const kf = smooth(clamp((t - 0.28) / 0.72, 0, 1));
-    out.hips = mixV(a.hips, b.hips, lead === "hips" ? kl : kf);
-    out.chest = mixV(a.chest, b.chest, lead === "chest" ? kl : kf);
+    // tronco rígido (a coluna de um cachorro quase não dobra ao sentar e levantar): em vez de mover garupa e peito
+    // cada um por si (a distância encolhia e as costas arqueavam), gira o tronco em volta de um apoio com o
+    // comprimento constante. Garupa conduz = as patas da frente ficam plantadas e o tronco gira em volta do peito
+    // (as traseiras estendem ou dobram); peito conduz = a garupa fica e o peito desce ou sobe.
+    const angle = (p: Pose) => Math.atan2(p.chest[1] - p.hips[1], p.chest[2] - p.hips[2]);
+    const size = (p: Pose) => Math.hypot(p.chest[1] - p.hips[1], p.chest[2] - p.hips[2]);
+    const th = angle(a) + (angle(b) - angle(a)) * kl;
+    const L = size(a) + (size(b) - size(a)) * kl;
+    const along: Vm = [0, Math.sin(th) * L, Math.cos(th) * L];
+    if (lead === "hips") {
+      out.chest = mixV(a.chest, b.chest, k);
+      // ao levantar do sentado o peso vai para a frente (o peito avança e volta) antes das traseiras empurrarem
+      if (a.hips[1] < b.hips[1]) out.chest[2] += Math.sin(Math.PI * k) * 0.035;
+      out.hips = sub(out.chest, along);
+      out.meta = a.meta + (b.meta - a.meta) * kl;
+    } else {
+      out.hips = mixV(a.hips, b.hips, kf);
+      out.chest = add(out.hips, along);
+    }
   }
   // as patas que mudam de lugar dão um passo (sobem em arco) em vez de deslizar, uma de cada vez
   for (const leg of LEG_IDS) {
