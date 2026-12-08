@@ -63,7 +63,8 @@ function requestPack(signal: AbortSignal): Promise<{ pack: Pack; where: string }
   return new Promise<{ pack: Pack; where: string }>((resolve, reject) => {
     let worker: Worker;
     try {
-      worker = new Worker(new URL("./portaria.worker.ts", import.meta.url), { type: "module" });
+      // o Worker vem pronto de public/ (scripts/build-entrada-worker.mjs): o Turbopack serviria o .ts cru
+      worker = new Worker("/entrada/portaria.worker.js");
     } catch {
       return resolve(local());
     }
