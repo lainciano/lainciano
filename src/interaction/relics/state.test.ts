@@ -35,24 +35,30 @@ describe("unlockRelic", () => {
   });
 });
 
-const OLD_IDS = ["sangue", "leitura", "arremesso", "case", "lente", "leitor", "orbita", "terminal", "sudo", "explorador"] as const;
 
-describe("11ª relíquia", () => {
-  it("a platina exige as 11 relíquias", () => {
+describe("10 relíquias (a do Limiar saiu em 07/12)", () => {
+  it("a platina exige as 10 relíquias do catálogo", () => {
+    expect(RELIC_IDS).toHaveLength(10);
+    expect(RELIC_IDS).not.toContain("limiar");
     let s = startRun(EMPTY_STATE, "r", 1_000);
-    for (const id of OLD_IDS) {
-      const r = unlockRelic(s, id, 2_000);
-      expect(r.becamePlatinum).toBe(false);
+    RELIC_IDS.forEach((id, i) => {
+      const r = unlockRelic(s, id, 2_000 + i);
+      expect(r.becamePlatinum).toBe(i === RELIC_IDS.length - 1);
       s = r.state;
-    }
-    expect(unlockRelic(s, "limiar", 3_000).becamePlatinum).toBe(true);
-    expect(RELIC_IDS).toHaveLength(11);
+    });
   });
-  it("estado salvo com 10/10 antigo perde a platina local e mantém a posição no livro", () => {
-    const s = parseRelicState(JSON.stringify({ won: OLD_IDS, runId: "r", startedAt: 1, platinumAt: 2, recordedPosition: 3 }));
-    expect(s.platinumAt).toBeNull();
+  it("quem tinha a do Limiar perde só esse item", () => {
+    const s = parseRelicState(JSON.stringify({ won: ["limiar", "sangue"], runId: "r", startedAt: 1 }));
+    expect(s.won).toEqual(["sangue"]);
+  });
+  it("quem tinha as 11 continua platinado com o mesmo tempo", () => {
+    const s = parseRelicState(JSON.stringify({ won: [...RELIC_IDS, "limiar"], runId: "r", startedAt: 1, platinumAt: 2, recordedPosition: 3 }), 99);
+    expect(s.platinumAt).toBe(2);
     expect(s.recordedPosition).toBe(3);
-    expect(s.won).toHaveLength(10);
+  });
+  it("quem tinha as outras 10 sem a do Limiar ganha a platina na leitura (não fica preso sem nada a destravar)", () => {
+    const s = parseRelicState(JSON.stringify({ won: RELIC_IDS, runId: "r", startedAt: 1 }), 500);
+    expect(s.platinumAt).toBe(500);
   });
 });
 
@@ -62,6 +68,9 @@ describe("parseRelicState", () => {
     const s = parseRelicState(JSON.stringify({ won: ["sangue", "x", "sangue"], runId: "r", startedAt: 5 }));
     expect(s.won).toEqual(["sangue"]);
     expect(s.startedAt).toBe(5);
+  });
+  it("sem cronômetro não inventa platina", () => {
+    expect(parseRelicState(JSON.stringify({ won: RELIC_IDS }), 500).platinumAt).toBeNull();
   });
   it("ignora platinumAt sem todas as relíquias", () => {
     const s = parseRelicState(JSON.stringify({ won: ["sangue"], platinumAt: 9 }));

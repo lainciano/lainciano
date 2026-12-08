@@ -60,7 +60,12 @@ function parseTicket(raw: Record<string, unknown>): RunTicket | null {
   return issuedAt !== null && typeof raw.token === "string" && raw.token !== "" ? { issuedAt, token: raw.token } : null;
 }
 
-export function parseRelicState(raw: string | null): RelicState {
+/**
+ * Lê o estado gravado. A relíquia do Limiar saiu do catálogo em 07/12 (a entrada nova não tem relíquia): o id
+ * desconhecido some na leitura. Quem já tinha as outras 10 sem a do Limiar fica com tudo e sem `platinumAt`, sem
+ * relíquia nenhuma para destravar: a platina vale a partir desta leitura (`now`), para não ficar presa.
+ */
+export function parseRelicState(raw: string | null, now: number = Date.now()): RelicState {
   if (!raw) return EMPTY_STATE;
   try {
     const value = JSON.parse(raw) as Record<string, unknown>;
@@ -69,7 +74,7 @@ export function parseRelicState(raw: string | null): RelicState {
       won,
       runId: typeof value.runId === "string" ? value.runId : null,
       startedAt: finite(value.startedAt),
-      platinumAt: won.length === RELIC_IDS.length ? finite(value.platinumAt) : null,
+      platinumAt: won.length === RELIC_IDS.length ? (finite(value.platinumAt) ?? (finite(value.startedAt) !== null ? now : null)) : null,
       ticket:
         typeof value.runId === "string" && value.ticket && typeof value.ticket === "object"
           ? parseTicket(value.ticket as Record<string, unknown>)

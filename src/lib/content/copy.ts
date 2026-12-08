@@ -113,38 +113,23 @@ export const hud = {
 };
 
 /**
- * Limiar, a introdução da primeira visita (spec Limiar 3). Desce por props para a casca e a ilha (nunca
- * importar valores daqui em ilha cliente). `progress` é modelo para `fillTemplate`, porque `hud.progress`
- * é função e não atravessa do servidor para o cliente. Em cada inscrição, o item do meio é a palavra-chave.
+ * Entrada do site: o computador da portaria (spec 2026-12-07-entrada-tela-design). Textos do artefato A, que é a fonte
+ * principal; desce por props para a casca (nunca importar valores daqui em ilha cliente). Os textos de dentro do
+ * CriptaOS moram no próprio módulo da tela (`src/entrada/tela/os.js`), copiado do artefato.
  */
-export const limiar = {
-  dialogTitle: "Limiar",
-  skip: "pular",
-  soundQuestion: "antes de entrar: com som ou em silêncio?",
-  withSound: "com som",
-  withSoundHint: "recomendado · fones ajudam",
-  silent: "em silêncio",
-  silentHint: "dá para ligar depois no HUD",
-  reading: "Modo leitura",
-  volumeHint: "Ajuste agora: você ouve uma prévia.",
-  openingLede: "isto é um portfólio.",
-  openingTwist: "mas não só.",
-  holdVerb: "segure",
-  holdText: "segure para acender a cripta",
-  inscriptions: [
-    ["há ", "relíquias", " escondidas nestas salas."],
-    ["a cripta ", "lembra", " o que você faz."],
-    ["no fim, um ", "livro", " guarda os nomes de quem chegou."],
-  ] as [before: string, keyword: string, after: string][],
-  readVerb: "leia",
-  revealVerb: "revele",
-  takeVerb: "pegue",
-  takeButton: "pegar a relíquia",
-  ending: "agora você sabe como funciona.",
-  railLabels: ["som", "abertura", "gesto", "inscrições", "relíquia"],
-  soundOn: "som ligado",
-  soundOff: "som desligado",
-  progress: "{won} de {total}",
+export const entrada = {
+  dialogTitle: "entrada",
+  osLine: "CriptaOS 2.5 · Hotel das Águas · portaria",
+  brand: "Cripta",
+  hint: "escolha por onde entrar",
+  site: "ver o site",
+  siteHint: "o portfólio de lainciano",
+  play: "jogar Pernoite",
+  playHint: "assumir a portaria do hotel · noite 7",
+  sound: "som",
+  logo: "Pernoite",
+  soon: "em breve",
+  back: "← voltar ao menu",
 };
 
 /** Títulos e papéis de sala. Home e Sobre já com o verbo da sala (Fase 2); os demais trocam nas Fases 3–5. */
@@ -241,7 +226,7 @@ export const terminal = {
     "som on|off | leitura on|off",
     "arremessar | girar | revelar <projeto>",
     "ranking | cripta | limpar",
-    "limiar                     rever a entrada da cripta",
+    "entrada                    volta ao computador da portaria",
   ],
   notFound: (name: string) => `comando não encontrado: ${name}. digite ajuda.`,
   goUsage: "uso: ir <home|projetos|blog|sobre|contato>",
@@ -276,8 +261,8 @@ export const terminal = {
   sudo: "permissão negada. a tentativa foi registrada no livro.",
   cryptLocked: (won: number, total: number) => `a cripta só abre para quem platinou. ${won} de ${total}.`,
   cryptOpen: "a cripta se abre.",
-  limiarOpening: "o limiar se abre.",
-  limiarReading: "o limiar não abre em modo leitura. leitura off para entrar.",
+  entradaOpening: "o computador da portaria acende.",
+  entradaReading: "a entrada não abre em modo leitura. leitura off para entrar.",
   gameOn: "o jogo foi liberado neste navegador. digite jogo para entrar.",
   gameOff: "o jogo foi desligado.",
   gameOpening: "o jogo se abre.",

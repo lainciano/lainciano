@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from "react";
 
-export type LimiarSource = "boot" | "console";
-export type CloseReason = "complete" | "skip" | "reading";
+export type EntradaSource = "boot" | "console";
+export type CloseReason = "site" | "game" | "skip";
 
-type State = { open: boolean; source: LimiarSource | null };
+type State = { open: boolean; source: EntradaSource | null };
 
 let state: State = { open: false, source: null };
 const listeners = new Set<() => void>();
@@ -13,11 +13,11 @@ function emit() {
   for (const listener of [...listeners]) listener();
 }
 
-/** Estado aberto/fechado do Limiar. Não toca DOM, som nem relíquias: só guarda e avisa quem escuta. */
-export const limiarStore = {
+/** Estado aberto/fechado da entrada (o computador da portaria). Não toca DOM nem som: só guarda e avisa. */
+export const entradaStore = {
   isOpen: () => state.open,
   getSource: () => state.source,
-  open(source: LimiarSource): boolean {
+  open(source: EntradaSource): boolean {
     if (state.open) return false;
     state = { open: true, source };
     emit();
@@ -44,6 +44,6 @@ export const limiarStore = {
   },
 };
 
-export function useLimiarOpen(): boolean {
-  return useSyncExternalStore(limiarStore.subscribe, limiarStore.isOpen, () => false);
+export function useEntradaOpen(): boolean {
+  return useSyncExternalStore(entradaStore.subscribe, entradaStore.isOpen, () => false);
 }

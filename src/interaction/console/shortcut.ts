@@ -7,7 +7,7 @@ export type ShortcutEvent = {
   isComposing: boolean;
   defaultPrevented: boolean;
   target: { tagName?: string; isContentEditable?: boolean } | null;
-  /** Já há um <dialog open> (Limiar, gaveta de relíquias, o próprio console). */
+  /** Já há um <dialog open> (entrada, gaveta de relíquias, o próprio console). */
   dialogOpen: boolean;
   /**
    * O jogo está aberto (T13): `/` fica com ele. O console modal por cima quebraria a pilha de painéis, o `inert` do

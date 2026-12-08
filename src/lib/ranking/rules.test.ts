@@ -21,11 +21,10 @@ describe("checkSubmission", () => {
     expect(checkSubmission({ ...base, relics: [...RELIC_IDS.slice(1), "coroa"] })).toEqual({ ok: false, error: "incomplete" });
     expect(checkSubmission({ ...base, relics: [...RELIC_IDS, "sangue"] })).toEqual({ ok: false, error: "incomplete" });
   });
-  it("run com as 10 relíquias antigas é rejeitada; com as 11 passa", () => {
-    const old = RELIC_IDS.filter((id) => id !== "limiar");
-    expect(old).toHaveLength(10);
-    expect(checkSubmission({ ...base, relics: old })).toEqual({ ok: false, error: "incomplete" });
-    expect(checkSubmission({ ...base, relics: [...old, "limiar"] })).toEqual({ ok: true });
+  it("o catálogo tem 10 (a do Limiar saiu): com ela a mais, a run é rejeitada", () => {
+    expect(RELIC_IDS).toHaveLength(10);
+    expect(checkSubmission({ ...base, relics: [...RELIC_IDS] })).toEqual({ ok: true });
+    expect(checkSubmission({ ...base, relics: [...RELIC_IDS, "limiar"] })).toEqual({ ok: false, error: "incomplete" });
   });
   it("a ordem das relíquias não importa", () => {
     expect(checkSubmission({ ...base, relics: [...RELIC_IDS].reverse() })).toEqual({ ok: true });

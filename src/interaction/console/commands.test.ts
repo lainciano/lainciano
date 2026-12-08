@@ -32,7 +32,7 @@ const texts = (raw: string, s?: ConsoleState) => run(raw, s).lines.map((line) =>
 
 describe("tabela da spec 8.6", () => {
   it("todos os comandos da spec existem", () => {
-    for (const name of ["ajuda", "ir", "projetos", "abrir", "blog", "ler", "sobre", "contato", "reliquias", "som", "leitura", "arremessar", "girar", "revelar", "cripta", "limiar", "ranking", "limpar", "sudo"]) {
+    for (const name of ["ajuda", "ir", "projetos", "abrir", "blog", "ler", "sobre", "contato", "reliquias", "som", "leitura", "arremessar", "girar", "revelar", "cripta", "entrada", "ranking", "limpar", "sudo"]) {
       expect(COMMANDS).toContain(name);
     }
   });
@@ -124,8 +124,8 @@ describe("sobre e contato", () => {
 describe("reliquias", () => {
   it("mostra sigilo das ganhas, ??? das outras e o total", () => {
     const lines = texts("reliquias", { ...state, won: ["sangue"] });
-    expect(lines[0]).toBe(`· ${terminal.locked}`);
-    expect(lines[1]).toBe("✠ sangue");
+    expect(lines[0]).toBe("✠ sangue");
+    expect(lines[1]).toBe(`· ${terminal.locked}`);
     expect(lines).toHaveLength(RELIC_IDS.length + 1);
     expect(lines[RELIC_IDS.length]).toBe(terminal.relicsSummary(1, RELIC_IDS.length));
   });
@@ -222,23 +222,23 @@ describe("aliases", () => {
   });
 });
 
-describe("limiar", () => {
-  it("limiar abre a entrada", () => {
-    const result = run("limiar");
+describe("entrada", () => {
+  it("entrada reabre o computador da portaria", () => {
+    const result = run("entrada");
     expect(result.status).toBe("ok");
-    expect(result.lines.map((line) => line.text)).toEqual([terminal.limiarOpening]);
-    expect(result.effects).toEqual([{ type: "limiar" }]);
+    expect(result.lines.map((line) => line.text)).toEqual([terminal.entradaOpening]);
+    expect(result.effects).toEqual([{ type: "entrada" }]);
   });
-  it("limiar em modo leitura só dá a dica", () => {
-    const result = run("limiar", { ...state, reading: true });
-    expect(result.status).toBe("ok");
+  it("entrada em modo leitura só dá a dica", () => {
+    const result = run("entrada", { ...state, reading: true });
     expect(result.effects).toEqual([]);
-    expect(result.lines.map((line) => line.text)).toEqual([terminal.limiarReading]);
+    expect(result.lines.map((line) => line.text)).toEqual([terminal.entradaReading]);
   });
-  it("limiar aparece na ajuda e no Tab", () => {
-    expect(COMMANDS).toContain("limiar");
-    expect(terminal.help.some((line) => line.includes("limiar"))).toBe(true);
-    expect(COMMANDS.indexOf("limiar")).toBe(COMMANDS.indexOf("cripta") + 1);
+  it("entrada aparece na ajuda e no Tab; o antigo limiar não existe mais", () => {
+    expect(COMMANDS).toContain("entrada");
+    expect(COMMANDS).not.toContain("limiar");
+    expect(terminal.help.some((line) => line.includes("entrada"))).toBe(true);
+    expect(run("limiar").status).toBe("error");
   });
 });
 

@@ -17,7 +17,7 @@ export type ConsoleEffect =
   | { type: "sound"; on: boolean }
   | { type: "reading"; on: boolean }
   | { type: "platinum" }
-  | { type: "limiar" }
+  | { type: "entrada" }
   | { type: "ranking" }
   | { type: "game"; action: "on" | "off" | "open" }
   | { type: "clear" };
@@ -53,7 +53,7 @@ export const COMMANDS = [
   "girar",
   "revelar",
   "cripta",
-  "limiar",
+  "entrada",
   "ranking",
   "limpar",
   "sudo",
@@ -211,8 +211,8 @@ export function runCommand(raw: string, data: ConsoleData, state: ConsoleState):
         ? ok([copy.cryptOpen], [{ type: "platinum" }])
         : ok([copy.cryptLocked(state.won.length, RELICS.length)]);
 
-    case "limiar":
-      return state.reading ? ok([copy.limiarReading]) : ok([copy.limiarOpening], [{ type: "limiar" }]);
+    case "entrada":
+      return state.reading ? ok([copy.entradaReading]) : ok([copy.entradaOpening], [{ type: "entrada" }]);
 
     // Escondido até a 1B: fora de COMMANDS (ajuda e Tab não o mostram) e sem opções de argumento.
     case "jogo": {
