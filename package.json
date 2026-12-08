@@ -11,6 +11,7 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "game:bake": "node scripts/game-bake.mjs",
+    "entrada:bake": "node scripts/entrada-bake.mjs",
     "game:shot": "node scripts/game-shot.mjs",
     "game:hands": "CRIPTA_ASSAR_MAOS=1 vitest run src/game/player/handBake.test.ts",
     "game:dog": "CRIPTA_ASSAR_VIGIA=1 vitest run src/game/layers/antessala/pieces/vigia/dogBake.test.ts"

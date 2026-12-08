@@ -76,6 +76,7 @@
      Com o jogo aberto o cursor do site fica coberto (o mouse é do jogo) e os avisos do site não aparecem por cima. */
   --z-game: 10010;
   --z-game-ui: 10011; /* prompt, legendas, painéis e botão de sair: acima do palco */
+  --z-abertura: 10020; /* a abertura da entrada (tubo que se abre sobre a Home ou o jogo): acima do jogo */
   /* Celular de 2005 do jogo (T11, protótipo 7): LCD verde-acinzentado, tinta, barra e linhas. */
   --lcd: #b4c4bf;
   --lcd-ink: #142019;
@@ -888,6 +889,10 @@ body {
   .entrada [data-e="c"] { position: fixed; inset: 0; width: 100%; height: 100%; z-index: var(--z-cena); opacity: 0; transition: opacity var(--t-entra) ease; touch-action: none; user-select: none; }
   .entrada[data-fase="vivo"] [data-e="c"] { opacity: 1; }
   .entrada[data-fase="vivo"] [data-e="leve"] { opacity: 0; pointer-events: none; }
+  /* acréscimo (08/12, pedido do dono): o esboço em CSS não aparece enquanto o 3D está a caminho (a tela fica escura, como
+     o tubo antes de ligar); ele só surge se o 3D passar de 3,5 s ou falhar ("sem3d"). Os botões seguem com foco e Enter. */
+  .entrada[data-fase="leve"] [data-e="leve"] { animation: entrada-leve .6s ease 3.5s both; }
+  @keyframes entrada-leve { from { opacity: 0; } }
   /* com o 3D no ar os botões de verdade ficam invisíveis sobre os itens do sistema (foco e clique seguem neles) */
   .entrada[data-solto] [data-e="menu"] button { position: fixed; opacity: 0; pointer-events: auto; padding: 0; border: 0; overflow: hidden; cursor: none !important; transition: none; }
   .entrada[data-fim] [data-e="menu"] button { display: none; }
@@ -932,6 +937,43 @@ body {
   .entrada { transition: opacity var(--t-fim) ease; }
   .entrada[data-fim="site"] { opacity: 0; pointer-events: none; }
   .entrada[data-fim="site"] [data-e="cantos"] { display: none; }
+
+  /* a logo vira o carregamento do jogo (pedido do dono, 08/12): o traço vermelho corre enquanto a sala do jogo monta
+     por baixo; quando ela está na tela, as letras se afastam e o traço cruza a tela inteira (vira a fenda da abertura) */
+  .entrada[data-carrega] [data-e="jogo"] i { position: relative; overflow: hidden; background: #8a1c1c55; }
+  .entrada[data-carrega] [data-e="jogo"] i::after { content: ""; position: absolute; inset: 0; background: var(--sangue); transform-origin: left; animation: entrada-carrega 1.4s ease-in-out infinite; }
+  @keyframes entrada-carrega { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+  .entrada[data-carrega] [data-e="jogo"] .voltar { opacity: .55; }
+  .entrada[data-comeca] [data-e="jogo"] h2 { transition: letter-spacing .65s cubic-bezier(.5, 0, .75, 0), opacity .65s ease-in, filter .65s ease-in; letter-spacing: .32em; opacity: 0; filter: blur(6px); }
+  .entrada[data-comeca] [data-e="jogo"] i { transition: width .6s cubic-bezier(.7, 0, .2, 1), box-shadow .6s ease; width: 100vw; box-shadow: 0 0 18px 2px #b3262680; }
+  .entrada[data-comeca] [data-e="jogo"] i::after { animation: none; transform: none; }
+  .entrada[data-comeca] [data-e="jogo"] .voltar, .entrada[data-comeca] [data-e="jogo"] p { transition: opacity .3s ease; opacity: 0; }
+
+/* --- A abertura (pedido do dono, 08/12): um tubo que se abre do centro, fora do diálogo para valer sobre a página ---
+   "ver o site": nasce do clarão do mergulho (osso quente) e abre em fenda clara sobre a Home.
+   "jogar": continua o traço vermelho da logo e abre em fenda escura sobre o jogo. As duas metades correm para fora. */
+.entrada-abertura { display: none; position: fixed; inset: 0; z-index: var(--z-abertura); pointer-events: none; }
+:root[data-abertura] .entrada-abertura { display: block; }
+.entrada-abertura i { position: absolute; left: 0; right: 0; height: 50.5%; background: #030202; will-change: transform; }
+.entrada-abertura i:first-child { top: 0; box-shadow: 0 1px 0 0 var(--abertura-fio), 0 2px 22px 3px var(--abertura-brilho); }
+.entrada-abertura i:last-child { bottom: 0; box-shadow: 0 -1px 0 0 var(--abertura-fio), 0 -2px 22px 3px var(--abertura-brilho); }
+.entrada-abertura::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, #0000 0 2px, #0000003d 2px 3px); opacity: 0; }
+.entrada-abertura::after { content: ""; position: absolute; inset: 0; background: var(--abertura-clarao); opacity: 0; }
+:root[data-abertura="site"] .entrada-abertura { --abertura-fio: #fff6e6; --abertura-brilho: #f3e6cc99; --abertura-clarao: radial-gradient(120% 90% at 50% 50%, #fffaf0 0%, #ece4d6 55%, #c9b99a 100%); }
+:root[data-abertura="jogo"] .entrada-abertura { --abertura-fio: #d23a3a; --abertura-brilho: #b3262688; --abertura-clarao: #030202; }
+:root[data-abertura] .entrada-abertura i:first-child { animation: abertura-cima .85s cubic-bezier(.65, 0, .25, 1) .12s both; }
+:root[data-abertura] .entrada-abertura i:last-child { animation: abertura-baixo .85s cubic-bezier(.65, 0, .25, 1) .12s both; }
+:root[data-abertura] .entrada-abertura::before { animation: abertura-linhas 1.3s ease-out both; }
+:root[data-abertura="site"] .entrada-abertura::after { animation: abertura-clarao .32s ease-out both; }
+@keyframes abertura-cima { 0% { transform: translateY(0); } 12% { transform: translateY(-.6%); } 100% { transform: translateY(-101%); } }
+@keyframes abertura-baixo { 0% { transform: translateY(0); } 12% { transform: translateY(.6%); } 100% { transform: translateY(101%); } }
+@keyframes abertura-linhas { 0%, 30% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes abertura-clarao { 0% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-abertura] .entrada-abertura i { animation: none; display: none; }
+  :root[data-abertura] .entrada-abertura::before { animation: none; }
+  :root[data-abertura] .entrada-abertura::after { background: #030202; animation: abertura-clarao .3s ease-out both; }
+}
 
 /* Foco devolvido ao <main> quando a entrada fecha: sem anel no bloco inteiro. */
 .page-surface:focus {

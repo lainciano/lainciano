@@ -109,13 +109,14 @@ root.addEventListener("keydown", (e) => {
 
 /* ---------- o 3D ---------- */
 function start() {
+  performance.mark("entrada:start");
   const canvas = $("c");
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
   } catch {
-    return;
+    return void (body.dataset.fase = "sem3d"); // troca: sem 3D, a imagem leve aparece já
   }
-  if (!renderer.capabilities.isWebGL2) return;
+  if (!renderer.capabilities.isWebGL2) return void (body.dataset.fase = "sem3d");
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1;
   const gl = renderer.getContext();
@@ -137,9 +138,12 @@ function start() {
   osTex.generateMipmaps = false;
   const phos = createPhosphor(renderer, osTex);
   const glass = createGlass(phos);
+  performance.mark("entrada:os");
   const S = buildScene(renderer);
+  performance.mark("entrada:cena");
   // troca: cenário do jogo (a portaria da camada `hotel` monta ao lado e entra na cena quando fica pronta)
-  const room = createPortaria(renderer, { deskY: DESK_Y, glassY: GLASS_Y, samples: software && !fixed ? 0 : 4, signal: ac.signal });
+  // sem placa de vídeo (SwiftShader, llvmpipe) a sala custaria segundos por quadro: o monitor fica no escuro (`?q=` força)
+  const room = createPortaria(renderer, { deskY: DESK_Y, glassY: GLASS_Y, samples: software && !fixed ? 0 : 4, signal: ac.signal, skip: software && !fixed });
   S.scene.add(room.quad, room.lamp, room.lamp.target);
   let open = 0; // quanto o recuo do "jogar" já abriu o plano (a exposição da sala e a lâmpada sobre o monitor seguem)
   dropRoom = () => room.dispose();
@@ -326,9 +330,11 @@ function start() {
     const dt = Math.min(0.05, now - last);
     last = now;
     const t = now - t0;
-    if (state.mode === "site" && now - state.at > 1.2) return; // o site cobre tudo: não desenha
+    if ((state.mode === "site" || state.mode === "jogo") && now - state.at > 1.2) return; // o site (ou a logo) cobre tudo: não desenha; troca: na logo a placa fica para o jogo que carrega por baixo
     frames++;
+    if (frames === 1) performance.mark("entrada:quadro1");
     if (frames === 3) {
+      performance.mark("entrada:vivo");
       powerAt = now + 0.25;
       os.begin(reduced);
       body.dataset.fase = "vivo";
@@ -516,10 +522,13 @@ function start() {
 }
 
 const fonts = ['300 80px "Barlow Condensed"', '400 20px "Barlow Condensed"', '500 20px "Barlow Condensed"', '600 20px "Barlow Condensed"', '400 96px "Instrument Serif"', '400 13px "JetBrains Mono"', '500 13px "JetBrains Mono"', '600 46px "Caveat"'];
-if (!q.has("leve")) Promise.race([Promise.all(fonts.map((f) => document.fonts.load(f, "ÁÇã 0123"))).catch(() => {}), new Promise((r) => setTimeout(r, 1600))]).then(() => {
+if (q.has("leve")) body.dataset.fase = "sem3d";
+else Promise.race([Promise.all(fonts.map((f) => document.fonts.load(f, "ÁÇã 0123"))).catch(() => {}), new Promise((r) => setTimeout(r, 1600))]).then(() => {
   if (dead) return;
+  performance.mark("entrada:fontes");
   try {
     start();
+    performance.mark("entrada:montado");
   } catch (e) {
     console.error(e);
   }

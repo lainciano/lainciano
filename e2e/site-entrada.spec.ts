@@ -26,6 +26,17 @@ async function choose(page: Page, name: RegExp) {
   await page.keyboard.press("Enter");
 }
 
+// A abertura (o tubo que se abre sobre a Home ou o jogo) dura ~1,3 s: guarda quais tipos apareceram.
+async function watchOpening(page: Page) {
+  await page.evaluate(() => {
+    const seen: string[] = ((window as unknown as { __abertura: string[] }).__abertura = []);
+    new MutationObserver(() => {
+      const kind = document.documentElement.dataset.abertura;
+      if (kind && !seen.includes(kind)) seen.push(kind);
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-abertura"] });
+  });
+}
+
 async function hydrated(page: Page) {
   await page.waitForFunction(() => {
     const main = document.querySelector("main");
@@ -45,7 +56,7 @@ test("fora da raiz a entrada não abre, nem forçada", async ({ page }) => {
   await expect(dialog(page)).not.toHaveAttribute("open", "");
 });
 
-test("a imagem leve já vem no HTML com os dois botões, e ver o site cai na Home", async ({ page }) => {
+test("a imagem leve já vem no HTML com os dois botões, e ver o site abre a Home pela abertura", async ({ page }) => {
   await page.goto("/?entrada=1&calmo");
   await expect(dialog(page)).toHaveAttribute("open", "");
   await expect(page.locator("html")).toHaveAttribute("data-entrada", "open");
@@ -53,8 +64,11 @@ test("a imagem leve já vem no HTML com os dois botões, e ver o site cai na Hom
   await expect(site).toBeVisible();
   await expect(dialog(page).getByRole("button", { name: /jogar pernoite/i })).toBeVisible();
   await hydrated(page);
+  await watchOpening(page);
   await choose(page, /ver o site/i);
   await expect(dialog(page)).not.toHaveAttribute("open", "", { timeout: 30_000 });
+  expect(await page.evaluate(() => (window as unknown as { __abertura: string[] }).__abertura)).toContain("site");
+  await expect(page.locator("html")).not.toHaveAttribute("data-abertura", /./, { timeout: 5_000 });
   await expect(page.locator("html")).not.toHaveAttribute("data-entrada", "open");
   await expect(page.locator("main")).toBeVisible();
   expect(await page.evaluate(() => sessionStorage.getItem("lainciano:entrada:v1"))).toBe("1");
@@ -75,21 +89,24 @@ test("jogar sem a chave do beta mostra a logo, em breve, e volta ao menu", async
   await expect(page.locator("[data-game-shell]")).toHaveCount(0);
 });
 
-test("jogar com a chave do beta: a logo cobre a entrada e o jogo abre sem a porta em dobro", async ({ page }) => {
+test("jogar com a chave do beta: a logo cobre o carregamento, o jogo abre pela abertura e sem a porta em dobro", async ({ page }) => {
   await page.addInitScript((key) => localStorage.setItem(key, "on"), GAME_KEY);
   await page.goto("/?entrada=1&calmo");
   await hydrated(page);
-  // a logo segura 1,6 s e some quando o jogo abre: aqui conta que ela apareceu (no SwiftShader o expect chega tarde)
+  // a logo segura até a sala do jogo estar na tela (ou 15 s) e some: aqui conta que ela apareceu (no SwiftShader o expect chega tarde)
   await page.evaluate(() => {
     const logo = document.querySelector('[data-e="jogo"]')!;
     new MutationObserver(() => {
       if (!(logo as HTMLElement).hidden) (window as unknown as { __logo: boolean }).__logo = true;
     }).observe(logo, { attributes: true });
   });
+  await watchOpening(page);
   await choose(page, /jogar pernoite/i);
+  // o jogo carrega por baixo da logo, com a entrada ainda aberta
   await expect(page.locator("[data-game-shell]")).toHaveCount(1, { timeout: 45_000 });
   expect(await page.evaluate(() => (window as unknown as { __logo?: boolean }).__logo)).toBe(true);
-  await expect(dialog(page)).not.toHaveAttribute("open", "");
+  await expect(dialog(page)).not.toHaveAttribute("open", "", { timeout: 40_000 });
+  expect(await page.evaluate(() => (window as unknown as { __abertura: string[] }).__abertura)).toContain("jogo");
   await expect(page.locator("[data-game-door]")).toHaveCount(0);
 });
 

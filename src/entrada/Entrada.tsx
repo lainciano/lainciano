@@ -7,6 +7,7 @@ import { ambienceDirector } from "@/interaction/sound/ambience";
 import { soundEngine } from "@/interaction/sound/engine";
 import { pauseLenis, resumeLenis } from "@/lib/lenis-bridge";
 import { entradaStore, type CloseReason } from "./store";
+import { prefetchRoom } from "./tela/prefetch";
 
 /** Rótulos da entrada: descem do servidor por props (a ilha não importa o copy.ts). */
 export type EntradaLabels = {
@@ -29,11 +30,30 @@ export type EntradaLabels = {
 /** A mesma chave da porta do jogo (`src/game/shell/SiteDoor.tsx`): quem entra pelo menu não vê a porta em dobro. */
 export const GAME_DOOR_KEY = "lainciano:jogo:porta:v1";
 const OWNER = "entrada";
-/** Tempo que a logo segura antes de o jogo abrir (cobre o carregamento da casca). */
-const LOGO_HOLD_MS = 1600;
-const FADE_MS = 700; // = --t-fim do artefato
+/** Tempo mínimo da logo antes de o jogo começar a carregar por baixo dela. */
+const LOGO_HOLD_MS = 1200;
+/** A logo cobre o carregamento até a sala do jogo estar na tela (`cripta:live`); passado isto, abre assim mesmo. */
+const GAME_WAIT_MS = 15000;
+/** Saída da logo (letras se afastam, o traço cruza a tela) antes da abertura revelar o jogo. */
+const LOGO_OUT_MS = 650;
+/** Duração da abertura (o tubo que se abre sobre a Home ou o jogo); = .entrada-abertura no globals.css. */
+const OPENING_MS = 1300;
 
 type Stage = { back(): void; readonly mode: string; dispose(): void };
+
+// O 3D é pedido assim que este módulo roda (antes da hidratação), se o boot abriu a entrada: a hidratação da página
+// inteira não segura mais o download (pedido do dono, 08/12: o menu de verdade em até 4 s).
+let stageModule: Promise<typeof import("./tela/mount")> | null = null;
+function loadStage() {
+  if (!stageModule) {
+    performance.mark("entrada:import");
+    stageModule = import("./tela/mount");
+    prefetchRoom();
+    stageModule.catch(() => (stageModule = null)); // falhou: a próxima abertura tenta de novo
+  }
+  return stageModule;
+}
+if (typeof document !== "undefined" && document.documentElement.dataset.entrada === "open") void loadStage().catch(() => {});
 
 const serverFalse = () => false;
 const noSubscribe = () => () => {};
@@ -55,6 +75,7 @@ export function Entrada({ labels }: { labels: EntradaLabels }) {
   const activeRef = useRef(false);
   const runRef = useRef(0);
   const timerRef = useRef(0);
+  const gameRef = useRef(false); // o jogo já foi pedido por baixo da logo
   const [soon, setSoon] = useState(false);
   // Tela cheia (pedido do dono, 07/12): só onde o navegador deixa (o iPhone não deixa); vale para o site e o jogo.
   const canFull = useSyncExternalStore(noSubscribe, canFullscreen, serverFalse);
@@ -65,31 +86,58 @@ export function Entrada({ labels }: { labels: EntradaLabels }) {
     else void document.documentElement.requestFullscreen().catch(() => {});
   };
 
+  // A abertura (pedido do dono, 08/12): fora do diálogo (o top layer some ao fechar), por cima da Home ou do jogo.
+  const playOpening = (kind: "site" | "jogo") => {
+    const root = document.documentElement;
+    root.dataset.abertura = kind;
+    window.setTimeout(() => {
+      if (root.dataset.abertura === kind) delete root.dataset.abertura;
+    }, OPENING_MS);
+  };
+
   const showLogo = () => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     const run = runRef.current;
+    const alive = () => run === runRef.current && dialog.dataset.fim === "jogo";
     window.clearTimeout(timerRef.current);
     if (!gameStore.isEnabled()) return setSoon(true); // beta: sem a chave, a logo e "em breve"
     setSoon(false);
     timerRef.current = window.setTimeout(() => {
-      if (run !== runRef.current || dialog.dataset.fim !== "jogo") return;
+      if (!alive()) return;
       try {
         sessionStorage.setItem(GAME_DOOR_KEY, "aberta");
       } catch {}
-      entradaStore.close("game");
-      gameStore.requestOpen();
+      // O jogo carrega por baixo da logo (o diálogo modal deixa a casca inerte até a abertura); a logo vira o carregamento.
+      const asked = performance.now();
+      gameRef.current = gameStore.requestOpen() || gameStore.isOpen();
+      dialog.dataset.carrega = "1";
+      const started = () => performance.getEntriesByName("cripta:live").some((e) => e.startTime >= asked);
+      const reveal = () => {
+        if (!alive()) return;
+        dialog.dataset.comeca = "1"; // a saída da logo
+        timerRef.current = window.setTimeout(() => {
+          if (!alive()) return;
+          playOpening("jogo");
+          entradaStore.close("game");
+        }, LOGO_OUT_MS);
+      };
+      const watch = () => {
+        if (!alive()) return;
+        if (started() || performance.now() - asked > GAME_WAIT_MS) return reveal();
+        timerRef.current = window.setTimeout(watch, 100);
+      };
+      watch();
     }, LOGO_HOLD_MS);
   };
 
   const leaveToSite = () => {
     const dialog = dialogRef.current;
     if (!dialog) return;
-    const run = runRef.current;
+    // O mergulho acabou no clarão do tubo: o diálogo sai já e a abertura revela a Home a partir desse clarão.
     dialog.dataset.fim = "site";
-    window.setTimeout(() => {
-      if (run === runRef.current) entradaStore.close("site");
-    }, FADE_MS);
+    playOpening("site");
+    entradaStore.close("site");
   };
 
   // Sem o 3D (módulo ainda a caminho ou falhou): os botões reais resolvem sozinhos.
@@ -97,7 +145,7 @@ export function Entrada({ labels }: { labels: EntradaLabels }) {
     if (stageRef.current) return; // o palco cuida (mergulho/recuo)
     const dialog = dialogRef.current;
     if (!dialog || !entradaStore.isOpen()) return;
-    if (which === "site") return entradaStore.close("site");
+    if (which === "site") return leaveToSite();
     dialog.dataset.fim = "jogo";
     const logo = dialog.querySelector<HTMLElement>('[data-e="jogo"]');
     if (logo) {
@@ -107,8 +155,20 @@ export function Entrada({ labels }: { labels: EntradaLabels }) {
     showLogo();
   };
 
+  // Voltar da logo com o jogo já carregando por baixo: o jogo fecha antes.
+  const cancelGame = () => {
+    const dialog = dialogRef.current;
+    if (dialog) {
+      delete dialog.dataset.carrega;
+      delete dialog.dataset.comeca;
+    }
+    if (gameRef.current) gameStore.close();
+    gameRef.current = false;
+  };
+
   const back = () => {
     window.clearTimeout(timerRef.current);
+    cancelGame();
     const dialog = dialogRef.current;
     if (stageRef.current || !dialog) return; // com o palco, o `back` dele já está no botão
     const logo = dialog.querySelector<HTMLElement>('[data-e="jogo"]');
@@ -137,8 +197,9 @@ export function Entrada({ labels }: { labels: EntradaLabels }) {
       root.dataset.entrada = "open";
       pauseLenis(OWNER);
       ambienceDirector.hold();
-      import("./tela/mount").then(
+      loadStage().then(
         ({ mount }) => {
+          performance.mark("entrada:modulo");
           if (run !== runRef.current || !entradaStore.isOpen() || dialog.dataset.fim) return;
           stageRef.current = mount(dialog, {
             muted: !soundEngine.isEnabled(),
@@ -147,11 +208,13 @@ export function Entrada({ labels }: { labels: EntradaLabels }) {
             onSound: (on: boolean) => soundEngine.setEnabled(on),
           });
         },
-        () => {}, // o 3D não veio: a imagem leve segue valendo
+        () => {
+          if (run === runRef.current && dialog.dataset.fase === "leve") dialog.dataset.fase = "sem3d"; // o 3D não veio: a imagem leve aparece já
+        },
       );
     };
 
-    const deactivate = (_reason: CloseReason) => {
+    const deactivate = (reason: CloseReason) => {
       if (!activeRef.current) return;
       activeRef.current = false;
       runRef.current += 1;
@@ -169,11 +232,15 @@ export function Entrada({ labels }: { labels: EntradaLabels }) {
       dialog.dataset.fase = "leve";
       delete dialog.dataset.fim;
       delete dialog.dataset.solto;
+      delete dialog.dataset.carrega;
+      delete dialog.dataset.comeca;
+      gameRef.current = false;
       dialog.querySelectorAll<HTMLElement>('[data-e="menu"] button').forEach((b) => b.removeAttribute("style"));
       const logo = dialog.querySelector<HTMLElement>('[data-e="jogo"]');
       logo?.classList.remove("on");
       if (logo) logo.hidden = true;
       setSoon(false);
+      if (reason === "game") return; // o foco fica com o jogo
       const main = document.querySelector("main");
       if (main && !main.hasAttribute("tabindex")) main.tabIndex = -1;
       main?.focus({ preventScroll: true });
@@ -184,6 +251,7 @@ export function Entrada({ labels }: { labels: EntradaLabels }) {
       event.preventDefault();
       if (dialog.dataset.fim === "jogo") {
         window.clearTimeout(timerRef.current);
+        cancelGame();
         if (stageRef.current) stageRef.current.back();
         else back();
       } else entradaStore.close("skip");
@@ -225,6 +293,7 @@ export function Entrada({ labels }: { labels: EntradaLabels }) {
   }, []);
 
   return (
+    <>
     <dialog
       ref={dialogRef}
       id="entrada"
@@ -290,5 +359,11 @@ export function Entrada({ labels }: { labels: EntradaLabels }) {
         </button>
       </section>
     </dialog>
+    {/* a abertura: um tubo que se abre do centro, sobre a Home ("ver o site") ou o jogo (depois da logo) */}
+    <div className="entrada-abertura" aria-hidden="true">
+      <i />
+      <i />
+    </div>
+    </>
   );
 }

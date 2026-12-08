@@ -18,6 +18,7 @@ import { LAMP } from "../../game/layers/antessala/places";
 import { attachPatch, createLightUniforms } from "../../game/render/surface";
 import { GRADE, TONE_GLSL } from "../../game/render/tone";
 import type { MatData, Pack } from "./portaria.build";
+import { fetchPack } from "./portaria.pack";
 
 /** O plano do vidro do monitor do artefato cai sobre a frente do monitor do jogo (a frente dele está a 18,5 cm da origem do modelo; 11 cm deixa o pé redondo do artefato atrás do teclado do jogo). */
 const GLASS_AHEAD = 0.11;
@@ -58,6 +59,20 @@ function rotateBakedDirs(m: THREE.MeshStandardMaterial, rot: { value: THREE.Matr
 
 /** Pede a sala ao Worker; sem Worker com OffscreenCanvas (ou se ele falhar), monta na página. */
 function requestPack(signal: AbortSignal): Promise<{ pack: Pack; where: string }> {
+  // a sala pré-montada (scripts/entrada-bake.mjs) chega em segundos; sem ela, o Worker (ou a página) monta como antes.
+  // `?sala=montar` força a montagem (para comparar o pacote com a sala de verdade).
+  if (new URLSearchParams(location.search).get("sala") === "montar") return buildRoom(signal);
+  return fetchPack(signal).then(
+    (pack) => ({ pack, where: "pacote" }),
+    (why) => {
+      if (signal.aborted) throw why;
+      console.warn("[entrada] sem a sala pré-montada; montando:", why);
+      return buildRoom(signal);
+    },
+  );
+}
+
+function buildRoom(signal: AbortSignal): Promise<{ pack: Pack; where: string }> {
   const local = () => import("./portaria.build").then((m) => m.buildPack(signal, false)).then(({ pack }) => ({ pack, where: "pagina" }));
   if (typeof Worker === "undefined" || typeof OffscreenCanvas === "undefined" || typeof createImageBitmap === "undefined") return local();
   return new Promise<{ pack: Pack; where: string }>((resolve, reject) => {
@@ -108,7 +123,7 @@ vec3 unAces(vec3 y) {
 /**
  * @param o onde o tampo do balcão e o vidro do monitor ficam no mundo do artefato (`DESK_Y`, `GLASS_Y`)
  */
-export function createPortaria(renderer: THREE.WebGLRenderer, o: { deskY: number; glassY: number; samples: number; signal: AbortSignal }): Portaria {
+export function createPortaria(renderer: THREE.WebGLRenderer, o: { deskY: number; glassY: number; samples: number; signal: AbortSignal; /** Sem placa de vídeo (render em software): a sala não vem; o monitor fica no escuro. */ skip?: boolean }): Portaria {
   const t0 = performance.now();
   const stats: Portaria["stats"] = {};
   const light = createLightUniforms(THREE);
@@ -303,7 +318,8 @@ export function createPortaria(renderer: THREE.WebGLRenderer, o: { deskY: number
     return true;
   }
 
-  const ready = build().then(
+  if (o.skip) stats.onde = "desligada (render em software)";
+  const ready = (o.skip ? Promise.resolve(false) : build()).then(
     (ok) => {
       if (dead) return false;
       live = ok;

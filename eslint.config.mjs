@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // gerado no dev/build (scripts/build-entrada-worker.mjs)
+    "public/entrada/**",
   ]),
 ]);
 
