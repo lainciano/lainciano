@@ -36,20 +36,180 @@ export type DogBody = {
   shell: THREE.BufferGeometry;
 };
 
-/** Quantas cascas de pelo (cada uma é a malha leve inteira). */
-export const FUR_SHELLS = 12;
+/** Quantas cascas de pelo (cada uma é a malha leve inteira): só o subpelo curto, a fofura por baixo das mechas. */
+export const FUR_SHELLS = 6;
+/** Mechas longas (tiras curvas que deitam e ondulam como cabelo) onde o pelo é longo, e quantos segmentos cada uma tem. */
+export const FUR_LOCKS = 2600;
+export const LOCK_SEGS = 5;
+/** Comprimento máximo da mecha (m), no pelo de comprimento 1 (a juba). */
+export const LOCK_LENGTH = 0.12;
+
+function mulberry(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+type Locks = { pos: number[]; nor: number[]; col: number[]; fur: number[]; si: number[]; sw: number[]; lock: number[]; tan: number[]; idx: number[]; verts: number };
+
+/**
+ * Mechas (F4, 07/12): o pelo longo do Tiago é cabelo, não penugem. Cada mecha nasce num ponto da malha leve, sobe um
+ * pouco da pele, deita na direção do pelo, cede ao peso e ondula de lado (duas ondas, fase própria); a tira fica
+ * deitada no corpo (a face olha para fora, como telha) e afina até a ponta. Presa ao osso da raiz (os pesos da raiz).
+ */
+function buildLocks(m: SculptedDog["shell"]): Locks {
+  const rnd = mulberry(0x7a90);
+  const P = m.positions, N = m.normals, F = m.fur, C = m.colors, I = m.indices;
+  // triângulos de pelo longo, sorteados pela área vezes o comprimento (a juba ganha mais mechas)
+  const tris: number[] = [];
+  const acc: number[] = [];
+  let total = 0;
+  for (let t = 0; t < I.length; t += 3) {
+    const a = I[t], b = I[t + 1], c = I[t + 2];
+    const w = (F[a * 4 + 3] + F[b * 4 + 3] + F[c * 4 + 3]) / 3;
+    if (w < 0.45) continue;
+    const ux = P[b * 3] - P[a * 3], uy = P[b * 3 + 1] - P[a * 3 + 1], uz = P[b * 3 + 2] - P[a * 3 + 2];
+    const vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
+    const area = 0.5 * Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+    total += area * w;
+    tris.push(t);
+    acc.push(total);
+  }
+  const out: Locks = { pos: [], nor: [], col: [], fur: [], si: [], sw: [], lock: [], tan: [], idx: [], verts: 0 };
+  if (!tris.length) return out;
+  // grade de vértices (2 cm) para achar a pele mais próxima depressa
+  const CELL = 0.02;
+  const grid = new Map<string, number[]>();
+  const keyOf = (x: number, y: number, z: number) => `${Math.floor(x / CELL)},${Math.floor(y / CELL)},${Math.floor(z / CELL)}`;
+  for (let v = 0; v < P.length / 3; v++) {
+    const kk = keyOf(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
+    const list = grid.get(kk);
+    if (list) list.push(v);
+    else grid.set(kk, [v]);
+  }
+  const hug = (p: V3, h: number): V3 => {
+    const cx = Math.floor(p[0] / CELL), cy = Math.floor(p[1] / CELL), cz = Math.floor(p[2] / CELL);
+    let best = -1;
+    let bd = Infinity;
+    for (let r = 1; r <= 3 && best < 0; r++) {
+      for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) for (let dz = -r; dz <= r; dz++) {
+        const list = grid.get(`${cx + dx},${cy + dy},${cz + dz}`);
+        if (!list) continue;
+        for (const v of list) {
+          const d = (P[v * 3] - p[0]) ** 2 + (P[v * 3 + 1] - p[1]) ** 2 + (P[v * 3 + 2] - p[2]) ** 2;
+          if (d < bd) { bd = d; best = v; }
+        }
+      }
+    }
+    if (best < 0) return p;
+    const nx = N[best * 3], ny = N[best * 3 + 1], nz = N[best * 3 + 2];
+    const dd = (p[0] - P[best * 3]) * nx + (p[1] - P[best * 3 + 1]) * ny + (p[2] - P[best * 3 + 2]) * nz;
+    return [p[0] - nx * (dd - h), p[1] - ny * (dd - h), p[2] - nz * (dd - h)];
+  };
+  for (let k = 0; k < FUR_LOCKS; k++) {
+    const r = rnd() * total;
+    let lo = 0, hi = acc.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (acc[mid] < r) lo = mid + 1;
+      else hi = mid;
+    }
+    const t = tris[lo];
+    const vi = [I[t], I[t + 1], I[t + 2]];
+    let b1 = rnd(), b2 = rnd();
+    if (b1 + b2 > 1) { b1 = 1 - b1; b2 = 1 - b2; }
+    const bw = [1 - b1 - b2, b1, b2];
+    const lerp = (A: ArrayLike<number>, stride: number, o: number) => bw[0] * A[vi[0] * stride + o] + bw[1] * A[vi[1] * stride + o] + bw[2] * A[vi[2] * stride + o];
+    const root: V3 = [lerp(P, 3, 0), lerp(P, 3, 1), lerp(P, 3, 2)];
+    const n = norm([lerp(N, 3, 0), lerp(N, 3, 1), lerp(N, 3, 2)]);
+    let comb: V3 = [lerp(F, 4, 0), lerp(F, 4, 1), lerp(F, 4, 2)];
+    const w = lerp(F, 4, 3);
+    // o pelo tangente à pele (tira a parte da normal); sem direção, para baixo e para trás
+    const cn = comb[0] * n[0] + comb[1] * n[1] + comb[2] * n[2];
+    comb = [comb[0] - n[0] * cn, comb[1] - n[1] * cn, comb[2] - n[2] * cn];
+    if (Math.hypot(comb[0], comb[1], comb[2]) < 1e-4) comb = [0, -0.6, -0.8];
+    comb = norm(comb);
+    const side = norm(cross(n, comb));
+    const near = bw.indexOf(Math.max(...bw));
+    const sv = vi[near];
+    const col: V3 = [lerp(C, 3, 0), lerp(C, 3, 1), lerp(C, 3, 2)];
+    const L = LOCK_LENGTH * w * (0.82 + 0.3 * rnd());
+    const W = 0.014 + 0.01 * rnd();
+    // a onda é coerente entre vizinhas (cabelo ondula em ondas, não fio a fio): a fase vem do lugar, com pouco sorteio
+    const phase = (root[0] * 9 + root[1] * 23 + root[2] * 17) * Math.PI * 2 * 0.35 + rnd() * 0.6;
+    const waves = 1.5 + rnd() * 0.3;
+    // a onda fina já vem nos fios da folha; a tira só serpenteia de leve
+    const amp = 0.06 + 0.03 * rnd();
+    // qual mecha da folha (pelo-mechas.png): 0 ondulada, 1 bem ondulada, 2 bagunçada (franja), 3 cacho solto
+    const pick = rnd();
+    const belly = root[1] < 0.36 && root[2] > -0.28 && root[2] < 0.3;
+    const cell = belly ? (pick < 0.7 ? 2 : 0) : pick < 0.45 ? 0 : pick < 0.85 ? 1 : pick < 0.95 ? 2 : 3;
+    const id = cell + rnd() * 0.98;
+    const layerH = 0.003 + 0.011 * rnd();
+    const flick = 0.12 + 0.22 * rnd();
+    // cada mecha pega a luz de um jeito: a normal inclina no sentido do fio e um pouco de lado
+    const tilt = (rnd() - 0.5) * 0.6;
+    const base = out.verts;
+    let prev: V3 = root;
+    for (let i = 0; i <= LOCK_SEGS; i++) {
+      const u = i / LOCK_SEGS;
+      // a altura sobre a pele: sobe pouco e assenta; cada mecha numa camada (umas por cima das outras, como telha)
+      // a ponta solta da pele (o pelo longo arma e faz camada; rente, ele sumia no corpo)
+      const lift = layerH + L * 0.13 * Math.sin(Math.PI * Math.min(1, u * 1.2)) + L * flick * u * u;
+      const wave = Math.sin(u * waves * Math.PI * 2 + phase) * amp * L * Math.min(1, u * 2.2);
+      const free: V3 = [
+        root[0] + comb[0] * L * u + side[0] * wave,
+        root[1] + comb[1] * L * u + side[1] * wave - L * 0.22 * u * u,
+        root[2] + comb[2] * L * u + side[2] * wave,
+      ];
+      // assenta na pele mais próxima (o corpo é curvo: a tira reta saía dele como pena)
+      const p = hug(free, lift);
+      const dir = i === 0 ? comb : norm(sub(p, prev));
+      // a largura deitada na pele (perpendicular ao fio e à normal), afinando até a ponta
+      const across = norm(cross(n, dir));
+      const half = (W * Math.pow(1 - u, 0.65) + 0.0015) / 2;
+      for (const sgn of [-1, 1]) {
+        out.pos.push(p[0] + across[0] * half * sgn, p[1] + across[1] * half * sgn, p[2] + across[2] * half * sgn);
+        const tn = norm([n[0] + dir[0] * 0.45 * u + side[0] * tilt, n[1] + dir[1] * 0.45 * u + side[1] * tilt, n[2] + dir[2] * 0.45 * u + side[2] * tilt]);
+        out.nor.push(tn[0], tn[1], tn[2]);
+        out.col.push(col[0], col[1], col[2]);
+        out.fur.push(comb[0], comb[1], comb[2], w);
+        out.si.push(m.skinIndex[sv * 4], m.skinIndex[sv * 4 + 1], m.skinIndex[sv * 4 + 2], m.skinIndex[sv * 4 + 3]);
+        out.sw.push(m.skinWeight[sv * 4], m.skinWeight[sv * 4 + 1], m.skinWeight[sv * 4 + 2], m.skinWeight[sv * 4 + 3]);
+        out.lock.push(u, sgn < 0 ? 0 : 1, id, 1);
+        out.tan.push(dir[0], dir[1], dir[2]);
+      }
+      if (i > 0) {
+        const a = base + (i - 1) * 2;
+        out.idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+      }
+      prev = p;
+    }
+    out.verts += (LOCK_SEGS + 1) * 2;
+  }
+  return out;
+}
 
 function shellGeometry(T: typeof THREE, m: SculptedDog["shell"]): THREE.BufferGeometry {
   const n = m.positions.length / 3;
   const L = FUR_SHELLS;
-  const pos = new Float32Array(n * 3 * L);
-  const nor = new Float32Array(n * 3 * L);
-  const col = new Float32Array(n * 3 * L);
-  const fur = new Float32Array(n * 4 * L);
-  const si = new Uint16Array(n * 4 * L);
-  const sw = new Float32Array(n * 4 * L);
-  const layer = new Float32Array(n * L);
-  const idx = new Uint32Array(m.indices.length * L);
+  const locks = buildLocks(m);
+  const nv = n * L + locks.verts;
+  const pos = new Float32Array(nv * 3);
+  const nor = new Float32Array(nv * 3);
+  const col = new Float32Array(nv * 3);
+  const fur = new Float32Array(nv * 4);
+  const si = new Uint16Array(nv * 4);
+  const sw = new Float32Array(nv * 4);
+  const layer = new Float32Array(nv);
+  const lock = new Float32Array(nv * 4);
+  const tan = new Float32Array(nv * 3);
+  const idx = new Uint32Array(m.indices.length * L + locks.idx.length);
   for (let k = 0; k < L; k++) {
     pos.set(m.positions, k * n * 3);
     nor.set(m.normals, k * n * 3);
@@ -60,6 +220,17 @@ function shellGeometry(T: typeof THREE, m: SculptedDog["shell"]): THREE.BufferGe
     layer.fill((k + 1) / L, k * n, (k + 1) * n);
     for (let i = 0; i < m.indices.length; i++) idx[k * m.indices.length + i] = m.indices[i] + k * n;
   }
+  const o = n * L;
+  pos.set(locks.pos, o * 3);
+  nor.set(locks.nor, o * 3);
+  col.set(locks.col, o * 3);
+  fur.set(locks.fur, o * 4);
+  si.set(locks.si, o * 4);
+  sw.set(locks.sw, o * 4);
+  lock.set(locks.lock, o * 4);
+  tan.set(locks.tan, o * 3);
+  const io = m.indices.length * L;
+  for (let i = 0; i < locks.idx.length; i++) idx[io + i] = locks.idx[i] + o;
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.BufferAttribute(pos, 3));
   g.setAttribute("normal", new T.BufferAttribute(nor, 3));
@@ -68,6 +239,8 @@ function shellGeometry(T: typeof THREE, m: SculptedDog["shell"]): THREE.BufferGe
   g.setAttribute("skinIndex", new T.BufferAttribute(si, 4));
   g.setAttribute("skinWeight", new T.BufferAttribute(sw, 4));
   g.setAttribute("aShell", new T.BufferAttribute(layer, 1));
+  g.setAttribute("aLock", new T.BufferAttribute(lock, 4));
+  g.setAttribute("aTan", new T.BufferAttribute(tan, 3));
   g.setIndex(new T.BufferAttribute(idx, 1));
   return g;
 }

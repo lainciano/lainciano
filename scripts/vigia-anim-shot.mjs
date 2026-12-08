@@ -5,7 +5,8 @@ import { chromium } from "@playwright/test";
 const [prefix, scene, nFrames = "8", every = "0.15"] = process.argv.slice(2);
 const base = process.env.SHOT_BASE ?? "http://localhost:3010";
 const orbit = process.env.ORBIT ?? "{yaw:1.35,pitch:0.12,dist:1.5}";
-const browser = await chromium.launch({ args: ["--ignore-gpu-blocklist", "--enable-gpu", "--use-angle=gl", "--enable-unsafe-swiftshader"] });
+// GPU de verdade (Vulkan): o MSAA e o alfa em cobertura do pelo só existem fora do render em software; SHOT_SOFT=1 volta ao SwiftShader
+const browser = await chromium.launch({ args: process.env.SHOT_SOFT ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=vulkan", "--enable-features=Vulkan"] });
 try {
   const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
   page.on("pageerror", (e) => console.error("pageerror", e.message));
