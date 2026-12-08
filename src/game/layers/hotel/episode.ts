@@ -179,7 +179,7 @@ export function reduceEp1(s: Ep1State, a: Ep1Action): R {
           effects: [{ type: "say", text: FALAS.mestraGira }, { type: "door", id: "porta-norte" }, { type: "bark", moment: "porta" }, { type: "end" }],
         };
       }
-      if (s.key12) return { state: see(s, "chave12-nao-gira"), effects: [{ type: "say", text: FALAS.chave12NaoGira }, { type: "sfx", name: "fechadura" }] };
+      if (s.key12) return { state: see(s, "chave12-nao-gira"), effects: [{ type: "say", text: FALAS.chave12NaoGira }, { type: "sfx", name: "chave12" }] };
       return { state: s, effects: [{ type: "say", text: FALAS.portaTrancada }, { type: "sfx", name: "fechadura" }] };
     case "fill-mug":
       return s.water ? same(s) : { state: { ...s, water: true }, effects: [{ type: "sfx", name: "filtro" }] };

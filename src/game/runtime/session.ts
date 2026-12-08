@@ -1,5 +1,6 @@
 import { soundEngine } from "@/interaction/sound/engine";
 import { createGameAudio } from "../audio/game-audio";
+import { combineOverrides, createOwnerSampleBank } from "../audio/ownerSamples";
 import { createStepSampleBank } from "../audio/samples";
 import { bindInput, type InputBinding } from "../input/adapters";
 import { keyLabels, loadLayoutMap, type KeyNames, type LayoutMap } from "../input/keyLabels";
@@ -305,7 +306,12 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
   // = suspende (o loop já para; o zumbido e o contexto dormem também).
   // Passos reais CC0 (V0.0.6): a banca só busca/decodifica com barramento de áudio (som ligado, 1º gesto); sem amostra, a receita toca.
   const stepSamples = createStepSampleBank();
-  const audio = createGameAudio(save.get().settings.volume, stepSamples.overrides, undefined, stepSamples.warm);
+  // Gravações do dono (F6, 07/12): o teclado e a chave na porta, pelo mesmo ponto de troca dos passos.
+  const ownerSamples = createOwnerSampleBank();
+  const audio = createGameAudio(save.get().settings.volume, combineOverrides(stepSamples.overrides, ownerSamples.overrides), undefined, (c) => {
+    stepSamples.warm(c);
+    ownerSamples.warm(c);
+  });
   // A pausa única (R17): aba escondida (o celular bloqueado chega assim) ou "pausado" param o mundo e baixam o som.
   const gate = createPauseGate(() => mode(), worldFreeze({ audio, hold: (on) => ui.hold(on), interaction: () => interaction, player: () => player }));
   const onVisibility = () => {
@@ -318,6 +324,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     document.removeEventListener("visibilitychange", onVisibility);
     audio.dispose();
     stepSamples.dispose();
+    ownerSamples.dispose();
   });
   const say = (line: Line) => ui.say(line);
   /** Região viva (R22): um ritmo só para o alvo, o que se pega e os painéis. */

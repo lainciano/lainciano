@@ -52,6 +52,9 @@ function impulse(ctx: BaseAudioContext, seconds: number, rand: () => number): Au
   return buf;
 }
 
+/** Quanto a trilha entra na mistura do jogo (−4 dB, pedido do dono em 07/12). */
+export const MUSIC_TRIM = 0.63;
+
 export function createMusic(
   ctx: AudioContext,
   out: AudioNode,
@@ -71,7 +74,10 @@ export function createMusic(
   const tone = ctx.createBiquadFilter();
   tone.type = "lowpass";
   tone.frequency.value = 20000;
-  tone.connect(master).connect(out);
+  // o plano da trilha na mistura (dono, 07/12: "a trilha está um pouco alta"): −4 dB fixos, separados do `master` dos momentos
+  const trim = ctx.createGain();
+  trim.gain.value = MUSIC_TRIM;
+  tone.connect(master).connect(trim).connect(out);
   const wow = ctx.createOscillator();
   wow.frequency.value = 0.37;
   const wowDepth = ctx.createGain();

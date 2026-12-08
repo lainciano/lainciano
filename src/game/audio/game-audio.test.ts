@@ -162,10 +162,19 @@ describe("createGameAudio · sons", () => {
     expect(b.ctx.count("osc")).toBe(a.ctx.count("osc") + 1);
   });
 
-  it("o limite de vozes segura rajadas", () => {
+  it("o limite de vozes segura rajadas (uma voz por som, não por estalo)", () => {
+    const one = setup();
+    one.audio.step("granilite");
+    const parts = one.ctx.count("src") + one.ctx.count("osc");
     const { ctx, audio } = setup();
     for (let i = 0; i < 100; i++) audio.step("granilite");
-    expect(ctx.count("src") + ctx.count("osc")).toBeLessThanOrEqual(16);
+    expect(ctx.count("src") + ctx.count("osc")).toBeLessThanOrEqual(16 * parts);
+  });
+
+  it("a impressora toca inteira (dezenas de estalos contam como um som)", () => {
+    const { ctx, audio } = setup();
+    audio.sfx("impressora");
+    expect(ctx.count("src")).toBeGreaterThan(30);
   });
 
   it("a troca do dono vence a receita procedural", () => {
@@ -240,7 +249,8 @@ describe("createGameAudio · zumbido da sala", () => {
     audio.weather("cigarras");
     const srcs = ctx.count("src");
     expect(srcs).toBe(1);
-    expect(ctx.count("osc")).toBe(2);
+    // os grilos: um laço gerado e a respiração lenta
+    expect(ctx.count("osc")).toBe(1);
     audio.weather("silencio");
     expect(ctx.made.src.every((o) => o.stopped >= 1)).toBe(true);
     audio.weather("chuva");
@@ -367,7 +377,9 @@ describe("createGameAudio · chuva por lugar e trilha por sala (F6)", () => {
     const { ctx, audio } = setup();
     audio.listen("hotel", 0, 0, 0.016);
     audio.weather("chuva");
-    const master = ctx.made.gain.find((g) => g.connected.includes(ctx.made.gain[0]))!;
+    // a saída da trilha passa pelo ajuste de plano (MUSIC_TRIM); o mestre dos momentos fica logo antes dele
+    const trim = ctx.made.gain.find((g) => g.connected.includes(ctx.made.gain[0]))!;
+    const master = ctx.made.gain.find((g) => g.connected.includes(trim))!;
     audio.weather("silencio");
     expect(master.gain.calls.at(-1)).toEqual(["target", 0.0001]);
     audio.weather("chuva");
