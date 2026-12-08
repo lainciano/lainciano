@@ -3,7 +3,6 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { GW, GH, glassZ, BACK } from "./crt.js";
-import { JANELA_GLSL } from "./janela.js";
 
 export const DESK_Y = 0.76;
 export const GLASS_Y = DESK_Y + 0.214;
@@ -162,35 +161,7 @@ const frameUv = (geo) => {
   return geo;
 };
 
-function woodTexture(seed, base, dark) {
-  const [c, g] = canvas(1024, 512);
-  const r = rng(seed);
-  g.fillStyle = base;
-  g.fillRect(0, 0, 1024, 512);
-  for (let i = 0; i < 520; i++) {
-    const y = r() * 512;
-    g.strokeStyle = `rgba(${dark},${0.05 + r() * 0.16})`;
-    g.lineWidth = 0.6 + r() * 2.4;
-    g.beginPath();
-    g.moveTo(0, y);
-    for (let x = 0; x <= 1024; x += 64) g.lineTo(x, y + Math.sin(x / 150 + i) * 3 + (r() - 0.5) * 2);
-    g.stroke();
-  }
-  // marcas de caneca e o gasto do braço de quem senta ali
-  for (let i = 0; i < 4; i++) {
-    g.strokeStyle = "rgba(240,225,190,.07)";
-    g.lineWidth = 3;
-    g.beginPath();
-    g.arc(r() * 1024, r() * 512, 34 + r() * 6, 0, 5 + r());
-    g.stroke();
-  }
-  const gd = g.createRadialGradient(512, 430, 20, 512, 430, 420);
-  gd.addColorStop(0, "rgba(255,235,200,.1)");
-  gd.addColorStop(1, "rgba(0,0,0,0)");
-  g.fillStyle = gd;
-  g.fillRect(0, 0, 1024, 512);
-  return tex(c);
-}
+// troca: cenário do jogo (a madeira do balcão antigo saiu com ele)
 
 function buildMonitor(plasticMat) {
   const group = new THREE.Group();
@@ -292,46 +263,13 @@ function buildMonitor(plasticMat) {
   return { group, head, led, noteTex };
 }
 
-function buildKeyboard(deskMatColor) {
-  const g = new THREE.Group();
-  const baseMat = new THREE.MeshStandardMaterial({ color: "#b9ae90", roughness: 0.85 });
-  const base = new THREE.Mesh(new RoundedBoxGeometry(0.44, 0.02, 0.155, 3, 0.006), baseMat);
-  base.position.y = 0.01;
-  g.add(base);
-  const keyGeo = new RoundedBoxGeometry(0.0165, 0.008, 0.0165, 2, 0.0025);
-  const keyMat = new THREE.MeshStandardMaterial({ color: "#cfc6ac", roughness: 0.7 });
-  const spots = [];
-  for (let row = 0; row < 5; row++) for (let col = 0; col < 15; col++) if (!(row === 4 && col > 3 && col < 10)) spots.push([-0.136 + col * 0.0188 + (row % 2) * 0.004, 0.0235, -0.045 + row * 0.019, 1]);
-  for (let row = 0; row < 5; row++) for (let col = 0; col < 4; col++) spots.push([0.158 + col * 0.0188, 0.0235, -0.045 + row * 0.019, 1]);
-  spots.push([-0.136 + 6.5 * 0.0188, 0.0235, -0.045 + 4 * 0.019, 6.6]);
-  const keys = new THREE.InstancedMesh(keyGeo, keyMat, spots.length);
-  const m = new THREE.Matrix4();
-  const r = rng(5);
-  spots.forEach(([x, y, z, w], i) => {
-    m.makeScale(w, 1, 1).setPosition(x - 0.02, y + (r() - 0.5) * 0.0006, z);
-    keys.setMatrixAt(i, m);
-    keys.setColorAt(i, new THREE.Color().setHSL(0.12, 0.2, 0.62 + (r() - 0.5) * 0.08 - (r() < 0.12 ? 0.1 : 0)));
-  });
-  g.add(keys);
-  g.rotation.x = 0.07;
-  void deskMatColor;
-  return g;
-}
-
-const WINDOW_VERT = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }";
+// troca: cenário do jogo (o teclado é o do balcão do jogo)
 
 export function buildScene(renderer) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#020203");
   scene.fog = new THREE.FogExp2("#05060a", 0.05);
   const r = rng(31);
-  const add = (geo, mat, pos = [0, 0, 0], parent = scene) => {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(...pos);
-    parent.add(m);
-    return m;
-  };
-
   /* ---------- ambiente para reflexo: janela fria atrás, lâmpada quente na frente ---------- */
   {
     const env = new THREE.Scene();
@@ -357,178 +295,10 @@ export function buildScene(renderer) {
   monitor.group.position.set(0, GLASS_Y, 0);
   scene.add(monitor.group);
 
-  /* ---------- balcão: tampo de quem trabalha, a aba alta de quem chega ---------- */
-  const wood = woodTexture(3, "#2c1c12", "10,5,2");
-  wood.repeat.set(2, 1);
-  const deskMat = new THREE.MeshStandardMaterial({ map: wood, roughness: 0.58, envMapIntensity: 0.7 });
-  add(new RoundedBoxGeometry(3.4, 0.05, 1.25, 2, 0.006), deskMat, [0, DESK_Y - 0.025, 0.2]);
-  const panelMat = new THREE.MeshStandardMaterial({ map: woodTexture(8, "#1d120b", "4,2,1"), roughness: 0.6 });
-  const LEDGE = 0.985;
-  add(new RoundedBoxGeometry(3.4, LEDGE, 0.2, 2, 0.01), panelMat, [0, LEDGE / 2, -0.5]);
-  add(new RoundedBoxGeometry(3.5, 0.035, 0.3, 2, 0.008), deskMat, [0, LEDGE + 0.0175, -0.52]);
-  for (let i = 0; i < 6; i++) add(new RoundedBoxGeometry(0.46, 0.62, 0.02, 2, 0.008), panelMat, [-1.4 + i * 0.56, 0.48, -0.61]);
-
-  const keyboard = buildKeyboard();
-  keyboard.position.set(0.01, DESK_Y, 0.33);
-  keyboard.rotation.y = 0.04;
-  scene.add(keyboard);
-
-  // caneca com canetas, à esquerda do monitor
-  const enamel = new THREE.MeshStandardMaterial({ color: "#8d8778", roughness: 0.35 });
-  const mug = add(new THREE.LatheGeometry([[0, 0], [0.036, 0], [0.039, 0.004], [0.04, 0.092], [0.0415, 0.095], [0.0375, 0.095], [0.0365, 0.008], [0, 0.008]].map(([x, y]) => new THREE.Vector2(x, y)), 40), enamel, [-0.285, DESK_Y, -0.02]);
-  const handle = add(new THREE.TorusGeometry(0.024, 0.0055, 10, 24, Math.PI), enamel, [-0.04, 0.05, 0], mug);
-  handle.rotation.z = Math.PI / 2;
-  for (const [a, col, h] of [[0.2, "#18233f", 0.15], [-0.25, "#5a1a12", 0.14], [0.05, "#c9a23a", 0.165]]) {
-    const pen = add(new THREE.CylinderGeometry(0.0035, 0.0035, h, 8), new THREE.MeshStandardMaterial({ color: col, roughness: 0.5 }), [a * 0.05, h / 2 + 0.01, a * 0.03], mug);
-    pen.rotation.set(a * 0.5, 0, a * 0.9 + 0.12);
-  }
-  // espeto de comandas, à direita
-  const steel = new THREE.MeshStandardMaterial({ color: "#8d8f92", roughness: 0.3, metalness: 0.9 });
-  const spike = new THREE.Group();
-  spike.position.set(0.292, DESK_Y, 0.0);
-  scene.add(spike);
-  add(new THREE.CylinderGeometry(0.036, 0.04, 0.008, 32), new THREE.MeshStandardMaterial({ color: "#1b1512", roughness: 0.5 }), [0, 0.004, 0], spike);
-  add(new THREE.CylinderGeometry(0.0009, 0.0014, 0.15, 6), steel, [0, 0.083, 0], spike);
-  const paper = new THREE.MeshStandardMaterial({ color: "#a39b86", roughness: 0.95, side: THREE.DoubleSide });
-  for (let i = 0; i < 9; i++) {
-    const p = add(new THREE.PlaneGeometry(0.06 + r() * 0.012, 0.085 + r() * 0.02, 3, 1), paper, [(r() - 0.5) * 0.008, 0.012 + i * 0.0042, (r() - 0.5) * 0.008], spike);
-    p.rotation.set(-Math.PI / 2 + (r() - 0.5) * 0.12, 0, r() * 3);
-    const pp = p.geometry.attributes.position;
-    for (let k = 0; k < pp.count; k++) pp.setZ(k, (pp.getX(k) / 0.035) ** 2 * (0.004 + i * 0.0006));
-    p.geometry.computeVertexNormals();
-  }
-  // campainha na aba
-  const brass = new THREE.MeshStandardMaterial({ color: "#a8823a", roughness: 0.28, metalness: 1 });
-  const bell = new THREE.Group();
-  bell.position.set(0.47, LEDGE + 0.035, -0.5);
-  scene.add(bell);
-  add(new THREE.CylinderGeometry(0.05, 0.054, 0.01, 40), new THREE.MeshStandardMaterial({ color: "#14100d", roughness: 0.5 }), [0, 0.005, 0], bell);
-  add(new THREE.SphereGeometry(0.044, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), brass, [0, 0.012, 0], bell).scale.y = 0.72;
-  add(new THREE.CylinderGeometry(0.005, 0.005, 0.016, 12), brass, [0, 0.05, 0], bell);
-  add(new THREE.SphereGeometry(0.0085, 16, 12), brass, [0, 0.06, 0], bell);
-
-  /* ---------- saguão ---------- */
-  const ROOM = { x: 2.7, zFar: -4.4, zBack: BACK.z, h: 2.75 };
-  const wallMat = new THREE.MeshStandardMaterial({ color: "#4a4438", roughness: 0.95 });
-  const floorMat = new THREE.MeshStandardMaterial({ color: "#2a2018", roughness: 0.3, metalness: 0.05, envMapIntensity: 0.6 });
-  const floor = add(new THREE.PlaneGeometry(ROOM.x * 2, ROOM.zBack - ROOM.zFar), floorMat, [0, 0, (ROOM.zBack + ROOM.zFar) / 2]);
-  floor.rotation.x = -Math.PI / 2;
-  const ceil = add(new THREE.PlaneGeometry(ROOM.x * 2, ROOM.zBack - ROOM.zFar), wallMat, [0, ROOM.h, (ROOM.zBack + ROOM.zFar) / 2]);
-  ceil.rotation.x = Math.PI / 2;
-  add(new THREE.PlaneGeometry(ROOM.x * 2, ROOM.h), wallMat, [0, ROOM.h / 2, ROOM.zFar]);
-  const back = add(new THREE.PlaneGeometry(ROOM.x * 2, ROOM.h), wallMat, [0, ROOM.h / 2, ROOM.zBack]);
-  back.rotation.y = Math.PI;
-  for (const s of [-1, 1]) add(new THREE.PlaneGeometry(ROOM.zBack - ROOM.zFar, ROOM.h), wallMat, [s * ROOM.x, ROOM.h / 2, (ROOM.zBack + ROOM.zFar) / 2]).rotation.y = (-s * Math.PI) / 2;
-  // lambri escuro e rodapé
-  const lambri = new THREE.MeshStandardMaterial({ color: "#2e1d12", roughness: 0.5 });
-  add(new THREE.BoxGeometry(ROOM.x * 2, 0.95, 0.03), lambri, [0, 0.475, ROOM.zFar + 0.015]);
-  for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.03, 0.95, ROOM.zBack - ROOM.zFar), lambri, [s * (ROOM.x - 0.015), 0.475, (ROOM.zBack + ROOM.zFar) / 2]);
-
-  // a janela do saguão, na parede do fundo, à esquerda
-  const WIN = { cx: -1.95, cy: 1.62, hw: 0.46, hh: 0.72 };
-  const winU = { time: { value: 0 }, gust: { value: 0 }, flash: { value: 0 }, top: { value: new THREE.Vector3() }, low: { value: new THREE.Vector3() }, lamp: { value: new THREE.Vector3() }, k: { value: 2.2 } };
-  add(
-    new THREE.PlaneGeometry(WIN.hw * 2, WIN.hh * 2),
-    new THREE.ShaderMaterial({
-      uniforms: winU,
-      vertexShader: WINDOW_VERT,
-      fragmentShader: `uniform float time, gust, flash, k; uniform vec3 top, low, lamp; varying vec2 vUv; ${JANELA_GLSL}
-        void main(){ gl_FragColor = vec4(janela(vec2(1. - vUv.x * 2., vUv.y * 2. - 1.), ${(WIN.hh / WIN.hw).toFixed(3)}, time, gust, flash, top, low, lamp, 11.) * k, 1.); }`,
-    }),
-    [WIN.cx, WIN.cy, ROOM.zFar + 0.02],
-  );
-  const frameMat = new THREE.MeshStandardMaterial({ color: "#0d0907", roughness: 0.6 });
-  for (const [w, h, x, y] of [[WIN.hw * 2 + 0.16, 0.08, 0, WIN.hh + 0.04], [WIN.hw * 2 + 0.24, 0.06, 0, -WIN.hh - 0.03], [0.08, WIN.hh * 2, -WIN.hw - 0.04, 0], [0.08, WIN.hh * 2, WIN.hw + 0.04, 0]]) add(new THREE.BoxGeometry(w, h, 0.07), frameMat, [WIN.cx + x, WIN.cy + y, ROOM.zFar + 0.035]);
-  // a luz dela no chão e no ar
-  const shaftU = { k: { value: 1 }, flash: { value: 0 }, color: { value: new THREE.Vector3() } };
-  const shaft = add(
-    new THREE.PlaneGeometry(1.3, 2.6),
-    new THREE.ShaderMaterial({
-      uniforms: shaftU,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      vertexShader: WINDOW_VERT,
-      fragmentShader: `uniform float k, flash; uniform vec3 color; varying vec2 vUv;
-        void main(){ vec2 p = vUv; float w = mix(.36, .5, p.y); float a = smoothstep(w, w - .08, abs(p.x - .5)) * smoothstep(0., .06, p.y) * smoothstep(1., .25, p.y);
-          float bars = smoothstep(0., .035, abs(p.x - .5)) * smoothstep(.03, .07, abs(fract(p.y * 2.6) - .5));
-          gl_FragColor = vec4(color * a * bars * k * (1. + flash * 14.), 1.); }`,
-    }),
-    [WIN.cx + 0.25, 0.006, ROOM.zFar + 1.45],
-  );
-  shaft.rotation.set(-Math.PI / 2, 0, -0.16);
-
-  // porta da rua e a luz vermelha de plantão
-  const DOOR = { x: 0.35, w: 1.0, h: 2.12 };
-  const doorMat = new THREE.MeshStandardMaterial({ color: "#2b1a10", roughness: 0.45 });
-  add(new THREE.BoxGeometry(DOOR.w, DOOR.h, 0.05), doorMat, [DOOR.x, DOOR.h / 2, ROOM.zFar + 0.03]);
-  for (const [w, h, x, y] of [[DOOR.w + 0.2, 0.1, 0, DOOR.h + 0.05], [0.1, DOOR.h, -DOOR.w / 2 - 0.05, DOOR.h / 2], [0.1, DOOR.h, DOOR.w / 2 + 0.05, DOOR.h / 2]]) add(new THREE.BoxGeometry(w, h, 0.08), frameMat, [DOOR.x + x, y, ROOM.zFar + 0.04]);
-  for (const s of [-1, 1]) for (const y of [0.55, 1.5]) add(new RoundedBoxGeometry(0.34, y < 1 ? 0.7 : 0.9, 0.02, 2, 0.008), doorMat, [DOOR.x + s * 0.23, y, ROOM.zFar + 0.06]);
-  const red = add(new THREE.SphereGeometry(0.035, 16, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 0.25, 0.12) }), [DOOR.x, DOOR.h + 0.22, ROOM.zFar + 0.1]);
-  const redLight = new THREE.PointLight("#ff2a12", 0.9, 4, 2);
-  redLight.position.copy(red.position).z += 0.12;
-  scene.add(redLight);
-
-  // pendente baixo, sobre a mesinha, à direita
-  const LAMP = new THREE.Vector3(1.62, 1.72, -2.9);
-  const lampG = new THREE.Group();
-  lampG.position.copy(LAMP);
-  scene.add(lampG);
-  add(new THREE.CylinderGeometry(0.003, 0.003, ROOM.h - LAMP.y - 0.1, 6), frameMat, [0, (ROOM.h - LAMP.y) / 2 + 0.05, 0], lampG);
-  add(new THREE.LatheGeometry([[0.03, 0.13], [0.05, 0.12], [0.2, 0.0], [0.205, -0.01]].map(([x, y]) => new THREE.Vector2(x, y)), 40), new THREE.MeshStandardMaterial({ color: "#1f2a22", roughness: 0.4, side: THREE.DoubleSide, emissive: "#ffb070", emissiveIntensity: 0.06 }), [0, 0, 0], lampG);
-  const bulb = add(new THREE.SphereGeometry(0.034, 20, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 5.2, 2.2) }), [0, -0.022, 0], lampG);
-  const lampLight = new THREE.PointLight("#ffb46a", 5.5, 9, 2);
-  lampLight.position.copy(LAMP).y -= 0.02;
-  scene.add(lampLight);
-  const coneU = { k: { value: 1 } };
-  const cone = add(
-    new THREE.CylinderGeometry(0.2, 1.05, 1.7, 40, 1, true),
-    new THREE.ShaderMaterial({
-      uniforms: coneU,
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-      vertexShader: "varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }",
-      fragmentShader: "uniform float k; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ float e = pow(abs(dot(normalize(vN), normalize(vV))), 2.2); float a = e * pow(vUv.y, 2.2) * .05 * k; gl_FragColor = vec4(vec3(1., .62, .3) * a, 1.); }",
-    }),
-    [0, -0.86, 0],
-    lampG,
-  );
-  void cone;
-  // mesinha redonda e o cinzeiro, sob o pendente; poltrona; cabideiro com casaco
-  const dk = new THREE.MeshStandardMaterial({ color: "#1a120d", roughness: 0.45 });
-  add(new THREE.CylinderGeometry(0.36, 0.36, 0.03, 40), dk, [LAMP.x, 0.56, LAMP.z]);
-  add(new THREE.CylinderGeometry(0.03, 0.05, 0.55, 12), dk, [LAMP.x, 0.275, LAMP.z]);
-  add(new THREE.CylinderGeometry(0.2, 0.22, 0.02, 24), dk, [LAMP.x, 0.01, LAMP.z]);
-  add(new THREE.CylinderGeometry(0.06, 0.05, 0.02, 20), new THREE.MeshStandardMaterial({ color: "#4a5052", roughness: 0.2, metalness: 0.6 }), [LAMP.x + 0.1, 0.585, LAMP.z + 0.05]);
-  const sofa = new THREE.MeshStandardMaterial({ color: "#5a1d15", roughness: 0.75 });
-  const chair = new THREE.Group();
-  chair.position.set(LAMP.x + 0.72, 0, LAMP.z - 0.3);
-  chair.rotation.y = -0.9;
-  scene.add(chair);
-  add(new RoundedBoxGeometry(0.7, 0.28, 0.7, 4, 0.08), sofa, [0, 0.3, 0], chair);
-  add(new RoundedBoxGeometry(0.7, 0.62, 0.18, 4, 0.08), sofa, [0, 0.62, -0.3], chair);
-  for (const s of [-1, 1]) add(new RoundedBoxGeometry(0.16, 0.4, 0.7, 4, 0.07), sofa, [s * 0.36, 0.42, 0], chair);
-  const couch = new THREE.Group();
-  couch.position.set(WIN.cx + 0.1, 0, ROOM.zFar + 0.55);
-  scene.add(couch);
-  add(new RoundedBoxGeometry(1.7, 0.28, 0.72, 4, 0.08), sofa, [0, 0.3, 0], couch);
-  add(new RoundedBoxGeometry(1.7, 0.5, 0.2, 4, 0.08), sofa, [0, 0.6, -0.28], couch);
-  for (const s of [-1, 1]) add(new RoundedBoxGeometry(0.18, 0.42, 0.72, 4, 0.07), sofa, [s * 0.86, 0.43, 0], couch);
-  const rack = new THREE.Group();
-  rack.position.set(-0.75, 0, ROOM.zFar + 0.5);
-  scene.add(rack);
-  add(new THREE.CylinderGeometry(0.018, 0.022, 1.8, 10), dk, [0, 0.9, 0], rack);
-  add(new THREE.CylinderGeometry(0.2, 0.22, 0.03, 20), dk, [0, 0.015, 0], rack);
-  for (let i = 0; i < 4; i++) {
-    const h = add(new THREE.CylinderGeometry(0.008, 0.008, 0.2, 6), dk, [Math.cos(i * 1.57) * 0.07, 1.74, Math.sin(i * 1.57) * 0.07], rack);
-    h.rotation.set(Math.sin(i * 1.57) * 0.9, 0, -Math.cos(i * 1.57) * 0.9);
-  }
-  const coat = add(new THREE.CapsuleGeometry(0.17, 0.75, 6, 16), new THREE.MeshStandardMaterial({ color: "#16171a", roughness: 0.9 }), [0.1, 1.18, 0.08], rack);
-  coat.scale.set(1, 1, 0.5);
-  add(new THREE.CylinderGeometry(0.17, 0.19, 0.012, 24), new THREE.MeshStandardMaterial({ color: "#1c1611", roughness: 0.9 }), [-0.02, 1.83, 0], rack);
-  add(new THREE.CylinderGeometry(0.085, 0.1, 0.1, 24), new THREE.MeshStandardMaterial({ color: "#1c1611", roughness: 0.9 }), [-0.02, 1.88, 0], rack);
+  // troca: cenário do jogo
+  // O balcão, os objetos do tampo e o saguão do artefato saíram: em volta do monitor entra a portaria do jogo
+  // (camada `hotel`), montada em `portaria.ts` e trazida para esta cena por um plano de tela cheia (cor + profundidade).
+  // Ficam aqui só o monitor e o que é dele: as luzes do canto, a poeira e a mariposa.
 
   /* ---------- luzes do canto de quem trabalha ---------- */
   scene.add(new THREE.HemisphereLight("#2a3550", "#1a120c", 0.16));
@@ -561,9 +331,7 @@ export function buildScene(renderer) {
   keyLight.position.set(BACK.cx + 0.25, BACK.cy + 0.25, BACK.z - 0.1);
   keyLight.target.position.set(-0.12, GLASS_Y - 0.08, 0);
   scene.add(keyLight, keyLight.target);
-  const winLight = new THREE.PointLight("#6f93d6", 1.2, 7, 2);
-  winLight.position.set(WIN.cx + 0.1, WIN.cy, ROOM.zFar + 0.5);
-  scene.add(winLight);
+  // troca: cenário do jogo (a luz da janela do saguão antigo saiu com ele; o luar da portaria é do jogo)
 
   /* ---------- poeira no ar, acesa pela tela ---------- */
   const N = 340;
@@ -663,5 +431,6 @@ export function buildScene(renderer) {
   moth.visible = false;
   monitor.head.add(moth);
 
-  return { scene, monitor, moth, wings, dustU, winU, shaftU, coneU, lights: { screenLight, lipLight, keyLight, winLight, lampLight, redLight }, bulb, LAMP, WIN, ROOM };
+  // troca: cenário do jogo (os uniformes e as luzes do saguão antigo saíram do retorno)
+  return { scene, monitor, moth, wings, dustU, lights: { screenLight, lipLight, keyLight } };
 }

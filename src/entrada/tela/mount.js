@@ -5,7 +5,8 @@
 import * as THREE from "three";
 import { createOS, OSW, OSH, ITEMS } from "./os.js";
 import { createPhosphor, createGlass, osToGlass, uvToOs, GW, GH } from "./crt.js";
-import { buildScene, GLASS_Y } from "./scene.js";
+import { buildScene, DESK_Y, GLASS_Y } from "./scene.js";
+import { createPortaria } from "./portaria"; // troca: cenário do jogo
 import { createPost } from "./post.js";
 import { createAudio } from "./audio.js";
 import { HOURS, hourNow } from "./janela.js";
@@ -22,6 +23,7 @@ const sig = { signal: ac.signal };
 let dead = false;
 let raf = 0;
 let renderer = null;
+let dropRoom = null; // troca: cenário do jogo
 const later = (fn, ms) => setTimeout(() => dead || fn(), ms);
 const reduced = hooks.reduced || matchMedia("(prefers-reduced-motion: reduce)").matches || q.has("calmo");
 const coarse = matchMedia("(pointer: coarse)").matches;
@@ -136,6 +138,11 @@ function start() {
   const phos = createPhosphor(renderer, osTex);
   const glass = createGlass(phos);
   const S = buildScene(renderer);
+  // troca: cenário do jogo (a portaria da camada `hotel` monta ao lado e entra na cena quando fica pronta)
+  const room = createPortaria(renderer, { deskY: DESK_Y, glassY: GLASS_Y, samples: software && !fixed ? 0 : 4, signal: ac.signal });
+  S.scene.add(room.quad, room.lamp, room.lamp.target);
+  let open = 0; // quanto o recuo do "jogar" já abriu o plano (a exposição da sala e a lâmpada sobre o monitor seguem)
+  dropRoom = () => room.dispose();
   S.monitor.head.add(glass.mesh);
   const camera = new THREE.PerspectiveCamera(30, W / H, 0.01, 30);
   const post = createPost(renderer, S.scene, camera, { samples: software && !fixed ? 0 : 4 });
@@ -144,13 +151,9 @@ function start() {
   glass.u.skyTop.value.set(...hour.top);
   glass.u.skyLow.value.set(...hour.low);
   glass.u.skyLamp.value.set(...hour.lamp);
-  S.winU.top.value.set(...hour.top);
-  S.winU.low.value.set(...hour.low);
-  S.winU.lamp.value.set(...hour.lamp);
-  S.shaftU.color.value.set(...hour.low).multiplyScalar(0.6);
+  // troca: cenário do jogo (a janela e o facho do saguão antigo saíram; a hora local segue no reflexo do vidro)
   S.dustU.cold.value.set(0.55, 0.62, 0.8);
   S.lights.keyLight.color.set(hour.key);
-  S.lights.winLight.color.set(hour.key);
   const REFL = 9 * hour.refl;
 
   /* enquadramento: o vidro manda; em retrato o monitor cabe na largura e sobra balcão e saguão */
@@ -170,6 +173,7 @@ function start() {
     renderer.setPixelRatio(dpr);
     renderer.setSize(W, H, false);
     post.setSize(W, H, dpr);
+    room.setSize(W * dpr, H * dpr); // troca: cenário do jogo
     const pxW = (GW / (visH * aspect)) * W * dpr;
     glass.u.triads.value = clamp(pxW / 3.3, 170, 560);
     glass.u.lines.value = clamp(((GH / visH) * H * dpr) / 3.1, 140, 400);
@@ -386,6 +390,7 @@ function start() {
       if (k >= 1) finish(0), (state.at = now);
     } else if (state.mode === "pull" && !reduced) {
       const k = inOut((k0 - 0.55) / 3.6);
+      open = k; // troca: cenário do jogo
       const p = portrait();
       a3.set(p ? 0.1 : 0.3, GLASS_Y + 0.42, Math.max(1.3, base.dist + 0.3));
       b3.set(p ? 0.25 : 0.5, 1.66, 2.03);
@@ -409,6 +414,7 @@ function start() {
       fade = 0;
     } else {
       fade = smooth((now - wakeAt) / 0.6);
+      open = 0; // troca: cenário do jogo
       diveFrom.pos.copy(camPos);
       diveFrom.look.copy(camLook);
     }
@@ -451,11 +457,6 @@ function start() {
     S.lights.screenLight.intensity = 0.75 * lit;
     S.lights.lipLight.intensity = 0.03 * lit;
     S.lights.keyLight.intensity = 3.4 * hour.keyK * (1 + flash * 22);
-    S.lights.winLight.intensity = 5 * hour.keyK * (1 + flash * 20);
-    S.winU.time.value = t;
-    S.winU.gust.value = gust;
-    S.winU.flash.value = flash;
-    S.shaftU.flash.value = flash;
     S.dustU.time.value = reduced ? 3 : t;
     S.dustU.lit.value = lit;
     S.dustU.focus.value = focus;
@@ -477,6 +478,7 @@ function start() {
     post.look.burst.value = burst;
     post.look.fade.value = fade;
     post.look.grain.value = reduced ? 0.015 : 0.035;
+    room.render(camera, { t, lit, flash, reduced, open }); // troca: cenário do jogo
     post.render();
 
     /* se a máquina não segura, baixa a resolução uma vez ou duas */
@@ -509,7 +511,7 @@ function start() {
       last = wakeAt;
     },
   };
-  if (q.has("debug")) window.__tela = { state, os, glass, S, camera, post, moth, flashNow: () => (flashAt = performance.now() / 1000), mothNow: () => (moth.next = 0), gpu, get dpr() { return dpr; } };
+  if (q.has("debug")) window.__tela = { room, state, os, glass, S, camera, post, moth, flashNow: () => (flashAt = performance.now() / 1000), mothNow: () => (moth.next = 0), gpu, get dpr() { return dpr; } };
   tick();
 }
 
@@ -535,6 +537,7 @@ return {
     cancelAnimationFrame(raf);
     audio.close();
     delete window.__tela;
+    dropRoom?.(); // troca: cenário do jogo
     try {
       renderer?.dispose();
       renderer?.forceContextLoss();
