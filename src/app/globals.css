@@ -897,6 +897,8 @@ body {
   .entrada [data-e="som"], .entrada [data-e="tela"] { display: flex; align-items: center; gap: .6em; min-height: 44px; padding: 0 .4rem; font: 400 .8rem var(--menu); letter-spacing: .22em; text-transform: uppercase; color: #ece4d680; transition: color .2s ease; }
   .entrada [data-e="som"]:hover, .entrada [data-e="som"][aria-pressed="true"], .entrada [data-e="tela"]:hover, .entrada [data-e="tela"][aria-pressed="true"] { color: var(--osso); }
   /* os quatro cantos de um quadro, desenhados como as barras do "som"; com a tela cheia eles se fecham para dentro */
+  /* o artefato troca "som" por "som desligado" no 1º gesto: a largura fica reservada para o "tela cheia" não fugir do clique */
+  .entrada [data-e="som"] { min-width: 11.5em; justify-content: flex-end; }
   .entrada [data-e="tela"] i { position: relative; width: 12px; height: 12px; }
   .entrada [data-e="tela"] i b { position: absolute; width: 4px; height: 4px; border: 0 solid currentColor; transition: transform .2s ease; }
   .entrada [data-e="tela"] i b:nth-child(1) { left: 0; top: 0; border-width: 2px 0 0 2px; }

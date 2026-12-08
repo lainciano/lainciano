@@ -6,6 +6,9 @@ import { expect, test, type Page } from "@playwright/test";
 
 const GAME_KEY = "lainciano:jogo:v1";
 
+// O 3D (e a portaria do jogo no Worker) custa caro no SwiftShader: um quadro passa de 100 ms.
+test.setTimeout(90_000);
+
 test.beforeEach(async ({ page }) => {
   // O site abre uma run em /api/run a cada visita nova; aqui isso só gastaria o limitador do servidor compartilhado.
   await page.route("**/api/run", (route) =>
@@ -13,6 +16,15 @@ test.beforeEach(async ({ page }) => {
 });
 
 const dialog = (page: Page) => page.locator("dialog#entrada");
+
+// Escolhe pelo teclado (foco + Enter), um caminho real do visitante. O clique do mouse nos botões reais depende do
+// artefato: entre o 3D entrar e os botões irem para cima dos itens do CriptaOS, eles não recebem ponteiro (~1 s numa
+// máquina comum, mais de 10 s no SwiftShader).
+async function choose(page: Page, name: RegExp) {
+  const button = dialog(page).getByRole("button", { name });
+  await button.focus();
+  await page.keyboard.press("Enter");
+}
 
 async function hydrated(page: Page) {
   await page.waitForFunction(() => {
@@ -41,8 +53,8 @@ test("a imagem leve já vem no HTML com os dois botões, e ver o site cai na Hom
   await expect(site).toBeVisible();
   await expect(dialog(page).getByRole("button", { name: /jogar pernoite/i })).toBeVisible();
   await hydrated(page);
-  await site.click();
-  await expect(dialog(page)).not.toHaveAttribute("open", "", { timeout: 15_000 });
+  await choose(page, /ver o site/i);
+  await expect(dialog(page)).not.toHaveAttribute("open", "", { timeout: 30_000 });
   await expect(page.locator("html")).not.toHaveAttribute("data-entrada", "open");
   await expect(page.locator("main")).toBeVisible();
   expect(await page.evaluate(() => sessionStorage.getItem("lainciano:entrada:v1"))).toBe("1");
@@ -51,13 +63,14 @@ test("a imagem leve já vem no HTML com os dois botões, e ver o site cai na Hom
 test("jogar sem a chave do beta mostra a logo, em breve, e volta ao menu", async ({ page }) => {
   await page.goto("/?entrada=1&calmo");
   await hydrated(page);
-  await dialog(page).getByRole("button", { name: /jogar pernoite/i }).click();
+  await choose(page, /jogar pernoite/i);
   const logo = dialog(page).locator('[data-e="jogo"]');
-  await expect(logo).toBeVisible({ timeout: 15_000 });
+  await expect(logo).toBeVisible({ timeout: 30_000 });
   await expect(logo.getByText("Pernoite")).toBeVisible();
   await expect(logo.getByText("em breve")).toBeVisible();
-  await logo.getByRole("button", { name: /voltar ao menu/i }).click();
-  await expect(logo).toBeHidden();
+  await logo.getByRole("button", { name: /voltar ao menu/i }).focus();
+  await page.keyboard.press("Enter");
+  await expect(logo).toBeHidden({ timeout: 15_000 });
   await expect(dialog(page)).toHaveAttribute("open", "");
   await expect(page.locator("[data-game-shell]")).toHaveCount(0);
 });
@@ -66,9 +79,16 @@ test("jogar com a chave do beta: a logo cobre a entrada e o jogo abre sem a port
   await page.addInitScript((key) => localStorage.setItem(key, "on"), GAME_KEY);
   await page.goto("/?entrada=1&calmo");
   await hydrated(page);
-  await dialog(page).getByRole("button", { name: /jogar pernoite/i }).click();
-  await expect(dialog(page).locator('[data-e="jogo"]').getByText("Pernoite")).toBeVisible({ timeout: 15_000 });
-  await expect(page.locator("[data-game-shell]")).toHaveCount(1, { timeout: 20_000 });
+  // a logo segura 1,6 s e some quando o jogo abre: aqui conta que ela apareceu (no SwiftShader o expect chega tarde)
+  await page.evaluate(() => {
+    const logo = document.querySelector('[data-e="jogo"]')!;
+    new MutationObserver(() => {
+      if (!(logo as HTMLElement).hidden) (window as unknown as { __logo: boolean }).__logo = true;
+    }).observe(logo, { attributes: true });
+  });
+  await choose(page, /jogar pernoite/i);
+  await expect(page.locator("[data-game-shell]")).toHaveCount(1, { timeout: 45_000 });
+  expect(await page.evaluate(() => (window as unknown as { __logo?: boolean }).__logo)).toBe(true);
   await expect(dialog(page)).not.toHaveAttribute("open", "");
   await expect(page.locator("[data-game-door]")).toHaveCount(0);
 });
@@ -85,16 +105,26 @@ test("Esc no menu deixa ver o site; o comando entrada reabre", async ({ page }) 
   await expect(dialog(page)).toHaveAttribute("open", "", { timeout: 5_000 });
 });
 
-test("o botão tela cheia liga e desliga a tela cheia (e a tecla F também)", async ({ page }) => {
+test("o botão tela cheia e a tecla F pedem a tela cheia do documento inteiro", async ({ page }) => {
+  // O Chromium headless não entra em tela cheia de verdade: aqui se confere o pedido (no navegador real, a troca de
+  // rótulo vem do evento fullscreenchange).
+  await page.addInitScript(() => {
+    const calls: string[] = ((window as unknown as { __fs: string[] }).__fs = []);
+    Element.prototype.requestFullscreen = function () {
+      calls.push(this === document.documentElement ? "html" : this.tagName);
+      return Promise.resolve();
+    };
+    Object.defineProperty(document, "fullscreenEnabled", { get: () => true });
+  });
   await page.goto("/?entrada=1&calmo");
   await hydrated(page);
   const full = dialog(page).getByRole("button", { name: /tela cheia/i });
   await expect(full).toBeVisible();
-  await full.click();
-  await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(true);
-  await expect(full).toHaveAttribute("aria-pressed", "true");
-  await expect(full).toHaveText(/sair da tela cheia/i);
-  await page.keyboard.press("f");
-  await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(false);
   await expect(full).toHaveAttribute("aria-pressed", "false");
+  // primeiro clique da página: é nele que o artefato troca o rótulo do "som" (o "tela cheia" não pode sair do lugar)
+  await full.click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __fs: string[] }).__fs), { timeout: 15_000 }).toEqual(["html"]);
+  await full.focus();
+  await page.keyboard.press("f");
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __fs: string[] }).__fs), { timeout: 15_000 }).toEqual(["html", "html"]);
 });
