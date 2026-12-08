@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { gameStore } from "@/game/activation";
 import { ENTRADA_SEEN_KEY } from "@/interaction/boot";
 import { ambienceDirector } from "@/interaction/sound/ambience";
@@ -35,6 +35,15 @@ const FADE_MS = 700; // = --t-fim do artefato
 
 type Stage = { back(): void; readonly mode: string; dispose(): void };
 
+const serverFalse = () => false;
+const noSubscribe = () => () => {};
+const canFullscreen = () => typeof document.documentElement.requestFullscreen === "function" && document.fullscreenEnabled;
+const isFullscreen = () => document.fullscreenElement !== null;
+const onFullscreenChange = (listener: () => void) => {
+  document.addEventListener("fullscreenchange", listener);
+  return () => document.removeEventListener("fullscreenchange", listener);
+};
+
 /**
  * A entrada do site (spec 2026-12-07-entrada-tela-design): o computador da portaria. A casca (diálogo, imagem
  * leve em CSS e os dois botões reais) vem no HTML do servidor e o ENTRADA_BOOT_SCRIPT a abre antes da
@@ -48,16 +57,8 @@ export function Entrada({ labels }: { labels: EntradaLabels }) {
   const timerRef = useRef(0);
   const [soon, setSoon] = useState(false);
   // Tela cheia (pedido do dono, 07/12): só onde o navegador deixa (o iPhone não deixa); vale para o site e o jogo.
-  const [canFull, setCanFull] = useState(false);
-  const [full, setFull] = useState(false);
-
-  useEffect(() => {
-    setCanFull(typeof document.documentElement.requestFullscreen === "function" && document.fullscreenEnabled);
-    const sync = () => setFull(document.fullscreenElement !== null);
-    sync();
-    document.addEventListener("fullscreenchange", sync);
-    return () => document.removeEventListener("fullscreenchange", sync);
-  }, []);
+  const canFull = useSyncExternalStore(noSubscribe, canFullscreen, serverFalse);
+  const full = useSyncExternalStore(onFullscreenChange, isFullscreen, serverFalse);
 
   const toggleFull = () => {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
@@ -221,7 +222,6 @@ export function Entrada({ labels }: { labels: EntradaLabels }) {
         ambienceDirector.release();
       }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- os manipuladores só leem refs
   }, []);
 
   return (

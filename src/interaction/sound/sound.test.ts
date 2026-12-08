@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canPreview, parseSoundPref, shouldPlay } from "@/interaction/sound/policy";
+import { parseSoundPref, shouldPlay } from "@/interaction/sound/policy";
 import { BELL, KEY_PITCH, NOISE, SFX, keyPitch } from "@/interaction/sound/sfx";
 
 describe("shouldPlay", () => {
