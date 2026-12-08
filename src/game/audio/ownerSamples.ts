@@ -2,8 +2,8 @@ import type { SoundPlayer } from "./game-audio";
 import { pickTake, variation, type SampleEnv, type SampleFormat } from "./samples";
 
 /**
- * Gravações do DONO (07/12/2026): o teclado e a chave na porta, gravados por ele ("teclado - pernoite", "chave porta -
- * pernoite"), cortados em tomadas e normalizados a −3 dBFS em `public/game/audio/{teclado,chave}/`. Ligadas pelo mesmo
+ * Gravações do DONO (07/12/2026): o teclado, a chave na porta, a porta trancada ("knock"), o tilintar da chave e a
+ * gaveta, gravados por ele ("<nome> - pernoite"), cortados em tomadas e normalizados a −3 dBFS em `public/game/audio/{teclado,chave}/`. Ligadas pelo mesmo
  * ponto de troca dos passos (`overrides`): sem amostra decodificada, o jogador devolve `false` e a receita procedural
  * toca. Carga tardia como a dos passos: nada é buscado antes de existir barramento de áudio.
  */
@@ -13,11 +13,15 @@ export const OWNER_SETS = {
   chaveEntra: { dir: "chave", takes: ["entra"] },
   chaveGira: { dir: "chave", takes: ["gira-1", "gira-2"] },
   chaveSai: { dir: "chave", takes: ["sai"] },
+  // 07/12, 2ª leva: a porta trancada, o tilintar da chave e a gaveta abrindo
+  knock: { dir: "porta", takes: ["knock-1", "knock-2"] },
+  tilintar: { dir: "chaveiro", takes: ["tilintar-1"] },
+  gaveta: { dir: "gaveta", takes: ["abre-1", "abre-2"] },
 } as const;
 export type OwnerSet = keyof typeof OWNER_SETS;
 
 /** Nível de cada conjunto (as tomadas estão a −3 dBFS; isto é o plano no jogo, como `STEP_SAMPLE_LEVEL`). */
-export const OWNER_LEVEL: Record<OwnerSet, number> = { tecla: 0.1, teclaForte: 0.14, chaveEntra: 0.22, chaveGira: 0.26, chaveSai: 0.12 };
+export const OWNER_LEVEL: Record<OwnerSet, number> = { tecla: 0.1, teclaForte: 0.14, chaveEntra: 0.22, chaveGira: 0.26, chaveSai: 0.12, knock: 0.2, tilintar: 0.1, gaveta: 0.17 };
 
 /** Teclas que batem mais forte (enter, espaço, voltar): a tomada forte. */
 const STRONG_KEY = /ok|enter|espaco|space|voltar|back/i;
@@ -31,7 +35,7 @@ export function ownerSampleUrl(dir: string, take: string, format: SampleFormat, 
 }
 
 export type OwnerSampleBank = {
-  /** Players para o `overrides` de `createGameAudio`: `phone-key:*` e `sfx:chave-porta` / `sfx:chave-nao-gira`. */
+  /** Players para o `overrides` de `createGameAudio`: `phone-key:*`, `sfx:knock|key|gaveta` e `sfx:chave-porta` / `sfx:chave-nao-gira`. */
   overrides: Record<string, SoundPlayer>;
   warm(ctx: AudioContext): void;
   ready(set: OwnerSet): number;
@@ -133,11 +137,20 @@ export function createOwnerSampleBank(env: SampleEnv = defaultEnv(), base?: stri
     return true;
   };
 
+  const single = (ctx: AudioContext, out: AudioNode, set: OwnerSet, at: number, scale: number) => {
+    warm(ctx);
+    return shot(ctx, out, set, at, scale) ? undefined : false;
+  };
+
   const overrides: Record<string, SoundPlayer> = {
     "phone-key:*": (ctx, out, at, scale) => {
       warm(ctx);
       return shot(ctx, out, STRONG_KEY.test(lastKey) ? "teclaForte" : "tecla", at, scale) ? undefined : false;
     },
+    // um som, uma tomada sorteada: a porta trancada, a chave que tilinta, a gaveta que abre
+    "sfx:knock": (ctx, out, at, scale) => single(ctx, out, "knock", at, scale),
+    "sfx:key": (ctx, out, at, scale) => single(ctx, out, "tilintar", at, scale),
+    "sfx:gaveta": (ctx, out, at, scale) => single(ctx, out, "gaveta", at, scale),
     "sfx:chave-porta": (ctx, out, at, scale) => {
       warm(ctx);
       if (ready("chaveEntra") === 0 || ready("chaveGira") === 0) return false;
