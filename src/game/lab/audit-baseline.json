@@ -357,12 +357,12 @@
     },
     "vigia": {
       "coplanar": {
-        "count": 3,
-        "reason": "3 pares (vigia-corpo×vigia-corpo, vigia-corpo×vigia-pelo, vigia-pelo×vigia-pelo): o contato das patas com o chão (y = 0) no corpo esculpido (F4) e as cascas de pelo, que são cópias da malha leve deslocadas pela normal (a primeira e a raiz quase encostam por desenho)"
+        "count": 1,
+        "reason": "1 par (vigia-corpo×vigia-corpo): o contato das patas com o chão (y = 0) no corpo esculpido (F4)"
       },
       "classe": {
-        "count": 76614,
-        "reason": "77513 > 900 · chamadas 3 > 2: F4 (07/12), corpo esculpido contínuo (26 mil) mais 12 cascas de pelo longo e ondulado da malha leve (só a menos de 3,5 m da câmera); substitui tubos e cartões ('porco-espinho'); único ser vivo de perto da cena (exceção anotada no registro)"
+        "count": 28137,
+        "reason": "29037 > 900: F4 (08/12), corpo esculpido contínuo (26 mil) e os olhos; o pelo em volume saiu (o dono pediu); único ser vivo de perto da cena (exceção anotada no registro)"
       }
     }
   }

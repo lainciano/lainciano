@@ -3,7 +3,7 @@ import type { HdKit } from "../../../../render/hdKit";
 import type { Own } from "../../../types";
 import { createDogAnimator, type DogAnimator, type DogInput } from "./animator";
 import { applyFrame, buildDogBody, buildSkeleton } from "./body";
-import { createFurMaterial, createFurShellMaterial } from "./furMaterial";
+import { createFurMaterial } from "./furMaterial";
 import { BONE_INDEX, BONES } from "./skeleton";
 
 /**
@@ -27,8 +27,6 @@ export type Dog = {
 };
 
 const FAR = 4;
-/** Até onde as cascas de pelo aparecem (m). */
-const COAT_NEAR = 3.5;
 
 /** O que cada degrau aceita. */
 export function clampInput(degree: DogDegree, input: DogInput, distance: number): DogInput {
@@ -64,30 +62,18 @@ export function createDog(T: typeof THREE, kit: HdKit, own: Own, degree: DogDegr
   root.add(body);
   let triangles = built.triangles;
 
-  // Pelo com volume (F4): cascas da malha leve, recortadas em fios no shader (os cartões saíram, "porco-espinho",
-  // 06/12). Só perto da câmera: de longe a silhueta não precisa e a placa agradece.
-  let coat: THREE.SkinnedMesh | null = null;
-  if (!presence) {
-    const shellMat = createFurShellMaterial(T, kit);
-    coat = new T.SkinnedMesh(built.shell, shellMat);
-    coat.name = "vigia-pelo";
-    coat.castShadow = false;
-    coat.receiveShadow = true;
-    coat.frustumCulled = true;
-    coat.boundingSphere = new T.Sphere(new T.Vector3(0, 0.38, 0), 0.78);
-    coat.userData.dynamic = true;
-    coat.bind(skeleton, body.bindMatrix);
-    root.add(coat);
-    triangles += (built.shell.index as THREE.BufferAttribute).count / 3;
-  }
-
   // córnea (A e B: brilho molhado; C: dois pontos que acendem no escuro), presa ao osso da cabeça
   const headRest = BONES[BONE_INDEX.head].head;
-  const lens = own(new T.SphereGeometry(presence ? 0.006 : 0.0125, 10, 8));
+  // a córnea é só a calota da frente (inteira ela saía da pálpebra num halo claro)
+  const lens = own(presence ? new T.SphereGeometry(0.006, 10, 8) : new T.SphereGeometry(0.0122, 24, 8, 0, Math.PI * 2, 0, 0.92));
   const eyeGeo = own(new T.BufferGeometry());
   {
     // a córnea envolve o olho assentado na órbita esculpida
-    const parts = built.eyes.map((e) => lens.clone().translate(e[0] - headRest[0], e[1] - headRest[1], e[2] - headRest[2]));
+    const up = new T.Vector3(0, 1, 0);
+    const parts = built.eyes.map((e, i) => {
+      const g = new T.Vector3(built.gaze[0] * (i === 0 ? 1 : -1), built.gaze[1], built.gaze[2]).normalize();
+      return lens.clone().applyQuaternion(new T.Quaternion().setFromUnitVectors(up, g)).translate(e[0] - headRest[0], e[1] - headRest[1], e[2] - headRest[2]);
+    });
     const pos: number[] = [];
     const nor: number[] = [];
     const idx: number[] = [];
@@ -104,7 +90,7 @@ export function createDog(T: typeof THREE, kit: HdKit, own: Own, degree: DogDegr
   }
   const eyeMat = presence
     ? kit.surface("vigia:olhos-brilho", { color: 0x000000, emissive: 0xffb060, emissiveIntensity: 1.4, lit: false })
-    : kit.surface("vigia:cornea", { color: 0x000000, roughness: 0.04, transparent: true, opacity: 0.35, baked: false });
+    : kit.surface("vigia:cornea", { color: 0x000000, roughness: 0.04, transparent: true, opacity: 0.18, baked: false });
   const eyes = new T.Mesh(eyeGeo, eyeMat);
   eyes.name = "vigia-olhos";
   bones[BONE_INDEX.head].add(eyes);
@@ -121,7 +107,6 @@ export function createDog(T: typeof THREE, kit: HdKit, own: Own, degree: DogDegr
       const frame = animator.update(clampInput(degree, input, distance), dt, t);
       applyFrame(bones, frame);
       root.rotation.y = frame.heading;
-      if (coat) coat.visible = distance < COAT_NEAR;
     },
     setKey(visible) {
       built.geometry.setDrawRange(0, visible ? Infinity : built.keyRange.start);
@@ -133,10 +118,6 @@ export function createDog(T: typeof THREE, kit: HdKit, own: Own, degree: DogDegr
       skeleton.dispose();
       built.geometry.dispose();
       if (!presence) skin.dispose();
-      if (coat) {
-        (coat.material as THREE.Material).dispose();
-        built.shell.dispose();
-      }
       eyeGeo.dispose();
       lens.dispose();
     },

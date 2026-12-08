@@ -2,7 +2,7 @@ import type * as THREE from "three";
 import type { DogFrame } from "./animator";
 import { decodeDog, DOG_SCULPT_VERSION, encodeDog, type BakedDog } from "./dogBake";
 import { BAKED_DOG } from "./dogMesh.data";
-import { sculptDog, type SculptedDog } from "./sculptDog";
+import { EYE_R, EYE_SINK, sculptDog, type SculptedDog } from "./sculptDog";
 import { BONE_INDEX, BONES, type BoneId, type V3 } from "./skeleton";
 
 /** O `pnpm game:dog` lê o último assado daqui. */
@@ -32,218 +32,9 @@ export type DogBody = {
   keyRange: { start: number; count: number };
   /** Centro dos olhos (esquerdo, direito) na pose de repouso: a córnea vai aí. */
   eyes: [V3, V3];
-  /** As cascas de pelo: a malha leve repetida `FUR_SHELLS` vezes, cada cópia com o seu `aShell` (0..1). */
-  shell: THREE.BufferGeometry;
+  /** Para onde o olho esquerdo olha (o direito é o espelho em x): a córnea cobre só a frente. */
+  gaze: V3;
 };
-
-/** Quantas cascas de pelo (cada uma é a malha leve inteira): só o subpelo curto, a fofura por baixo das mechas. */
-export const FUR_SHELLS = 6;
-/** Mechas longas (tiras curvas que deitam e ondulam como cabelo) onde o pelo é longo, e quantos segmentos cada uma tem. */
-export const FUR_LOCKS = 2600;
-export const LOCK_SEGS = 5;
-/** Comprimento máximo da mecha (m), no pelo de comprimento 1 (a juba). */
-export const LOCK_LENGTH = 0.12;
-
-function mulberry(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-type Locks = { pos: number[]; nor: number[]; col: number[]; fur: number[]; si: number[]; sw: number[]; lock: number[]; tan: number[]; idx: number[]; verts: number };
-
-/**
- * Mechas (F4, 07/12): o pelo longo do Tiago é cabelo, não penugem. Cada mecha nasce num ponto da malha leve, sobe um
- * pouco da pele, deita na direção do pelo, cede ao peso e ondula de lado (duas ondas, fase própria); a tira fica
- * deitada no corpo (a face olha para fora, como telha) e afina até a ponta. Presa ao osso da raiz (os pesos da raiz).
- */
-function buildLocks(m: SculptedDog["shell"]): Locks {
-  const rnd = mulberry(0x7a90);
-  const P = m.positions, N = m.normals, F = m.fur, C = m.colors, I = m.indices;
-  // triângulos de pelo longo, sorteados pela área vezes o comprimento (a juba ganha mais mechas)
-  const tris: number[] = [];
-  const acc: number[] = [];
-  let total = 0;
-  for (let t = 0; t < I.length; t += 3) {
-    const a = I[t], b = I[t + 1], c = I[t + 2];
-    const w = (F[a * 4 + 3] + F[b * 4 + 3] + F[c * 4 + 3]) / 3;
-    if (w < 0.45) continue;
-    const ux = P[b * 3] - P[a * 3], uy = P[b * 3 + 1] - P[a * 3 + 1], uz = P[b * 3 + 2] - P[a * 3 + 2];
-    const vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
-    const area = 0.5 * Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
-    total += area * w;
-    tris.push(t);
-    acc.push(total);
-  }
-  const out: Locks = { pos: [], nor: [], col: [], fur: [], si: [], sw: [], lock: [], tan: [], idx: [], verts: 0 };
-  if (!tris.length) return out;
-  // grade de vértices (2 cm) para achar a pele mais próxima depressa
-  const CELL = 0.02;
-  const grid = new Map<string, number[]>();
-  const keyOf = (x: number, y: number, z: number) => `${Math.floor(x / CELL)},${Math.floor(y / CELL)},${Math.floor(z / CELL)}`;
-  for (let v = 0; v < P.length / 3; v++) {
-    const kk = keyOf(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
-    const list = grid.get(kk);
-    if (list) list.push(v);
-    else grid.set(kk, [v]);
-  }
-  const hug = (p: V3, h: number): V3 => {
-    const cx = Math.floor(p[0] / CELL), cy = Math.floor(p[1] / CELL), cz = Math.floor(p[2] / CELL);
-    let best = -1;
-    let bd = Infinity;
-    for (let r = 1; r <= 3 && best < 0; r++) {
-      for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) for (let dz = -r; dz <= r; dz++) {
-        const list = grid.get(`${cx + dx},${cy + dy},${cz + dz}`);
-        if (!list) continue;
-        for (const v of list) {
-          const d = (P[v * 3] - p[0]) ** 2 + (P[v * 3 + 1] - p[1]) ** 2 + (P[v * 3 + 2] - p[2]) ** 2;
-          if (d < bd) { bd = d; best = v; }
-        }
-      }
-    }
-    if (best < 0) return p;
-    const nx = N[best * 3], ny = N[best * 3 + 1], nz = N[best * 3 + 2];
-    const dd = (p[0] - P[best * 3]) * nx + (p[1] - P[best * 3 + 1]) * ny + (p[2] - P[best * 3 + 2]) * nz;
-    return [p[0] - nx * (dd - h), p[1] - ny * (dd - h), p[2] - nz * (dd - h)];
-  };
-  for (let k = 0; k < FUR_LOCKS; k++) {
-    const r = rnd() * total;
-    let lo = 0, hi = acc.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (acc[mid] < r) lo = mid + 1;
-      else hi = mid;
-    }
-    const t = tris[lo];
-    const vi = [I[t], I[t + 1], I[t + 2]];
-    let b1 = rnd(), b2 = rnd();
-    if (b1 + b2 > 1) { b1 = 1 - b1; b2 = 1 - b2; }
-    const bw = [1 - b1 - b2, b1, b2];
-    const lerp = (A: ArrayLike<number>, stride: number, o: number) => bw[0] * A[vi[0] * stride + o] + bw[1] * A[vi[1] * stride + o] + bw[2] * A[vi[2] * stride + o];
-    const root: V3 = [lerp(P, 3, 0), lerp(P, 3, 1), lerp(P, 3, 2)];
-    const n = norm([lerp(N, 3, 0), lerp(N, 3, 1), lerp(N, 3, 2)]);
-    let comb: V3 = [lerp(F, 4, 0), lerp(F, 4, 1), lerp(F, 4, 2)];
-    const w = lerp(F, 4, 3);
-    // o pelo tangente à pele (tira a parte da normal); sem direção, para baixo e para trás
-    const cn = comb[0] * n[0] + comb[1] * n[1] + comb[2] * n[2];
-    comb = [comb[0] - n[0] * cn, comb[1] - n[1] * cn, comb[2] - n[2] * cn];
-    if (Math.hypot(comb[0], comb[1], comb[2]) < 1e-4) comb = [0, -0.6, -0.8];
-    comb = norm(comb);
-    const side = norm(cross(n, comb));
-    const near = bw.indexOf(Math.max(...bw));
-    const sv = vi[near];
-    const col: V3 = [lerp(C, 3, 0), lerp(C, 3, 1), lerp(C, 3, 2)];
-    const L = LOCK_LENGTH * w * (0.82 + 0.3 * rnd());
-    const W = 0.014 + 0.01 * rnd();
-    // a onda é coerente entre vizinhas (cabelo ondula em ondas, não fio a fio): a fase vem do lugar, com pouco sorteio
-    const phase = (root[0] * 9 + root[1] * 23 + root[2] * 17) * Math.PI * 2 * 0.35 + rnd() * 0.6;
-    const waves = 1.5 + rnd() * 0.3;
-    // a onda fina já vem nos fios da folha; a tira só serpenteia de leve
-    const amp = 0.06 + 0.03 * rnd();
-    // qual mecha da folha (pelo-mechas.png): 0 ondulada, 1 bem ondulada, 2 bagunçada (franja), 3 cacho solto
-    const pick = rnd();
-    const belly = root[1] < 0.36 && root[2] > -0.28 && root[2] < 0.3;
-    const cell = belly ? (pick < 0.7 ? 2 : 0) : pick < 0.45 ? 0 : pick < 0.85 ? 1 : pick < 0.95 ? 2 : 3;
-    const id = cell + rnd() * 0.98;
-    const layerH = 0.003 + 0.011 * rnd();
-    const flick = 0.12 + 0.22 * rnd();
-    // cada mecha pega a luz de um jeito: a normal inclina no sentido do fio e um pouco de lado
-    const tilt = (rnd() - 0.5) * 0.6;
-    const base = out.verts;
-    let prev: V3 = root;
-    for (let i = 0; i <= LOCK_SEGS; i++) {
-      const u = i / LOCK_SEGS;
-      // a altura sobre a pele: sobe pouco e assenta; cada mecha numa camada (umas por cima das outras, como telha)
-      // a ponta solta da pele (o pelo longo arma e faz camada; rente, ele sumia no corpo)
-      const lift = layerH + L * 0.13 * Math.sin(Math.PI * Math.min(1, u * 1.2)) + L * flick * u * u;
-      const wave = Math.sin(u * waves * Math.PI * 2 + phase) * amp * L * Math.min(1, u * 2.2);
-      const free: V3 = [
-        root[0] + comb[0] * L * u + side[0] * wave,
-        root[1] + comb[1] * L * u + side[1] * wave - L * 0.22 * u * u,
-        root[2] + comb[2] * L * u + side[2] * wave,
-      ];
-      // assenta na pele mais próxima (o corpo é curvo: a tira reta saía dele como pena)
-      const p = hug(free, lift);
-      const dir = i === 0 ? comb : norm(sub(p, prev));
-      // a largura deitada na pele (perpendicular ao fio e à normal), afinando até a ponta
-      const across = norm(cross(n, dir));
-      const half = (W * Math.pow(1 - u, 0.65) + 0.0015) / 2;
-      for (const sgn of [-1, 1]) {
-        out.pos.push(p[0] + across[0] * half * sgn, p[1] + across[1] * half * sgn, p[2] + across[2] * half * sgn);
-        const tn = norm([n[0] + dir[0] * 0.45 * u + side[0] * tilt, n[1] + dir[1] * 0.45 * u + side[1] * tilt, n[2] + dir[2] * 0.45 * u + side[2] * tilt]);
-        out.nor.push(tn[0], tn[1], tn[2]);
-        out.col.push(col[0], col[1], col[2]);
-        out.fur.push(comb[0], comb[1], comb[2], w);
-        out.si.push(m.skinIndex[sv * 4], m.skinIndex[sv * 4 + 1], m.skinIndex[sv * 4 + 2], m.skinIndex[sv * 4 + 3]);
-        out.sw.push(m.skinWeight[sv * 4], m.skinWeight[sv * 4 + 1], m.skinWeight[sv * 4 + 2], m.skinWeight[sv * 4 + 3]);
-        out.lock.push(u, sgn < 0 ? 0 : 1, id, 1);
-        out.tan.push(dir[0], dir[1], dir[2]);
-      }
-      if (i > 0) {
-        const a = base + (i - 1) * 2;
-        out.idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
-      }
-      prev = p;
-    }
-    out.verts += (LOCK_SEGS + 1) * 2;
-  }
-  return out;
-}
-
-function shellGeometry(T: typeof THREE, m: SculptedDog["shell"]): THREE.BufferGeometry {
-  const n = m.positions.length / 3;
-  const L = FUR_SHELLS;
-  const locks = buildLocks(m);
-  const nv = n * L + locks.verts;
-  const pos = new Float32Array(nv * 3);
-  const nor = new Float32Array(nv * 3);
-  const col = new Float32Array(nv * 3);
-  const fur = new Float32Array(nv * 4);
-  const si = new Uint16Array(nv * 4);
-  const sw = new Float32Array(nv * 4);
-  const layer = new Float32Array(nv);
-  const lock = new Float32Array(nv * 4);
-  const tan = new Float32Array(nv * 3);
-  const idx = new Uint32Array(m.indices.length * L + locks.idx.length);
-  for (let k = 0; k < L; k++) {
-    pos.set(m.positions, k * n * 3);
-    nor.set(m.normals, k * n * 3);
-    col.set(m.colors, k * n * 3);
-    fur.set(m.fur, k * n * 4);
-    si.set(m.skinIndex, k * n * 4);
-    sw.set(m.skinWeight, k * n * 4);
-    layer.fill((k + 1) / L, k * n, (k + 1) * n);
-    for (let i = 0; i < m.indices.length; i++) idx[k * m.indices.length + i] = m.indices[i] + k * n;
-  }
-  const o = n * L;
-  pos.set(locks.pos, o * 3);
-  nor.set(locks.nor, o * 3);
-  col.set(locks.col, o * 3);
-  fur.set(locks.fur, o * 4);
-  si.set(locks.si, o * 4);
-  sw.set(locks.sw, o * 4);
-  lock.set(locks.lock, o * 4);
-  tan.set(locks.tan, o * 3);
-  const io = m.indices.length * L;
-  for (let i = 0; i < locks.idx.length; i++) idx[io + i] = locks.idx[i] + o;
-  const g = new T.BufferGeometry();
-  g.setAttribute("position", new T.BufferAttribute(pos, 3));
-  g.setAttribute("normal", new T.BufferAttribute(nor, 3));
-  g.setAttribute("color", new T.BufferAttribute(col, 3));
-  g.setAttribute("aFur", new T.BufferAttribute(fur, 4));
-  g.setAttribute("skinIndex", new T.BufferAttribute(si, 4));
-  g.setAttribute("skinWeight", new T.BufferAttribute(sw, 4));
-  g.setAttribute("aShell", new T.BufferAttribute(layer, 1));
-  g.setAttribute("aLock", new T.BufferAttribute(lock, 4));
-  g.setAttribute("aTan", new T.BufferAttribute(tan, 3));
-  g.setIndex(new T.BufferAttribute(idx, 1));
-  return g;
-}
 
 /* ------------------------------------------------------------------ pelagem */
 
@@ -285,6 +76,7 @@ type Section = { c: V3; ra: number; rb: number };
 type TubeOpts = { capStart?: boolean; capEnd?: boolean; lateral?: V3; closed?: boolean; color?: (p: V3) => V3; mirror?: boolean };
 
 const sub = (a: V3, b: V3): [number, number, number] => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const scale = (a: V3, k: number): [number, number, number] => [a[0] * k, a[1] * k, a[2] * k];
 const cross = (a: V3, b: V3): [number, number, number] => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm = (a: V3): [number, number, number] => {
   const l = Math.hypot(a[0], a[1], a[2]) || 1;
@@ -375,7 +167,16 @@ function ringPath(center: V3, axis: V3, R: number, ra: number, rb: number, n: nu
 }
 
 const fixed = (c: V3) => () => c;
-const EYE: V3 = [0.22, 0.1, 0.02];
+/** Olho: raio, quanto entra na órbita, para onde olha (o esquerdo; o direito é o espelho) e as seções do globo (rad). */
+const EYE_SOCKET_DIR = norm([0.6, 0.06, 0.8]);
+const EYE_GAZE = norm([0.5, 0.03, 0.87]);
+const EYE_RINGS = [0.1, 0.2, 0.29, 0.31, 0.45, 0.6, 0.74, 0.81, 0.83, 0.89, 0.91, 1.05, 1.3, 1.7, 2.2, 2.7, 3.04];
+const PUPIL: V3 = [0.003, 0.0025, 0.002];
+const IRIS_IN: V3 = [0.062, 0.028, 0.008];
+const IRIS_OUT: V3 = [0.03, 0.013, 0.005];
+const LIMBUS: V3 = [0.006, 0.004, 0.003];
+const SCLERA: V3 = [0.006, 0.005, 0.0045];
+const mixV3 = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const LEATHER: V3 = [0.11, 0.05, 0.025];
 const BRASS: V3 = [0.5, 0.36, 0.12];
 const IRON: V3 = [0.16, 0.16, 0.17];
@@ -398,20 +199,28 @@ export function buildDogBody(T: typeof THREE): DogBody {
 
   // --- mandíbula, língua, dentes, olhos, orelhas
   const wHead = () => rigid("head");
-  // a língua saiu com os dentes (F4): a boca esculpida fica fechada
+  // a língua e os dentes saíram (F4): a boca esculpida fica fechada
+  // olhos (F4, 08/12): globo liso afundado na pele, íris castanho-escura com pupila e anel escuro na borda (as seções
+  // do tubo caem nas fronteiras, para a cor não borrar); a pele escura em volta (pintada na escultura) corta o globo; o brilho molhado é a córnea, outra malha
+  const eyes = sculpted.eyes.map((e, i) => sub(e, scale([EYE_SOCKET_DIR[0] * (i === 0 ? 1 : -1), EYE_SOCKET_DIR[1], EYE_SOCKET_DIR[2]], EYE_SINK)) as V3) as [V3, V3];
+  const eyeColor = (p: V3): V3 => {
+    const s = p[0] < 0 ? -1 : 1;
+    const c: V3 = [eyes[0][0] * s, eyes[0][1], eyes[0][2]];
+    const g: V3 = [EYE_GAZE[0] * s, EYE_GAZE[1], EYE_GAZE[2]];
+    const d = norm(sub(p, c));
+    const th = Math.acos(Math.max(-1, Math.min(1, d[0] * g[0] + d[1] * g[1] + d[2] * g[2])));
+    if (th < 0.3) return PUPIL;
+    if (th < 0.82) return mixV3(IRIS_IN, IRIS_OUT, (th - 0.3) / 0.52);
+    if (th < 0.9) return LIMBUS;
+    return SCLERA;
+  };
   for (const mirror of [false, true]) {
-    // os dentes saíram (F4): espetavam do focinho esculpido; a boca fica fechada
-    // olho (o brilho da córnea é outra malha, transparente)
+    const e = eyes[0];
     b.tube(
-      [0, 1, 2, 3, 4].map((i) => {
-        const a = (Math.PI * (i + 0.5)) / 5;
-        // assentado na órbita esculpida (o espelho cuida do lado direito)
-        const e = sculpted.eyes[0];
-        return S(e[0] + 0.0115 * Math.cos(a) * 0.7, e[1], e[2] + 0.0115 * Math.cos(a) * 0.7, 0.0115 * Math.sin(a), 0.0115 * Math.sin(a));
-      }),
-      8,
+      EYE_RINGS.map((a) => S(e[0] + EYE_GAZE[0] * EYE_R * Math.cos(a), e[1] + EYE_GAZE[1] * EYE_R * Math.cos(a), e[2] + EYE_GAZE[2] * EYE_R * Math.cos(a), EYE_R * Math.sin(a), EYE_R * Math.sin(a))),
+      24,
       wHead,
-      { capStart: true, capEnd: true, color: fixed(EYE), lateral: [0, 1, 0], mirror },
+      { capStart: true, capEnd: true, color: eyeColor, lateral: [0, 1, 0], mirror },
     );
   }
 
@@ -451,7 +260,7 @@ export function buildDogBody(T: typeof THREE): DogBody {
   const fur = new Float32Array((b.pos.length / 3) * 4);
   fur.set(sculpted.fur);
   g.setAttribute("aFur", new T.Float32BufferAttribute(fur, 4));
-  return { geometry: g, triangles: b.idx.length / 3, symmetric, keyRange: { start: keyStart, count: b.idx.length - keyStart }, eyes: sculpted.eyes, shell: shellGeometry(T, sculpted.shell) };
+  return { geometry: g, triangles: b.idx.length / 3, symmetric, keyRange: { start: keyStart, count: b.idx.length - keyStart }, eyes, gaze: EYE_GAZE };
 }
 
 /** Ossos planos (todos filhos do osso raiz), na posição de repouso; `applyFrame` os move. */

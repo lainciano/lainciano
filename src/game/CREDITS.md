@@ -59,11 +59,3 @@ SOFTWARE.
 ```
 
 Também da mesma obra: a curva de tom de Uchimura com a mistura por luminância e por canal (`render/tone.ts`), a oclusão de contato com borrão que respeita profundidade e o brilho em pirâmide (`render/look.glsl.ts`).
-
-## Fios do pelo do Vigia: "Hair Alphas For Days", de OwlishMedia (CC0 1.0)
-
-Exceção de imagem CC0 de terceiros autorizada pelo dono em 07/12/2026 (frente F4, pelo do Vigia). CC0 não exige atribuição; a nota existe por transparência.
-
-- Origem: https://opengameart.org/content/hair-alphas-for-days (licença CC0 conferida na página em 07/12/2026).
-- Arquivos usados: `hair04.png`, `hair01.png`, `hair07.png` e `hair16.png` (2048×2048, RGBA); `hair02.png`, `hair10.png` e `hair13.png` foram baixados para avaliação e não entraram.
-- Processamento (ImageMagick): só o canal de transparência, cada um reduzido a 512×512 (`hair16` recortado no conteúdo antes) e montados numa folha 2×2 em tons de cinza de 8 bits: `public/game/vigia/pelo-mechas.png` (1024×1024). A cor, o penteado, a onda e a luz do pelo são do código (`src/game/layers/antessala/pieces/vigia/`).
