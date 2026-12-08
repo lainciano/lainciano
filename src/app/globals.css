@@ -892,14 +892,24 @@ body {
   .entrada[data-solto] [data-e="menu"] button { position: fixed; opacity: 0; pointer-events: auto; padding: 0; border: 0; overflow: hidden; cursor: none !important; transition: none; }
   .entrada[data-fim] [data-e="menu"] button { display: none; }
 
-  .entrada [data-e="som"] { position: fixed; right: max(1rem, env(safe-area-inset-right)); bottom: max(.9rem, env(safe-area-inset-bottom)); z-index: var(--z-ui); display: flex; align-items: center; gap: .6em; min-height: 44px; padding: 0 .4rem; font: 400 .8rem var(--menu); letter-spacing: .22em; text-transform: uppercase; color: #ece4d680; transition: color .2s ease; }
-  .entrada [data-e="som"]:hover, .entrada [data-e="som"][aria-pressed="true"] { color: var(--osso); }
+  /* acréscimo do dono (07/12): "tela cheia" ao lado do "som", no mesmo canto e no mesmo estilo; o "som" fica onde estava */
+  .entrada [data-e="cantos"] { position: fixed; right: max(1rem, env(safe-area-inset-right)); bottom: max(.9rem, env(safe-area-inset-bottom)); z-index: var(--z-ui); display: flex; flex-direction: row-reverse; align-items: center; gap: 1.1rem; }
+  .entrada [data-e="som"], .entrada [data-e="tela"] { display: flex; align-items: center; gap: .6em; min-height: 44px; padding: 0 .4rem; font: 400 .8rem var(--menu); letter-spacing: .22em; text-transform: uppercase; color: #ece4d680; transition: color .2s ease; }
+  .entrada [data-e="som"]:hover, .entrada [data-e="som"][aria-pressed="true"], .entrada [data-e="tela"]:hover, .entrada [data-e="tela"][aria-pressed="true"] { color: var(--osso); }
+  /* os quatro cantos de um quadro, desenhados como as barras do "som"; com a tela cheia eles se fecham para dentro */
+  .entrada [data-e="tela"] i { position: relative; width: 12px; height: 12px; }
+  .entrada [data-e="tela"] i b { position: absolute; width: 4px; height: 4px; border: 0 solid currentColor; transition: transform .2s ease; }
+  .entrada [data-e="tela"] i b:nth-child(1) { left: 0; top: 0; border-width: 2px 0 0 2px; }
+  .entrada [data-e="tela"] i b:nth-child(2) { right: 0; top: 0; border-width: 2px 2px 0 0; }
+  .entrada [data-e="tela"] i b:nth-child(3) { left: 0; bottom: 0; border-width: 0 0 2px 2px; }
+  .entrada [data-e="tela"] i b:nth-child(4) { right: 0; bottom: 0; border-width: 0 2px 2px 0; }
+  .entrada [data-e="tela"][aria-pressed="true"] i b { transform: rotate(180deg); }
   .entrada [data-e="som"] i { display: flex; align-items: center; gap: 2px; height: 12px; }
   .entrada [data-e="som"] i b { width: 2px; height: 3px; background: currentColor; }
   .entrada [data-e="som"][aria-pressed="true"] i b { animation: entrada-onda 1.1s ease-in-out infinite; }
   .entrada [data-e="som"] i b:nth-child(2) { animation-delay: -.3s; } .entrada [data-e="som"] i b:nth-child(3) { animation-delay: -.6s; } .entrada [data-e="som"] i b:nth-child(4) { animation-delay: -.15s; }
   @keyframes entrada-onda { 0%, 100% { height: 3px; } 50% { height: 12px; } }
-  .entrada .voltar:focus-visible, .entrada [data-e="som"]:focus-visible { outline: 2px solid var(--sangue); outline-offset: 4px; }
+  .entrada .voltar:focus-visible, .entrada [data-e="som"]:focus-visible, .entrada [data-e="tela"]:focus-visible { outline: 2px solid var(--sangue); outline-offset: 4px; }
 
   /* chegadas */
   .entrada__fim { position: fixed; inset: 0; z-index: var(--z-fim); display: flex; flex-direction: column; opacity: 0; transition: opacity var(--t-fim) ease; overflow: auto; }
@@ -919,7 +929,7 @@ body {
   /* troca §4.2: "ver o site" abre direto na Home: o diálogo some no mesmo fade --t-fim da página clara do artefato */
   .entrada { transition: opacity var(--t-fim) ease; }
   .entrada[data-fim="site"] { opacity: 0; pointer-events: none; }
-  .entrada[data-fim="site"] [data-e="som"] { display: none; }
+  .entrada[data-fim="site"] [data-e="cantos"] { display: none; }
 
 /* Foco devolvido ao <main> quando a entrada fecha: sem anel no bloco inteiro. */
 .page-surface:focus {

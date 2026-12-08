@@ -84,3 +84,17 @@ test("Esc no menu deixa ver o site; o comando entrada reabre", async ({ page }) 
   await input.press("Enter");
   await expect(dialog(page)).toHaveAttribute("open", "", { timeout: 5_000 });
 });
+
+test("o botão tela cheia liga e desliga a tela cheia (e a tecla F também)", async ({ page }) => {
+  await page.goto("/?entrada=1&calmo");
+  await hydrated(page);
+  const full = dialog(page).getByRole("button", { name: /tela cheia/i });
+  await expect(full).toBeVisible();
+  await full.click();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(true);
+  await expect(full).toHaveAttribute("aria-pressed", "true");
+  await expect(full).toHaveText(/sair da tela cheia/i);
+  await page.keyboard.press("f");
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(false);
+  await expect(full).toHaveAttribute("aria-pressed", "false");
+});

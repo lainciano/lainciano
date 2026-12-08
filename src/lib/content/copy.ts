@@ -127,6 +127,8 @@ export const entrada = {
   play: "jogar Pernoite",
   playHint: "assumir a portaria do hotel · noite 7",
   sound: "som",
+  fullscreen: "tela cheia",
+  fullscreenExit: "sair da tela cheia",
   logo: "Pernoite",
   soon: "em breve",
   back: "← voltar ao menu",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { gameStore } from "@/game/activation";
 import { ENTRADA_SEEN_KEY } from "@/interaction/boot";
 import { ambienceDirector } from "@/interaction/sound/ambience";
@@ -19,6 +19,8 @@ export type EntradaLabels = {
   play: string;
   playHint: string;
   sound: string;
+  fullscreen: string;
+  fullscreenExit: string;
   logo: string;
   soon: string;
   back: string;
@@ -45,6 +47,22 @@ export function Entrada({ labels }: { labels: EntradaLabels }) {
   const runRef = useRef(0);
   const timerRef = useRef(0);
   const [soon, setSoon] = useState(false);
+  // Tela cheia (pedido do dono, 07/12): só onde o navegador deixa (o iPhone não deixa); vale para o site e o jogo.
+  const [canFull, setCanFull] = useState(false);
+  const [full, setFull] = useState(false);
+
+  useEffect(() => {
+    setCanFull(typeof document.documentElement.requestFullscreen === "function" && document.fullscreenEnabled);
+    const sync = () => setFull(document.fullscreenElement !== null);
+    sync();
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
+
+  const toggleFull = () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    else void document.documentElement.requestFullscreen().catch(() => {});
+  };
 
   const showLogo = () => {
     const dialog = dialogRef.current;
@@ -172,17 +190,27 @@ export function Entrada({ labels }: { labels: EntradaLabels }) {
     const onDialogClose = () => {
       entradaStore.close("skip");
     };
+    // F liga e desliga a tela cheia (fora de campos de texto; o menu não tem nenhum).
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "f" || event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+      if (!document.fullscreenEnabled) return;
+      event.preventDefault();
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+      else void document.documentElement.requestFullscreen().catch(() => {});
+    };
 
     activate();
     const offOpen = entradaStore.subscribe(activate);
     const offClose = entradaStore.onClose(deactivate);
     dialog.addEventListener("cancel", onCancel);
     dialog.addEventListener("close", onDialogClose);
+    dialog.addEventListener("keydown", onKey);
     return () => {
       offOpen();
       offClose();
       dialog.removeEventListener("cancel", onCancel);
       dialog.removeEventListener("close", onDialogClose);
+      dialog.removeEventListener("keydown", onKey);
       window.clearTimeout(timerRef.current);
       stageRef.current?.dispose();
       stageRef.current = null;
@@ -229,15 +257,28 @@ export function Entrada({ labels }: { labels: EntradaLabels }) {
         </div>
       </div>
       <canvas data-e="c" aria-hidden="true" />
-      <button data-e="som" type="button" aria-pressed="false" aria-label={labels.sound}>
-        <i aria-hidden="true">
-          <b />
-          <b />
-          <b />
-          <b />
-        </i>
-        <span>{labels.sound}</span>
-      </button>
+      <div data-e="cantos">
+        <button data-e="som" type="button" aria-pressed="false" aria-label={labels.sound}>
+          <i aria-hidden="true">
+            <b />
+            <b />
+            <b />
+            <b />
+          </i>
+          <span>{labels.sound}</span>
+        </button>
+        {canFull && (
+          <button data-e="tela" type="button" aria-pressed={full} aria-keyshortcuts="F" onClick={toggleFull}>
+            <i aria-hidden="true">
+              <b />
+              <b />
+              <b />
+              <b />
+            </i>
+            <span>{full ? labels.fullscreenExit : labels.fullscreen}</span>
+          </button>
+        )}
+      </div>
       <section data-e="jogo" className="entrada__fim" hidden aria-label={labels.logo}>
         <h2>
           <em>{labels.logo}</em>
