@@ -1,7 +1,7 @@
 import type * as THREE from "three";
 import { createStaticBatch, fuseLoose } from "../../render/batch";
 import type { HdKit } from "../../render/hdKit";
-import { granilite, wall as pbrWall } from "../../render/pbr/library";
+import { ceiling as pbrCeiling, granilite, wall as pbrWall } from "../../render/pbr/library";
 import { buildCopa, type CopaParts } from "./pieces/copa";
 import { buildDesk, type DeskParts } from "./pieces/desk";
 import { buildPack, type PackParts } from "./pieces/pack";
@@ -91,7 +91,9 @@ export async function buildHotelScene(m: Maker, root: THREE.Group, step: () => P
     }
     batch.add(wall);
   }
-  batch.add(buildCeiling(m, root, ANTESSALA_ROOM));
+  const ceil = buildCeiling(m, root, ANTESSALA_ROOM);
+  if (typeof hd.pbr === "function") ceil.material = hd.pbr("teto-hotel", pbrCeiling, { normalScale: 0.5 });
+  batch.add(ceil);
   for (const piece of buildSkirting(m, root, ANTESSALA_ROOM)) batch.add(piece);
   await step();
   const mats = shellMaterials(m);

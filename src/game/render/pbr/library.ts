@@ -110,6 +110,70 @@ export function granilite(): PbrCanvases {
   return set(c, hc, rc, 2.2);
 }
 
+/**
+ * Teto (`antessala-hd/textures2.js` `ceiling` + o escorrido da `textures.js`): forro manchado de umidade, a infiltração
+ * sobre a janela oeste (u ≈ 0,05, v ≈ 0,33 na grade do teto) e uma rachadura; cor, relevo e aspereza do mesmo desenho.
+ */
+export function ceiling(): PbrCanvases {
+  const r = rng(61);
+  const W = 2048;
+  const H = 2048;
+  const [[c, g], [hc, hg], [rc, rg]] = base(W, ["#8f8874", gray(128), gray(235)], H);
+  clouds(g, W, H, r, { alpha: 0.24, color: "52,44,30", cells: 4, octaves: 5 });
+  clouds(hg, W, H, r, { alpha: 0.3, color: "255,255,255", cells: 30, octaves: 3 });
+  speck(g, W, H, r, 5200, ["#6b6350", "#bdb496"], [0.6, 2.2], 0.5);
+  for (let i = 0; i < 1600; i++) {
+    const x = r() * W;
+    const y = r() * H;
+    const rx = 6 + r() * 52;
+    const ry = 6 + r() * 40;
+    g.fillStyle = `rgba(${r() < 0.5 ? "60,52,38" : "190,182,160"},0.09)`;
+    g.beginPath();
+    g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    g.fill();
+  }
+  for (const k of [1, 0.74, 0.5]) {
+    g.strokeStyle = `rgba(92,60,24,${0.34 * k + 0.1})`;
+    g.lineWidth = 6;
+    g.beginPath();
+    for (let i = 0; i <= 48; i++) {
+      const a = (i / 48) * Math.PI * 2;
+      const rr = 300 * k * (0.8 + r() * 0.35);
+      g[i ? "lineTo" : "moveTo"](140 + Math.cos(a) * rr * 1.25, 680 + Math.sin(a) * rr);
+    }
+    g.stroke();
+    g.fillStyle = "rgba(104,70,30,.12)";
+    g.fill();
+  }
+  // escorridos de umidade
+  for (let i = 0; i < 12; i++) {
+    const x = r() * W;
+    const len = 160 + r() * 520;
+    const grd = g.createLinearGradient(0, 0, 0, len);
+    grd.addColorStop(0, `rgba(86,62,30,${0.14 + r() * 0.16})`);
+    grd.addColorStop(1, "rgba(86,62,30,0)");
+    g.fillStyle = grd;
+    g.fillRect(x, 0, 4 + r() * 30, len);
+  }
+  // rachadura em zigue-zague: escura na cor, funda no relevo
+  for (const [ctx, style, w] of [[g, "rgba(30,24,16,.7)", 3], [hg, gray(40), 5]] as const) {
+    ctx.strokeStyle = style;
+    ctx.lineWidth = w;
+    const rr = rng(7);
+    let x = 900;
+    let y = 600;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let i = 0; i < 26; i++) {
+      x += 28 + rr() * 40;
+      y += (rr() - 0.35) * 60;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  return set(c, hc, rc, 1.6);
+}
+
 /** Parede inteira (largura × 2,8 m): tinta a óleo verde até 1,25 m, filete à mão, cal em cima, umidade e descasque. */
 export function wall(seed: number, widthM: number): PbrCanvases {
   const r = rng(seed);
