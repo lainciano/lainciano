@@ -195,7 +195,7 @@ test("fecho: com a mestra a porta norte abre, a tela escurece e vem o cartão do
   });
   await use(page, "porta-norte", "tentar a porta");
   await expect(reader(page)).toBeVisible({ timeout: 60_000 });
-  await expect(reader(page)).toContainText("Fim do Episódio 1");
+  await expect(reader(page)).toContainText("fim do episódio 1");
   await expect(reader(page)).toContainText(/noite 1 · 04:4\d/);
 });
 

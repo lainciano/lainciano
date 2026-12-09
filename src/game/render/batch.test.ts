@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import type { Own } from "../layers/types";
-import { bakeAtRest, batchKey, compactMaterialGroups, compactRanges, createStaticBatch, materialRanges } from "./batch";
+import { bakeAtRest, batchKey, compactMaterialGroups, compactRanges, createStaticBatch, fuseLoose, materialRanges } from "./batch";
 import { bakeIrradiance, type BakeOptions } from "./bake";
 import { triangleCount } from "./slab";
 
@@ -239,5 +239,55 @@ describe("bakeAtRest (luz assada na pose de repouso)", () => {
     expect(bakeAtRest(THREE, [space], space, { material: onlyLit, bake: BAKE })).toBe(0);
     expect(geo.getAttribute("color")).toBeUndefined();
     expect(c.material).toBe(basic);
+  });
+});
+
+describe("fuseLoose", () => {
+  const scene = () => {
+    const root = new THREE.Group();
+    const a = new THREE.MeshStandardMaterial();
+    const b = new THREE.MeshStandardMaterial();
+    const unit = new THREE.Group();
+    unit.userData.interactive = true;
+    unit.position.set(1, 0, 2);
+    unit.rotation.y = 0.4;
+    for (let i = 0; i < 5; i++) unit.add(box(a, i * 0.1));
+    unit.add(box(b, 0.7), box(b, 0.9));
+    const lid = new THREE.Group();
+    lid.userData.dynamic = true;
+    lid.add(box(a, 0.2), box(a, 0.3));
+    const named = box(a, 0.5);
+    named.name = "alvo";
+    unit.add(lid, named);
+    const still = new THREE.Group();
+    still.add(box(a, 2), box(a, 3));
+    root.add(unit, still);
+    return { root, unit, lid, named, still, a, b };
+  };
+
+  it("uma malha por material em cada peça solta; o que é de outra peça, tem nome ou não é solto fica", () => {
+    const { root, unit, lid, named, still } = scene();
+    const tris = meshesOf(root).reduce((s, m) => s + triangleCount(m.geometry), 0);
+    const r = fuseLoose(THREE, tracker().own, root);
+    expect(r).toEqual({ before: 9, after: 3 });
+    // a peça: 1 malha do material a, 1 do b, a nomeada e a tampa (com a malha dela)
+    expect(unit.children.filter((c) => (c as THREE.Mesh).isMesh)).toHaveLength(3);
+    expect(meshesOf(lid)).toHaveLength(1);
+    expect(named.parent).toBe(unit);
+    expect(meshesOf(still)).toHaveLength(2);
+    expect(meshesOf(root).reduce((s, m) => s + triangleCount(m.geometry), 0)).toBe(tris);
+  });
+
+  it("a malha fundida fica no mesmo lugar do mundo", () => {
+    const { root, unit } = scene();
+    root.updateMatrixWorld(true);
+    const before = new THREE.Box3().setFromObject(unit, true);
+    fuseLoose(THREE, tracker().own, root);
+    root.updateMatrixWorld(true);
+    const after = new THREE.Box3().setFromObject(unit, true);
+    for (const k of ["x", "y", "z"] as const) {
+      expect(after.min[k]).toBeCloseTo(before.min[k], 5);
+      expect(after.max[k]).toBeCloseTo(before.max[k], 5);
+    }
   });
 });

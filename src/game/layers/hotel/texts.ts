@@ -17,9 +17,9 @@ export const CARTAO_REGISTRO = "Cartão de registro · hóspede 0451 · quarto 1
 /** Livro de rondas: sete noites, cada uma termina com a hora. As do Vigia-cachorro ficam no meio do banal (§5.3 c). */
 export const RONDAS: readonly { night: number; lines: readonly string[] }[] = [
   { night: 1, lines: ["Portas da ala norte fechadas.", "Goteira da copa: balde trocado.", "O Vigia não quis entrar.", "02:10."] },
-  { night: 2, lines: ["Lâmpada do balcão piscando, apertei.", "Enchi a tigela do Vigia.", "Cigarras até tarde.", "03:05."] },
+  { night: 2, lines: ["Lâmpada do balcão piscando, apertei.", "Enchi a tigela do Vigia.", "Grilos até tarde.", "03:05."] },
   { night: 3, lines: ["Relógio adiantado dois minutos, acertei.", "Chuva fraca.", "01:40."] },
-  { night: 4, lines: ["O Vigia latiu para a alameda às 2. Não era nada.", "Fósforos acabando.", "02:30."] },
+  { night: 4, lines: ["O Vigia latiu para a alameda às 2. Não era nada.", "A pedra do isqueiro está no fim.", "02:30."] },
   { night: 5, lines: ["Ninguém.", "A impressora puxou uma folha sozinha. Mau contato.", "03:50."] },
   { night: 6, lines: ["Deixei a reserva pronta.", "A mestra fica com o Vigia.", "04:20."] },
   { night: 7, lines: ["04:44."] },
@@ -83,7 +83,7 @@ export const FALAS = {
   tique: "[tique-taque]",
   chuva: "[chuva no telhado]",
   latido: "[um latido]",
-  cigarras: "[as cigarras param]",
+  cigarras: "[os grilos param]",
 } as const;
 
 /** Rótulos dos verbos (minúsculas). */
@@ -111,7 +111,7 @@ export const VERBOS = {
 } as const;
 
 /** O cartão do fecho (espinha: sem jardim alagado; diz a noite e a hora). */
-export const FECHO = { title: "Fim do Episódio 1", line: "noite 1 · {hora}", continuar: "continuar andando pela portaria", site: "voltar ao site", proxima: "a noite seguinte" } as const;
+export const FECHO = { title: "Pernoite: A reserva · fim do episódio 1", line: "noite 1 · {hora}", continuar: "continuar andando pela portaria", site: "voltar ao site", proxima: "a noite seguinte" } as const;
 
 /** A chegada da noite 2 (Episódio 2 §4, ≈ 35 s, pulável): legendas de som; o mundo não explica. RASCUNHO. */
 export const CHEGADA = [

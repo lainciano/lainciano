@@ -72,6 +72,8 @@ export const hotelLayer: Layer = {
     // o ônibus do prólogo (longe da casa, luz em tempo real só enquanto se está nele)
     const bus = buildBus(maker, ctx.hd.kit);
     bus.light.visible = false;
+    // o ônibus só existe no prólogo: fora dele não é desenhado (são ~50 malhas longe da casa, no quadro, no espelho e na sombra)
+    bus.root.visible = false;
     root.add(bus.root);
     // M3: a direta da lâmpada e da lua é de luzes reais (sombra, brilho); o assado fica com o rebatimento
     const lights = buildHotelLights(ctx.three);
@@ -82,7 +84,7 @@ export const hotelLayer: Layer = {
       fade: (v, s) => ctx.post.fade(v, s),
       weather: (w) => ctx.audio.weather(w),
       travel: (place) => {
-        bus.light.visible = place.startsWith("onibus");
+        bus.light.visible = bus.root.visible = place.startsWith("onibus");
         if (place === "varanda") play.prologueClock(false);
         ctx.travel?.(place);
       },

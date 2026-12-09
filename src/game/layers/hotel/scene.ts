@@ -1,5 +1,5 @@
 import type * as THREE from "three";
-import { createStaticBatch } from "../../render/batch";
+import { createStaticBatch, fuseLoose } from "../../render/batch";
 import type { HdKit } from "../../render/hdKit";
 import { granilite, wall as pbrWall } from "../../render/pbr/library";
 import { buildCopa, type CopaParts } from "./pieces/copa";
@@ -265,6 +265,8 @@ export async function buildHotelScene(m: Maker, root: THREE.Group, step: () => P
       batch.build(root);
       copa.build(root);
       varanda.build(root);
+      // as peças soltas (teclado, filtro, chaleira, botões do fogão…) viram uma malha por material
+      fuseLoose(m.T, m.own, root);
     },
   };
 }

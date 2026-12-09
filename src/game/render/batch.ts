@@ -17,6 +17,8 @@ import { mergeGeometries, triangleCount, type MergePart } from "./slab";
  * - `compactMaterialGroups`: para as malhas que ficam SOLTAS (interativas), junta os grupos que usam o MESMO
  *   material (a caixa chanfrada de 7 faces com 2 materiais desenha 2 vezes, não 7). Não mescla malhas: cada uma
  *   continua sendo ela, com os mesmos materiais (só a lista sem repetição) e a mesma posição na cena.
+ * - `fuseLoose`: cada peça SOLTA (nó com `dynamic`/`interactive`) vira uma malha por material: o teclado de 71
+ *   teclas desenha 2 vezes, não 71. O que se mexe dentro dela (outro nó marcado) e o que tem nome ficam como estão.
  * Lógica pura (`materialRanges`, `compactRanges`, `batchKey`) separada da que toca three, para testar sem WebGL.
  */
 
@@ -264,4 +266,66 @@ export function bakeAtRest(
     baked += 1;
   }
   return baked;
+}
+
+/**
+ * Funde, dentro de cada peça solta sob `root`, as malhas simples que usam o mesmo material (e as mesmas flags de
+ * sombra e ordem) numa só, no espaço da peça: ela continua solta e se mexe inteira, mas custa uma chamada por material
+ * em vez de uma por pecinha (e isso vale três vezes: quadro, espelho do piso e sombra). Fica de fora o que é de outra
+ * peça marcada (a tampa `dynamic` dentro da chaleira é a peça dela), a malha marcada ela mesma, o que tem nome (o jogo
+ * procura por nome), instância, osso, morph e material-lista. Rode ANTES de dar chave de luz às malhas: a luz assada é
+ * por malha (mudou a fusão, reasse). Devolve as malhas antes e depois.
+ */
+export function fuseLoose(three: typeof THREE, own: Own, root: THREE.Object3D): { before: number; after: number } {
+  let before = 0;
+  let after = 0;
+  const plain = (mesh: THREE.Mesh) =>
+    !(mesh as THREE.InstancedMesh).isInstancedMesh &&
+    !(mesh as THREE.SkinnedMesh).isSkinnedMesh &&
+    !Array.isArray(mesh.material) &&
+    !!mesh.geometry.getAttribute("position") &&
+    Object.keys(mesh.geometry.morphAttributes).length === 0;
+  const units: THREE.Object3D[] = [];
+  root.traverse((o) => {
+    if (flagged(o)) units.push(o);
+  });
+  for (const unit of units) {
+    const found: THREE.Mesh[] = [];
+    const walk = (o: THREE.Object3D) => {
+      for (const c of o.children) {
+        if (!c.visible || flagged(c) || c.name) continue;
+        const mesh = c as THREE.Mesh;
+        if (mesh.isMesh && plain(mesh)) found.push(mesh);
+        walk(c);
+      }
+    };
+    walk(unit);
+    if (found.length < 2) continue;
+    unit.updateWorldMatrix(true, true);
+    const toUnit = unit.matrixWorld.clone().invert();
+    const buckets = new Map<string, { sample: THREE.Mesh; parts: MergePart[]; meshes: THREE.Mesh[] }>();
+    for (const mesh of found) {
+      const key = `${(mesh.material as THREE.Material).uuid}|${mesh.castShadow ? 1 : 0}|${mesh.receiveShadow ? 1 : 0}|${mesh.renderOrder}`;
+      let bucket = buckets.get(key);
+      if (!bucket) buckets.set(key, (bucket = { sample: mesh, parts: [], meshes: [] }));
+      bucket.parts.push({ geo: mesh.geometry, matrix: toUnit.clone().multiply(mesh.matrixWorld) });
+      bucket.meshes.push(mesh);
+    }
+    for (const bucket of buckets.values()) {
+      before += bucket.meshes.length;
+      after += 1;
+      if (bucket.meshes.length < 2) continue;
+      const fused = new three.Mesh(own(mergeGeometries(three, bucket.parts)), bucket.sample.material);
+      fused.castShadow = bucket.sample.castShadow;
+      fused.receiveShadow = bucket.sample.receiveShadow;
+      fused.renderOrder = bucket.sample.renderOrder;
+      unit.add(fused);
+      for (const mesh of bucket.meshes) {
+        // os filhos de uma malha fundida (raro) sobem para a peça, no mesmo lugar
+        for (const child of [...mesh.children]) unit.attach(child);
+        mesh.removeFromParent();
+      }
+    }
+  }
+  return { before, after };
 }

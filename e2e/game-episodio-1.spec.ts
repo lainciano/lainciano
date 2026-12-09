@@ -79,6 +79,6 @@ test("Episódio 1 inteiro: prólogo 04:43, apagão, ônibus, varanda, relógio, 
   await expect.poll(async () => (await c(page))?.game?.ended, { timeout: 30_000 }).toBe(true);
   const reader = page.locator("[data-game-reader]");
   await expect(reader).toBeVisible({ timeout: 60_000 });
-  await expect(reader).toContainText("Fim do Episódio 1");
+  await expect(reader).toContainText("fim do episódio 1");
   await expect(reader).toContainText(/noite 1 · 04:\d\d/);
 });

@@ -4,8 +4,8 @@
   "quality": "rascunho",
   "vertices": 186366,
   "triangles": 179294,
-  "seconds": 971.2,
-  "bytes": 2991522,
-  "workers": 3,
+  "seconds": 260.8,
+  "bytes": 2988952,
+  "workers": 7,
   "flatChunks": 0
 }

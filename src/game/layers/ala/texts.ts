@@ -41,7 +41,7 @@ export const DOZE = {
   bilhete: "Não deixe o relógio voltar.",
   relogio: "[o relógio de cabeceira: 04:43]",
   clique: "[clique. 04:44]",
-  fimTitulo: "Fim do Episódio 2",
+  fimTitulo: "Pernoite: Hóspedes · fim do episódio 2",
   fimLinha: "noite 2 · 04:44",
   continuar: "continuar",
   emBreve: "[em breve]",
