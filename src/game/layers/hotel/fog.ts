@@ -31,8 +31,8 @@ export const HOTEL_FOG: FogSpec = {
     },
   ],
   dust: 1,
-  // a névoa só aparece onde há luz (o resto da sala fica limpo, como na referência e no porto do tufão)
-  ambient: [0.0009, 0.001, 0.0012],
+  // o véu de ar da sala toda (`antessala-hd/post.js:49`): a névoa de fundo da prova
+  ambient: [0.0035, 0.0042, 0.0052],
   reach: 5.5,
 };
 
