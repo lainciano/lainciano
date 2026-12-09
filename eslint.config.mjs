@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // gerado no dev/build (scripts/build-entrada-worker.mjs)
     "public/entrada/**",
+    // worktrees das sessões paralelas (cópias do repo)
+    ".claude/**",
   ]),
 ]);
 
