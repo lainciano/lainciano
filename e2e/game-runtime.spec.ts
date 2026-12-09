@@ -294,7 +294,8 @@ test("abrir e fechar 3 vezes não deixa canvas nem contexto WebGL para trás", a
 
   // Chave já ligada, site sem jogo: a linha de base de canvas é a do site. As aberturas são pelo console.
   await page.addInitScript(() => localStorage.setItem("lainciano:jogo:v1", "on"));
-  await page.goto("/?debug=1");
+  // a sala de engenharia (cinza): o teste é de ciclo de vida, e o hotel (pacote, texturas, ônibus) passa dos 5 s do `expectRunning` no SwiftShader
+  await page.goto("/?debug=1&camada=cinza");
   await hydrated(page);
   const site = (await counts()).total;
 
