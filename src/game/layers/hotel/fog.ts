@@ -25,7 +25,7 @@ export const HOTEL_FOG: FogSpec = {
       plane: { axis: "x", at: WINDOW.wallX + 0.02 },
       rect: [WINDOW.sill, WINDOW.top, WINDOW.z0, WINDOW.z1],
       bars: { spacing: 0.137, width: 0.12 },
-      color: [0.42, 0.5, 0.62],
+      color: [0.36, 0.48, 0.7],
       power: 3.2,
       group: "B",
     },
