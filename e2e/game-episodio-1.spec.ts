@@ -40,7 +40,8 @@ test("Episódio 1 inteiro: prólogo 04:43, apagão, ônibus, varanda, relógio, 
   });
   // save novo (sem o prólogo visto), no quadro leve
   await lightGame(page, testInfo, { place: null, flags: {} });
-  await page.goto("/?jogo=1&debug=1");
+  // dtmax: o quadro do SwiftShader custa 0,3 s+ e o passo é limitado a 0,05 s; sem isto a linha do tempo do prólogo (46 s + ônibus) leva ~10 min
+  await page.goto("/?jogo=1&debug=1&dtmax=0.4");
   await page.waitForLoadState("networkidle");
 
   // 1. o prólogo: a voz do Vigia na secretária, o apagão, o título e o ônibus

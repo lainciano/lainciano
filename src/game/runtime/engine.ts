@@ -107,6 +107,8 @@ export type EngineOptions = {
   signal?: AbortSignal;
   /** Nível forçado da alta fidelidade (`?nivel=`, debug); null = escolha automática. */
   level?: Level | null;
+  /** Teto do passo de simulação (`?dtmax=`, debug); null = `MAX_DT`. */
+  maxDt?: number | null;
 };
 
 const CAMERA_NEAR = 0.02;
@@ -298,7 +300,7 @@ export async function createEngine(host: HTMLElement, opts: EngineOptions): Prom
       look.resize(canvas.width, canvas.height);
     };
 
-    const clock = createClock();
+    const clock = createClock(opts.maxDt ?? undefined);
     const metrics = createFrameMetrics();
     const callbacks = new Set<(dt: number, t: number) => void>();
     undo.push(() => callbacks.clear());

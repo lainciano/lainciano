@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_DT, createClock } from "./clock";
+import { MAX_DT, createClock, maxDtFromSearch } from "./clock";
 
 describe("createClock", () => {
   it("o primeiro tique dá dt 0 e os seguintes medem em segundos", () => {
@@ -53,3 +53,21 @@ describe("createClock", () => {
     expect(clock.tick(1016).dt).toBeCloseTo(0.016, 6);
   });
 });
+
+describe("maxDtFromSearch", () => {
+  it("só com debug, entre o MAX_DT e 1 s", () => {
+    expect(maxDtFromSearch("?dtmax=0.5", true)).toBe(0.5);
+    expect(maxDtFromSearch("?dtmax=0.5", false)).toBeNull();
+    expect(maxDtFromSearch("?dtmax=0.01", true)).toBeNull();
+    expect(maxDtFromSearch("?dtmax=5", true)).toBeNull();
+    expect(maxDtFromSearch("", true)).toBeNull();
+  });
+
+  it("o relógio aceita o teto maior", () => {
+    const clock = createClock(0.5);
+    clock.tick(0);
+    expect(clock.tick(300).dt).toBeCloseTo(0.3, 6);
+    expect(clock.tick(2300).dt).toBe(0.5);
+  });
+});
+

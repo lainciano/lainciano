@@ -21,6 +21,7 @@ import type { PhoneKey } from "../player/phone";
 import { disconnectGame } from "../save/disconnect";
 import { createSaveStore, type SaveApi } from "../save/store";
 import { debugEnabled, installDebug, layerShot, phoneKindFrom } from "./debug";
+import { maxDtFromSearch } from "./clock";
 import { levelFromSearch } from "./level";
 import { loadLight } from "../render/light/load";
 import { createEngine, type Engine } from "./engine";
@@ -272,6 +273,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
     signal,
     // T4: um caminho de render só, a alta fidelidade
     level: levelFromSearch(search, debugEnabled(search)),
+    maxDt: maxDtFromSearch(search, debugEnabled(search)),
     // O loop já parou. O mundo é descartado já; o engine perdido só espera o "continuar" (ou a restauração do
     // navegador), que descarta a sessão inteira e cria outra do save, sem reaproveitar nada deste contexto.
     onLost: () => {
