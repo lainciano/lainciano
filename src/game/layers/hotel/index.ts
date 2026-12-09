@@ -279,7 +279,7 @@ export const hotelLayer: Layer = {
         const breathe = dip * (1 + Math.sin(t * 13) * 0.012);
         ctx.hd?.light.uGroupA.value.setScalar(BOUNCE.A * breathe);
         ctx.hd?.light.uGroupB.value.setScalar(BOUNCE.B);
-        lights.update(breathe, 1);
+        lights.update(breathe, 1, t, ctx.reducedMotion?.() ?? false);
         // apagada a lâmpada (o apagão), o olho abre devagar (prova B2: exposição 1,9× no escuro)
         ctx.hd?.dark?.(lamp < 0.3);
         scene.mist.offset.x = (t * 0.006) % 1;

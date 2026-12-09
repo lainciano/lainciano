@@ -351,7 +351,7 @@ export function createPortaria(renderer: THREE.WebGLRenderer, o: { deskY: number
       const breathe = f.reduced ? 1 : dip * (1 + Math.sin(f.t * 13) * 0.012);
       light.uGroupA.value.setScalar(BOUNCE.A * breathe);
       light.uGroupB.value.setScalar(BOUNCE.B * (1 + f.flash * 6));
-      lights.update(breathe, 1 + f.flash * 6);
+      lights.update(breathe, 1 + f.flash * 6, f.t, f.reduced);
       lamp.intensity = 6.2 * breathe * f.open * u.fade.value;
       // a luz do tubo na sala: compensada pela exposição do plano, para o tampo diante da tela não mudar com ela
       const screen = f.lit / (CLOSE_EXPOSURE + (1 - CLOSE_EXPOSURE) * f.open);

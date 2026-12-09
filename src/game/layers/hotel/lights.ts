@@ -14,7 +14,7 @@ export const MOON = { from: [-2.2, 2.2, -0.95] as const, to: [0.2, 0.7, 0.05] as
 /** Quanto da luz assada fica quando as luzes reais fazem a direta (a prova usa o lightmap como rebatimento). */
 export const BOUNCE = { A: 0.45, B: 0.55 } as const;
 
-export type HotelLights = { root: THREE.Group; update(lamp: number, moon: number): void; refresh(): void };
+export type HotelLights = { root: THREE.Group; update(lamp: number, moon: number, t?: number, still?: boolean): void; refresh(): void };
 
 export function buildHotelLights(T: typeof THREE): HotelLights {
   const root = new T.Group();
@@ -45,7 +45,10 @@ export function buildHotelLights(T: typeof THREE): HotelLights {
   // a claridade da varanda entrando pela porta sul aberta
   const yard = new T.PointLight(0x6f8cc4, 0.9, 3.8, 2);
   yard.position.set(0, 1.85, ROOM.maxZ - 0.35);
-  root.add(spot, spot.target, spill, moon, moon.target, hemi, fill, yard);
+  // a calha do norte está morrendo (prova `scene.js` 468–473): pisca fraco e é o que deixa ler o relógio, o quadro e a porta
+  const tube = new T.PointLight(0xa9c8ba, 1.1, 3.6, 2);
+  tube.position.set(-0.7, 2.3, ROOM.minZ + 0.85);
+  root.add(spot, spot.target, spill, moon, moon.target, hemi, fill, yard, tube);
   // sombra sob demanda (prova B §1.6): desenhada uma vez; `refresh()` pede outra quando algo grande se move
   for (const l of [spot, moon]) {
     l.shadow.autoUpdate = false;
@@ -58,7 +61,10 @@ export function buildHotelLights(T: typeof THREE): HotelLights {
       spot.shadow.needsUpdate = true;
       moon.shadow.needsUpdate = true;
     },
-    update(lamp, moonW) {
+    update(lamp, moonW, t = 0, still = false) {
+      // queda curta e irregular (`scene.js` 544); parada com movimento reduzido; morre junto com o apagão
+      const on = still || Math.sin(t * 0.9) + Math.sin(t * 2.3) < 1.55;
+      tube.intensity = (on ? 1.1 : 0.35 + 0.5 * Math.abs(Math.sin(t * 41))) * Math.min(1, lamp * 2);
       spot.intensity = base.spot * lamp;
       spill.intensity = base.spill * lamp;
       moon.intensity = base.moon * moonW;
