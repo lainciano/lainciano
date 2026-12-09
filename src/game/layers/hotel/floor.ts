@@ -23,4 +23,10 @@ export const HOTEL_FLOOR: WetFloorSpec = {
     { x: 1.6, z: -2.1, rx: 0.26, ry: 0.16, a: 0.5 },
   ],
   seed: 404,
+  // a volta do balcão (`textures2.js` `floorGrime`)
+  grime: [
+    { from: [0.64, -1.65], to: [0.64, 0.25], n: 60, w: 18, k: 0.5 },
+    { from: [0.67, 0.28], to: [1.7, 0.28], n: 40, w: 18, k: 0.5 },
+    { from: [1.95, -1.6], to: [1.95, -1.6], n: 36, w: 90, k: 0.55 },
+  ],
 };

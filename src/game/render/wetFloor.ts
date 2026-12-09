@@ -14,7 +14,16 @@ export type FloorRect = { minX: number; maxX: number; minZ: number; maxZ: number
 export type FloorWalk = { from: readonly [number, number]; to: readonly [number, number]; width: number; strength: number };
 /** Poça: centro (x, z), raios em metros, força 0–1. Cada uma ganha respingos em volta. */
 export type FloorPuddle = { x: number; z: number; rx: number; ry: number; a: number };
-export type WetFloorSpec = { rect: FloorRect; walks: readonly FloorWalk[]; puddles: readonly FloorPuddle[]; seed: number };
+/** Sujeira em linha (rodapé do balcão etc.): de `from` a `to`, `n` manchas de largura `w` px e força `k`. */
+export type FloorGrimeLine = { from: readonly [number, number]; to: readonly [number, number]; n: number; w: number; k: number };
+export type WetFloorSpec = {
+  rect: FloorRect;
+  walks: readonly FloorWalk[];
+  puddles: readonly FloorPuddle[];
+  seed: number;
+  /** Sujeira extra além dos rodapés do retângulo e da borda das 3 primeiras poças (a volta do balcão na prova). */
+  grime?: readonly FloorGrimeLine[];
+};
 
 /** Pixels da máscara por metro (a prova usa 100). */
 const PX_PER_M = 100;
@@ -75,6 +84,51 @@ export function paintFloorMask(spec: WetFloorSpec): HTMLCanvasElement {
   return c;
 }
 
+/** Pixels da sujeira por metro (a prova usa 200). */
+const GRIME_PX = 200;
+
+/**
+ * A sujeira da prova (`textures2.js` `floorGrime`): cantos e rodapés sujos, a volta do balcão e um halo escuro (6,8,10 a 0,42)
+ * sob as primeiras poças, para a água escurecer o piso em vez de clareá-lo. Pintura pura, mesmo retângulo do piso.
+ */
+export function paintFloorGrime(spec: WetFloorSpec): HTMLCanvasElement {
+  const { minX, maxX, minZ, maxZ } = spec.rect;
+  const w = Math.round((maxX - minX) * GRIME_PX);
+  const h = Math.round((maxZ - minZ) * GRIME_PX);
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const g = c.getContext("2d")!;
+  const r = mulberry(spec.seed + 404);
+  const px = (x: number, z: number): [number, number] => [(x - minX) * GRIME_PX, (z - minZ) * GRIME_PX];
+  const along = (a: readonly [number, number], b: readonly [number, number], n: number, wd: number, k: number) => {
+    for (let i = 0; i < n; i++) {
+      const t = r();
+      const [x, y] = px(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
+      blob(g, x + (r() - 0.5) * wd, y + (r() - 0.5) * wd, 6 + r() * wd, 4 + r() * wd * 0.7, "14,10,6", k * r());
+    }
+  };
+  along([minX, minZ], [maxX, minZ], 130, 28, 0.5);
+  along([minX, maxZ], [maxX, maxZ], 110, 26, 0.45);
+  along([minX, minZ], [minX, maxZ], 160, 30, 0.5);
+  along([maxX, minZ], [maxX, maxZ], 160, 30, 0.5);
+  for (const l of spec.grime ?? []) along(l.from, l.to, l.n, l.w, l.k);
+  for (const [x, z] of [[minX, minZ], [maxX, minZ], [minX, maxZ], [maxX, maxZ]] as const) along([x, z], [x, z], 36, 90, 0.55);
+  // o halo escuro sob as poças maiores (a prova usa as três primeiras)
+  for (const p of spec.puddles.slice(0, 3)) {
+    const [u, v] = px(p.x, p.z);
+    blob(g, u, v, p.rx * GRIME_PX * 1.12, p.ry * GRIME_PX * 1.12, "6,8,10", 0.6);
+  }
+  // pontinhos de poeira e de lasca junto da parede oeste e norte
+  for (let i = 0; i < 300; i++) {
+    const side = (r() * 2) | 0;
+    const [x, y] = side === 0 ? px(minX + r() * 0.14, minZ + r() * (maxZ - minZ)) : px(minX + r() * (maxX - minX), minZ + r() * 0.1);
+    g.fillStyle = `rgba(${r() < 0.3 ? "170,150,120" : "20,14,8"},${0.25 + r() * 0.45})`;
+    g.fillRect(x, y, 1 + r() * 3, 1 + r() * 2);
+  }
+  return c;
+}
+
 const VERT = /* glsl */ `uniform mat4 textureMatrix; varying vec4 vUv; varying vec3 w;
 void main(){ vUv = textureMatrix * vec4(position, 1.); w = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`;
 
@@ -92,7 +146,7 @@ void main(){
   for (int i = 0; i < 20; i++) { float f = float(i); float a = f * 2.39996 + turn; float rr = sqrt((f + .5) / 20.);
     s += min(texture2D(tDiffuse, uv + vec2(cos(a), sin(a) * mix(3.4, 1.6, wet)) * rr * spread).rgb, vec3(4.)); }
   float g = pow(1. - clamp(normalize(cameraPosition - w).y, 0., 1.), 4.);
-  gl_FragColor = vec4(s / 20. * mix(.035 + .38 * g + polish * (.06 + .34 * g), .52 + .9 * g, wet) * strength, 1.); }`;
+  gl_FragColor = vec4(s / 20. * mix(.035 + .38 * g + polish * (.06 + .34 * g), .3 + .9 * g, wet) * strength, 1.); }`;
 
 export type WetFloor = { mesh: THREE.Object3D; dispose(): void };
 
@@ -124,13 +178,30 @@ export function buildWetFloor(spec: WetFloorSpec, size: { width: number; height:
   mirror.renderOrder = 2;
   mirror.name = "piso-molhado";
   mirror.userData.dynamic = true;
+  // a sujeira por baixo do espelho (renderOrder 1, `scene.js:481`): escurece o piso onde há poça
+  const grimeTex = new THREE.CanvasTexture(paintFloorGrime(spec));
+  grimeTex.colorSpace = THREE.SRGBColorSpace;
+  const grimeGeo = new THREE.PlaneGeometry(maxX - minX, maxZ - minZ);
+  const grimeMat = new THREE.MeshBasicMaterial({ map: grimeTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  const grime = new THREE.Mesh(grimeGeo, grimeMat);
+  grime.rotation.x = -Math.PI / 2;
+  grime.position.set((minX + maxX) / 2, y + 0.0006, (minZ + maxZ) / 2);
+  grime.renderOrder = 1;
+  grime.name = "piso-sujeira";
+  grime.userData.dynamic = true;
+  const group = new THREE.Group();
+  group.name = "piso-molhado-grupo";
+  group.add(grime, mirror);
   return {
-    mesh: mirror,
+    mesh: group,
     dispose() {
-      mirror.removeFromParent();
+      group.removeFromParent();
       mirror.dispose();
       geo.dispose();
       maskTex.dispose();
+      grimeGeo.dispose();
+      grimeMat.dispose();
+      grimeTex.dispose();
     },
   };
 }
