@@ -114,7 +114,6 @@ export const ANTESSALA_ROOM: RoomSpec = {
       o: { key: "parede-o", draw: tx.drawWall(4203, D, tx.WALL_FEATURES.o, 16) },
       l: { key: "parede-l", draw: tx.drawWall(4204, D, tx.WALL_FEATURES.l, 9) },
     },
-    wear: tx.drawFloorWear,
     ceiling: tx.drawCeiling(FLUORESCENTS),
   },
 };

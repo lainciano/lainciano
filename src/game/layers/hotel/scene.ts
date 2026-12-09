@@ -81,7 +81,6 @@ export async function buildHotelScene(m: Maker, root: THREE.Group, step: () => P
     floor.mesh.material = Array.isArray(floor.mesh.material) ? floor.mesh.material.map((_, i) => tiles[i % tiles.length]) : tiles[0];
   }
   batch.add(floor.mesh);
-  if (floor.wear) batch.add(floor.wear);
   for (const wall of buildWalls(m, root, ANTESSALA_ROOM)) {
     if (typeof hd.pbr === "function") {
       const id = wall.name.replace("parede-", "");
