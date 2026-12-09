@@ -51,7 +51,7 @@ const RAW = {
   "porao-vao": { label: "vão do Porão (batente)", group: "antessala", class: "casca", ceiling: { triangles: 820, calls: 7 }, exception: { reason: "acima da classe: os números medidos pela auditoria estão em `audit-baseline.json`; o `ceiling` (orçamento anterior com folga) só segura a regressão até a V0.4.0 decidir passa / retoca / refaz" } },
   // Balcão (B9): o estático sai em 4 malhas (uma por material); a gaveta e o cadeado são soltos (`dynamic`). O cadeado
   // desenha 470 triângulos (as rodas são um InstancedMesh: 40 por roda, 4 instâncias; o painel conta a geometria uma vez).
-  balcao: { label: "balcão de recepção em L", group: "antessala", class: "movel", ceiling: { triangles: 1150, calls: 4 }, size: [102, 100, 190], place: "balcao" },
+  balcao: { label: "balcão de recepção em L", group: "antessala", class: "movel", ceiling: { triangles: 2250, calls: 4 }, exception: { reason: "M6 (09/12): frente na receita da prova (5 quadros com moldura chanfrada de 4 cm e almofada recuada, chapa de pontapé e filete de alumínio), +~740 triângulos sobre a classe; segue em 4 malhas (uma por material)" }, size: [102, 100, 190], place: "balcao" },
   "gaveta": { label: "gaveta do balcão (fechada)", group: "antessala", class: "mesa", ceiling: { triangles: 520, calls: 2 }, place: "atras-balcao" },
   cadeado: { label: "cadeado de 4 rodas", group: "antessala", class: "heroi", ceiling: { triangles: 480, calls: 2 }, place: "balcao" },
   // Sobre o balcão (B10). As teclas da máquina são um InstancedMesh: o painel conta a geometria UMA vez (24 triângulos),

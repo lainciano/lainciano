@@ -10,7 +10,7 @@ import { PADLOCK } from "./padlock";
 
 /**
  * Balcão de recepção em L (B9), em código: fórmica bege sobre um corpo de painéis, aro de alumínio escovado em volta do
- * tampo (a cantoneira), cantoneiras nos cantos do corpo, rodapé recuado escuro, e uma gaveta na face leste (o canto
+ * tampo (a cantoneira), cantoneiras nos cantos do corpo, quadros e almofadas (moldura saliente + campo) nas faces do visitante, chapa de pontapé, rodapé recuado escuro, e uma gaveta na face leste (o canto
  * escondido, de onde se vê a gaveta trancada com o cadeado de 4 rodas).
  *
  * Construção (nada de caixa única, nada coplanar):
@@ -276,8 +276,36 @@ export function buildCounter(m: Maker, mats: CounterMaterials = counterMaterials
     [BODY.x0, BODY.z1],
   ] as const)
     m.box(0.024, gh, 0.024, alu, stat, x, gy, z, { chamfer: 0.0035, seg: 2, uv: { mode: "face" }, name: "cantoneira" });
-  // filetes verticais na face do visitante: dividem o painel em três
-  for (const z of [-0.98, BODY.rz0]) m.box(0.004, gh, 0.014, alu, stat, BODY.x0 - 0.002, gy, z, { chamfer: 0.0008, seg: 2, uv: { mode: "face" }, name: "filete" });
+  /* ---------------------------------------------------------------- quadros e almofadas (receita da prova) */
+  // moldura de 4 cm saliente 2,2 cm, com chanfro, e a almofada recuada em relação a ela (a prova: quadro 22 mm, campo 14 mm).
+  // Visitante a oeste: três painéis na face oeste, um na sul e um no retorno leste.
+  const py = gy + 0.02;
+  const PH = 0.7;
+  const FR = 0.04;
+  const FD = 0.022;
+  const panel = (axis: "x" | "z", at: number, sign: 1 | -1, u: number, w: number) => {
+    // `at` = plano da pele; `u` = centro ao longo da face; a profundidade vai para `sign`
+    const dx = axis === "x";
+    const put = (bw: number, bh: number, bd: number, du: number, dy: number, off: number, name: string, chamfer: number) => {
+      const c = at + sign * off;
+      if (dx) m.box(bd, bh, bw, side, stat, c, py + dy, u + du, { chamfer, seg: 1, uv: { mode: "world", tile: [C.z1 - C.z0, 1] }, name });
+      else m.box(bw, bh, bd, side, stat, u + du, py + dy, c, { chamfer, seg: 1, uv: { mode: "world", tile: [C.z1 - C.z0, 1] }, name });
+    };
+    const mid = FD / 2;
+    put(w, FR, FD, 0, PH / 2 - FR / 2, mid, "quadro-travessa", 0.007);
+    put(w, FR, FD, 0, -PH / 2 + FR / 2, mid, "quadro-travessa", 0.007);
+    put(FR, PH - 2 * FR, FD, -(w / 2 - FR / 2), 0, mid, "quadro-montante", 0.007);
+    put(FR, PH - 2 * FR, FD, w / 2 - FR / 2, 0, mid, "quadro-montante", 0.007);
+    // almofada: o campo fica 8 mm à frente da pele e 14 mm atrás da moldura
+    put(w - 2 * FR + 0.012, PH - 2 * FR + 0.012, 0.008, 0, 0, 0.004, "almofada", 0.0025);
+  };
+  [-1.34, -0.72, -0.1].forEach((z) => panel("x", BODY.x0, -1, z, 0.54));
+  panel("z", BODY.z1, 1, (C.x0 + R.x1) / 2, 0.82);
+  panel("x", BODY.rx1, 1, (BODY.rz0 + BODY.z1) / 2, 0.46);
+  // chapa de pontapé de alumínio na saia do lado do visitante, com o uso nos cantos (cantos cortados, não encostada ao piso)
+  m.box(0.003, 0.055, C.z1 - C.z0 - 0.3, alu, stat, k0.x0 - 0.0015, 0.06, (BODY.z0 + BODY.z1) / 2, { chamfer: 0.0008, seg: 1, uv: { mode: "face" }, name: "chapa-pontape" });
+  // corrimão de latão do protótipo vira um filete de alumínio sob o tampo (a cantoneira de cima)
+  m.box(0.012, 0.012, C.z1 - C.z0 - 0.06, alu, stat, C.x0 - 0.006, SLAB_Y0 - 0.014, (C.z0 + C.z1) / 2, { chamfer: 0.0025, seg: 1, uv: { mode: "face" }, name: "filete-tampo" });
 
   /* ---------------------------------------------------------------- olhal do painel (o outro é da gaveta) */
   hasp(m, alu, stat, BODY.x1, HASP.zA, HASP.ringY);
