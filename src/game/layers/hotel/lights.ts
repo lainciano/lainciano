@@ -14,7 +14,7 @@ export const MOON = { from: [-2.2, 2.2, -0.95] as const, to: [0.2, 0.7, 0.05] as
 /** Quanto da luz assada fica quando as luzes reais fazem a direta (a prova usa o lightmap como rebatimento). */
 export const BOUNCE = { A: 0.45, B: 0.55 } as const;
 
-export type HotelLights = { root: THREE.Group; update(lamp: number, moon: number, t?: number, still?: boolean): void; refresh(): void };
+export type HotelLights = { root: THREE.Group; update(lamp: number, moon: number, t?: number, still?: boolean, flash?: number): void; refresh(): void };
 
 export function buildHotelLights(T: typeof THREE): HotelLights {
   const root = new T.Group();
@@ -54,20 +54,22 @@ export function buildHotelLights(T: typeof THREE): HotelLights {
     l.shadow.autoUpdate = false;
     l.shadow.needsUpdate = true;
   }
-  const base = { spot: spot.intensity, spill: spill.intensity, moon: moon.intensity };
+  const base = { spot: spot.intensity, spill: spill.intensity, moon: moon.intensity, yard: yard.intensity };
   return {
     root,
     refresh() {
       spot.shadow.needsUpdate = true;
       moon.shadow.needsUpdate = true;
     },
-    update(lamp, moonW, t = 0, still = false) {
+    update(lamp, moonW, t = 0, still = false, flash = 0) {
       // queda curta e irregular (`scene.js` 544); parada com movimento reduzido; morre junto com o apagão
       const on = still || Math.sin(t * 0.9) + Math.sin(t * 2.3) < 1.55;
       tube.intensity = (on ? 1.1 : 0.35 + 0.5 * Math.abs(Math.sin(t * 41))) * Math.min(1, lamp * 2);
       spot.intensity = base.spot * lamp;
       spill.intensity = base.spill * lamp;
       moon.intensity = base.moon * moonW;
+      // F1: o relâmpago entra também pela porta da varanda (a mesma luz, mais forte por frações de segundo)
+      yard.intensity = base.yard * (1 + flash * 4);
     },
   };
 }

@@ -6,6 +6,7 @@
 //   vistas: lista separada por vírgula de pontos `nome:x:z:yaw:pitch` (yaw 0 olha para −z, como nos dois motores),
 //           ou nomes prontos de VIEWS abaixo. Padrão: todas as VIEWS.
 // O jogo vem de um `next dev` no ar ($GAME_BASE, padrão http://localhost:3000), no nível alto, sem prólogo.
+// $GAME_QUERY soma parâmetros de debug à URL do jogo (ex.: `&chuva=1&raio=1&vapor=1`, F1).
 // A referência vem de $REF_BASE (padrão: sobe um servidor estático em docs/superpowers/specs/assets/cripta/).
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -76,7 +77,7 @@ try {
     localStorage.setItem("lainciano:som:v1", "off");
     localStorage.setItem("lainciano:jogo:v1", "on");
   });
-  await game.goto(`${gameBase}/?jogo=1&debug=1&prologo=0&nivel=alto`);
+  await game.goto(`${gameBase}/?jogo=1&debug=1&prologo=0&nivel=alto${process.env.GAME_QUERY ?? ""}`);
   await game.waitForFunction(() => (window.__cripta?.renderer?.frames ?? 0) > 30, null, { timeout: 240_000 });
   // sem mãos e, por padrão, sem lanterna (a referência não tem; $FLASH=on mantém)
   await game.evaluate((keep) => {

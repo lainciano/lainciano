@@ -409,6 +409,21 @@ describe("createGameAudio · chuva por lugar e trilha por sala (F6)", () => {
     expect(ctx.count("osc")).toBe(during);
   });
 
+  it("o trovão avisa quem escuta (F1: o relâmpago vem junto); cancelado, não avisa mais", () => {
+    const { audio } = setup();
+    const heard: number[] = [];
+    const off = audio.onThunder?.((s) => heard.push(s));
+    audio.listen("hotel", 0, 0, 0.016);
+    audio.weather("chuva");
+    for (let i = 0; i < 3000; i++) audio.listen("hotel", 0, 0, 0.1);
+    expect(heard.length).toBeGreaterThan(0);
+    expect(heard.every((s) => s > 0 && s <= 1)).toBe(true);
+    off?.();
+    const n = heard.length;
+    for (let i = 0; i < 3000; i++) audio.listen("hotel", 0, 0, 0.1);
+    expect(heard.length).toBe(n);
+  });
+
   it("dispose solta a chuva e a trilha; suspensão some com elas e o resume as traz", () => {
     const { ctx, audio } = setup();
     audio.listen("hotel", 0, 3.6, 0.016);

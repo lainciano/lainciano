@@ -63,6 +63,11 @@ export type GameAudio = {
   /** Aba escondida: o zumbido sai e o contexto dorme. */
   suspend(): void;
   resume(): void;
+  /**
+   * F1 (vida): avisa quando o trovão da chuva cai (força 0..1), para o relâmpago da camada vir junto. Devolve o
+   * cancelamento. Opcional: áudio sem chuva (ou mudo) nunca chama.
+   */
+  onThunder?(listener: (strength: number) => void): () => void;
   /** Solta nós e escutas (fim da sessão). Idempotente. */
   dispose(): void;
 };

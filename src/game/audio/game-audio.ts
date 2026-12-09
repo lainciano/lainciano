@@ -273,6 +273,8 @@ export function createGameAudio(
   let rain: { ctx: AudioContext; sound: RainSound; breath: RainBreath } | null = null;
   let music: { ctx: AudioContext; m: Music } | null = null;
   let moment: MusicMoment | null = null;
+  /** Quem quer saber do trovão (F1: o relâmpago da camada). */
+  const thunderListeners = new Set<(strength: number) => void>();
   /** O fôlego da chuva se reaplica a cada segundo (a habituação anda devagar). */
   let breathClock = 0;
   /** Segundos na zona nova antes de aceitar a troca (a soleira não fica alternando). */
@@ -531,7 +533,10 @@ export function createGameAudio(
           rain.sound.breath(rain.breath.gain, r.phaseChanged ? 4 : 3);
           breathClock = 0;
         }
-        if (r.thunder !== null) rain.sound.thunder(r.thunder);
+        if (r.thunder !== null) {
+          rain.sound.thunder(r.thunder);
+          for (const fn of thunderListeners) fn(r.thunder);
+        }
         rain.sound.tick(step);
       }
       if (music && step > 0 && !suspended) music.m.tick(step);
@@ -597,9 +602,14 @@ export function createGameAudio(
       syncWeather();
       syncMusic();
     },
+    onThunder(listener) {
+      thunderListeners.add(listener);
+      return () => thunderListeners.delete(listener);
+    },
     dispose() {
       if (disposed) return;
       disposed = true;
+      thunderListeners.clear();
       unsubscribe();
       clearTimeout(suspendTimer);
       if (hum) stopHum(hum, 0.3);

@@ -19,6 +19,7 @@ import { buildHotelScene } from "./scene";
 import { HOTEL_ENV_AT, HOTEL_FOG } from "./fog";
 import { BOUNCE, buildHotelLights } from "./lights";
 import { HOTEL_FLOOR } from "./floor";
+import { createHotelLife, lifeDebug, type OutsidePaint } from "./life";
 
 /**
  * Camada `hotel`: o térreo do Episódio 1 (portaria, copa, varanda), só na alta fidelidade. T3 monta as peças; o jogo do
@@ -44,6 +45,8 @@ export const hotelLayer: Layer = {
       signal.throwIfAborted();
     };
     const scene = await buildHotelScene(maker, root, step);
+    // F1: onde o vapor nasce e o lá fora que o relâmpago clareia, lidos antes de o lote levar as malhas
+    const lifeAnchors = lifeAnchorsOf(ctx.three, root, scene);
     scene.finish();
     const light = await lightUpRoom(ctx.three, ctx.hd, root, own, signal, { prefix: "hotel", url: HOTEL_LIGHT_URL, spec: ANTESSALA_LIGHT });
     // o fogareiro da copa só acende com o café (T5)
@@ -78,11 +81,23 @@ export const hotelLayer: Layer = {
     // M3: a direta da lâmpada e da lua é de luzes reais (sombra, brilho); o assado fica com o rebatimento
     const lights = buildHotelLights(ctx.three);
     root.add(lights.root);
+    // F1: a vida (chuva no vidro e lá fora, relâmpago, vapor, poeira), com o trovão do áudio
+    const q = typeof window === "undefined" ? "" : window.location.search;
+    const life = createHotelLife(ctx.three, lifeAnchors.at, lifeAnchors.outside, { debug: debugEnabled(q) ? lifeDebug(q) : undefined });
+    root.add(life.root);
+    own.add(() => life.dispose());
+    const offThunder = ctx.audio.onThunder?.((s) => life.strike(s));
+    if (offThunder) own.add(offThunder);
+    /** O tempo do prólogo (ele manda na chuva até o jogo começar). */
+    let prologueWeather: "cigarras" | "silencio" | "chuva" = "cigarras";
     let lamp = 1;
     const prologue = createPrologue({
       say: (text, kind, label) => play.say({ text, kind, label }),
       fade: (v, s) => ctx.post.fade(v, s),
-      weather: (w) => ctx.audio.weather(w),
+      weather: (w) => {
+        prologueWeather = w;
+        ctx.audio.weather(w);
+      },
       travel: (place) => {
         bus.light.visible = bus.root.visible = place.startsWith("onibus");
         if (place === "varanda") play.prologueClock(false);
@@ -190,8 +205,12 @@ export const hotelLayer: Layer = {
       objects: play.objects,
       debug: {
         lockDigits: () => visibleDigits(ctx.three, scene.padlock.wheels, ctx.camera),
-        game: () => ({ ...play.state(), visual: play.debug(), dog: dogRig?.state() ?? null, prologue: prologue.stage() }),
-        gameAct: (a) => play.dispatch(a as Ep1Action),
+        game: () => ({ ...play.state(), visual: play.debug(), dog: dogRig?.state() ?? null, prologue: prologue.stage(), life: life.debug() }),
+        gameAct: (a) => {
+          // F1: `__cripta.gameAct({ type: "raio" })` faz cair um raio agora
+          if ((a as { type?: string }).type === "raio") return life.strike(1);
+          play.dispatch(a as Ep1Action);
+        },
       },
       catalog: { docs: [docs.cartao, docs.rondas, docs.mestra, docs.bilhete] },
       enter(save) {
@@ -277,9 +296,14 @@ export const hotelLayer: Layer = {
         const dip = (Math.sin(t * 2.3) * Math.sin(t * 7.1) > 0.92 ? 0.84 : 1) * (1 - play.blink(dt)) * lamp;
         // M1 (comparação noturna com a Antessala completa): a lâmpada acende o teto e as paredes, não só o balcão
         const breathe = dip * (1 + Math.sin(t * 13) * 0.012);
+        const reduced = ctx.reducedMotion?.() ?? false;
+        const ep = play.state();
+        const raining = prologue.stage() === "jogo" ? ep.rain : prologueWeather === "chuva";
+        const { flash } = life.update(dt, t, { raining, coffee: ep.coffee, lamp: dip, level: ctx.hd?.level?.() ?? "alto", reduced });
         ctx.hd?.light.uGroupA.value.setScalar(BOUNCE.A * breathe);
-        ctx.hd?.light.uGroupB.value.setScalar(BOUNCE.B);
-        lights.update(breathe, 1, t, ctx.reducedMotion?.() ?? false);
+        // o relâmpago: o luar assado (janela, copa, varanda) e a névoa da janela sobem junto com a lua (prova: 34 → 184)
+        ctx.hd?.light.uGroupB.value.setScalar(BOUNCE.B * (1 + flash * 3));
+        lights.update(breathe, 1 + flash * 4.4, t, reduced, flash);
         // apagada a lâmpada (o apagão), o olho abre devagar (prova B2: exposição 1,9× no escuro)
         ctx.hd?.dark?.(lamp < 0.3);
         scene.mist.offset.x = (t * 0.006) % 1;
@@ -298,3 +322,25 @@ export const hotelLayer: Layer = {
     return instance;
   },
 };
+
+/** Onde o vapor da copa nasce (o alto da chaleira, do coador do bule e da caneca) e os materiais do lá fora pintado. */
+function lifeAnchorsOf(T: typeof THREE, root: THREE.Group, scene: Awaited<ReturnType<typeof buildHotelScene>>) {
+  root.updateMatrixWorld(true);
+  const box = new T.Box3();
+  const top = (o: THREE.Object3D, lift: number): [number, number, number] => {
+    box.setFromObject(o);
+    const c = box.getCenter(new T.Vector3());
+    return [c.x, box.max.y + lift, c.z];
+  };
+  const outside: OutsidePaint[] = [];
+  for (const name of ["lago", "nevoa", "ceu"]) {
+    const mesh = root.getObjectByName(name) as THREE.Mesh | undefined;
+    const mat = mesh?.material as OutsidePaint["mat"] | undefined;
+    if (!mat || Array.isArray(mat)) continue;
+    // o opaco sem luz da alta fidelidade é emissivo; o transparente é cor
+    const key = (mat as { isMeshBasicMaterial?: boolean }).isMeshBasicMaterial ? "color" : "emissive";
+    const c = mat[key];
+    if (c) outside.push({ mat, key, base: c.clone() });
+  }
+  return { at: { kettle: top(scene.copa.kettle, 0.01), pot: top(scene.copa.clothFilter, 0.0), mug: top(scene.copa.cleanMug, 0.0) }, outside };
+}

@@ -7,6 +7,7 @@ import type { LightUniforms } from "../render/surface";
 import type { MaterialKit } from "../render/materials";
 import type { LayerId, SaveV1 } from "../save/schema";
 import type { FogSpec } from "../render/fog";
+import type { Level } from "../runtime/level";
 import type { WetFloorSpec } from "../render/wetFloor";
 import type { SaveApi } from "../save/store";
 import type { Box2 } from "../world/collision";
@@ -117,6 +118,8 @@ export type GameCtx = {
     wetFloor?(spec: WetFloorSpec | null): void;
     /** O escuro (apagão, lâmpada caída): o olho abre 1,9× e se acostuma devagar (prova B2). */
     dark?(on: boolean): void;
+    /** O nível do quadro agora (F1: a vida da sala desenha menos no médio e quase nada no baixo). */
+    level?(): Level;
   };
   /** Leva o jogador a um lugar na hora, sem andar (cortes de cena: o ônibus do prólogo, a chegada). Ausente em testes. */
   travel?(place: string): void;

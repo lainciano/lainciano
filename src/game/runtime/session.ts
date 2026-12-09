@@ -428,6 +428,7 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
           env: (at) => eng.captureEnv?.(at),
           wetFloor: (spec) => eng.wetFloor?.(spec),
           dark: (on) => eng.hd?.look.setExposureGoal({ dark: on }),
+          level: () => eng.hd?.look.info().level ?? "alto",
         }
       : undefined,
     travel: (place) => player?.placeAt(place),
