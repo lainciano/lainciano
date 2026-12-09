@@ -72,6 +72,9 @@ export const gameStore = {
   },
 };
 
+/** A porta do site já foi aberta nesta aba (sessionStorage): a entrada e a porta do jogo leem a mesma chave. */
+export const DOOR_KEY = "lainciano:jogo:porta:v1";
+
 export function useGameOpen(): boolean {
   return useSyncExternalStore(gameStore.subscribe, gameStore.isOpen, () => false);
 }

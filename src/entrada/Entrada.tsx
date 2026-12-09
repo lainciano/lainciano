@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { gameStore } from "@/game/activation";
+import { DOOR_KEY, gameStore } from "@/game/activation";
 import { ENTRADA_SEEN_KEY } from "@/interaction/boot";
 import { ambienceDirector } from "@/interaction/sound/ambience";
 import { soundEngine } from "@/interaction/sound/engine";
@@ -28,7 +28,7 @@ export type EntradaLabels = {
 };
 
 /** A mesma chave da porta do jogo (`src/game/shell/SiteDoor.tsx`): quem entra pelo menu não vê a porta em dobro. */
-export const GAME_DOOR_KEY = "lainciano:jogo:porta:v1";
+export const GAME_DOOR_KEY = DOOR_KEY;
 const OWNER = "entrada";
 /** Tempo mínimo da logo antes de o jogo começar a carregar por baixo dela. */
 const LOGO_HOLD_MS = 1200;
@@ -151,6 +151,7 @@ export function Entrada({ labels }: { labels: EntradaLabels }) {
     if (logo) {
       logo.hidden = false;
       logo.classList.add("on");
+      logo.querySelector<HTMLElement>(".voltar")?.focus({ preventScroll: true });
     }
     showLogo();
   };
@@ -205,6 +206,10 @@ export function Entrada({ labels }: { labels: EntradaLabels }) {
             muted: !soundEngine.isEnabled(),
             onSite: leaveToSite,
             onGame: showLogo,
+            onBack: () => {
+              window.clearTimeout(timerRef.current);
+              cancelGame();
+            },
             onSound: (on: boolean) => soundEngine.setEnabled(on),
           });
         },
@@ -353,7 +358,7 @@ export function Entrada({ labels }: { labels: EntradaLabels }) {
           <em>{labels.logo}</em>
         </h2>
         <i aria-hidden="true" />
-        {soon && <p>{labels.soon}</p>}
+        {soon && <p role="status">{labels.soon}</p>}
         <button className="voltar" type="button" onClick={back}>
           {labels.back}
         </button>

@@ -948,6 +948,10 @@ body {
   .entrada[data-comeca] [data-e="jogo"] i { transition: width .6s cubic-bezier(.7, 0, .2, 1), box-shadow .6s ease; width: 100vw; box-shadow: 0 0 18px 2px #b3262680; }
   .entrada[data-comeca] [data-e="jogo"] i::after { animation: none; transform: none; }
   .entrada[data-comeca] [data-e="jogo"] .voltar, .entrada[data-comeca] [data-e="jogo"] p { transition: opacity .3s ease; opacity: 0; }
+  @media (prefers-reduced-motion: reduce) {
+    .entrada[data-carrega] [data-e="jogo"] i::after { animation: none; transform: none; opacity: .6; }
+    .entrada[data-comeca] [data-e="jogo"] h2, .entrada[data-comeca] [data-e="jogo"] i { transition: opacity .3s ease; letter-spacing: inherit; filter: none; width: inherit; box-shadow: none; }
+  }
 
 /* --- A abertura (pedido do dono, 08/12): um tubo que se abre do centro, fora do diálogo para valer sobre a página ---
    "ver o site": nasce do clarão do mergulho (osso quente) e abre em fenda clara sobre a Home.

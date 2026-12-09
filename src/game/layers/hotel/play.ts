@@ -39,7 +39,8 @@ const TAU = Math.PI * 2;
 /** Os sons do redutor nas receitas do jogo (`audio/recipes.ts`, T5d). */
 const SFX_OF: Record<string, string> = {
   "cadeado-roda": "roda",
-  "cadeado-preso": "knock",
+  // o cadeado que não abre estala; o "knock" é a gravação da PORTA trancada (dono, 07/12) e fica só nas portas
+  "cadeado-preso": "tick",
   "cadeado-abre": "unlock",
   gaveta: "gaveta",
   portinhola: "portinhola",
@@ -55,8 +56,8 @@ const SFX_OF: Record<string, string> = {
   "cafe-stove": "fosforo",
   "cafe-sing": "chaleira",
   "cafe-pour": "agua",
-  // o isqueiro (F6 troca pelos sons dele; até lá, as receitas mais próximas)
-  "isqueiro-pega": "key",
+  // o isqueiro (F6 troca pelos sons dele; até lá, as receitas mais próximas; "key" é o tilintar do chaveiro, não serve)
+  "isqueiro-pega": "tick",
   "isqueiro-pedra": "roda",
   "isqueiro-chama": "fosforo",
 };
@@ -254,7 +255,10 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
   };
   const showState = (s: Ep1State) => {
     drawerContents.key.visible = !s.clockKey;
-    copa.flame.visible = s.coffee !== "nada" && ["fogo", "cantou", "po", "coado", "caneca", "bebido"].includes(s.coffee);
+    // a boca fica acesa só enquanto a água está no fogo: coado o café, o vigia fecha o gás (o botão da F3 gira junto)
+    const lit = s.coffee === "fogo" || s.coffee === "cantou" || s.coffee === "po";
+    copa.flame.visible = lit;
+    copa.stove.knobs[0].rotation.z = lit ? -Math.PI / 2 : 0;
     pack.root.visible = s.pack === "mao";
     copa.matches.visible = !s.lighter;
     dog?.setKey(!s.master);
@@ -657,7 +661,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
       verb: (s) => {
         const e = ep(s);
         return (
-          ({ nada: "olhar o fogareiro", chaleira: e.lighter ? "riscar o isqueiro" : "olhar o fogareiro", fosforo: "acender o fogareiro", fogo: "esperar a água", cantou: "pôr o pó", po: VERBOS.coar, coado: `${VERBOS.pegar} a caneca`, caneca: VERBOS.beber, bebido: "olhar o fogareiro" } as const)[e.coffee]
+          ({ nada: "olhar o fogão", chaleira: e.lighter ? "riscar o isqueiro" : "olhar o fogão", fosforo: "acender o fogão", fogo: "esperar a água", cantou: "pôr o pó", po: VERBOS.coar, coado: `${VERBOS.pegar} a caneca`, caneca: VERBOS.beber, bebido: "olhar o fogão" } as const)[e.coffee]
         );
       },
       hold: (s) => (ep(s).coffee === "po" ? { seconds: 2.5, verb: VERBOS.coar } : undefined),
@@ -673,7 +677,7 @@ export function createHotelPlay(ctx: GameCtx, scene: HotelScene, hooks: HotelHoo
     }),
     obj({
       // o isqueiro (ideia do dono, 06/12: no lugar dos fósforos): na copa, ao lado do fogareiro; acende o fogo do café e
-      // o último cigarro (sentado na cadeira da varanda). O modelo ainda é a caixa de fósforos (pedido à F3).
+      // o último cigarro (sentado na cadeira da varanda). O modelo é o isqueiro da F3 (`copa.lighter`; `matches` é o nome antigo do mesmo nó).
       id: "isqueiro",
       place: "copa-fogareiro",
       roots: [copa.matches],

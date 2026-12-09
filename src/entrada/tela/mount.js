@@ -3,7 +3,7 @@
 // 2026-12-07-entrada-tela-design.md §4: escopo no diálogo, desmontagem, logo no lugar do cartão, sem a página de mentira.
 // Módulo preguiçoso: não importa react-dom nem copy.ts.
 import * as THREE from "three";
-import { createOS, OSW, OSH, ITEMS } from "./os.js";
+import { createOS, OSW, OSH } from "./os.js";
 import { createPhosphor, createGlass, osToGlass, uvToOs, GW, GH } from "./crt.js";
 import { buildScene, DESK_Y, GLASS_Y } from "./scene.js";
 import { createPortaria } from "./portaria"; // troca: cenário do jogo
@@ -13,7 +13,7 @@ import { HOURS, hourNow } from "./janela.js";
 
 /**
  * @param {HTMLElement} root o <dialog> da entrada
- * @param {{ reduced?: boolean, muted: boolean, onSite(): void, onGame(): void, onSound(on: boolean): void }} hooks
+ * @param {{ reduced?: boolean, muted: boolean, onSite(): void, onGame(): void, onBack?(): void, onSound(on: boolean): void }} hooks
  */
 export function mount(root, hooks) {
 const $ = (id) => root.querySelector(`[data-e="${id}"]`);
@@ -56,6 +56,7 @@ function finish(i) {
 }
 function back() {
   if (state.mode !== "jogo") return;
+  hooks.onBack?.();
   logo.classList.remove("on");
   later(() => (logo.hidden = true), 700);
   delete body.dataset.fim;
@@ -548,8 +549,7 @@ return {
     delete window.__tela;
     dropRoom?.(); // troca: cenário do jogo
     try {
-      renderer?.dispose();
-      renderer?.forceContextLoss();
+      renderer?.dispose(); // sem forceContextLoss: o canvas é do React e reabre (comando `entrada`) no mesmo contexto
     } catch {}
   },
 };

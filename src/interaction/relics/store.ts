@@ -29,14 +29,18 @@ export const relicStore = {
   hydrate() {
     if (hydrated || typeof window === "undefined") return;
     hydrated = true;
+    let raw: string | null = null;
     try {
-      state = parseRelicState(localStorage.getItem(STORAGE_KEYS.relics));
+      raw = localStorage.getItem(STORAGE_KEYS.relics);
+      state = parseRelicState(raw);
     } catch {
       state = EMPTY_STATE;
     }
     if (state.startedAt === null) {
       state = startRun(state, newRunId(), Date.now());
       persist();
+    } else if (raw !== null && JSON.stringify(state) !== raw) {
+      persist(); // a leitura migrou algo (relíquia que saiu do catálogo, platina derivada): grava uma vez, para o tempo não andar a cada carga
     }
     emit();
   },

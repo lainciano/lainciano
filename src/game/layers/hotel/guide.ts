@@ -49,5 +49,5 @@ export function guideBeat(s: Ep1State): Beat | null {
   if (s.trust < 1 && !s.bowl) return s.water ? { id: "tigela", object: "tigela", fact: "tigela", sound: "[o Vigia lambe a tigela vazia na varanda]" } : { id: "agua", object: "filtro", fact: "tigela", sound: "[o filtro da copa pinga]", sfx: "agua" };
   if (s.trust < 3) return { id: "confianca", object: "cachorro", fact: null };
   if (!s.master) return { id: "mestra", object: "cachorro", fact: "coleira", sound: "[a plaqueta da coleira tilinta]", sfx: "key" };
-  return { id: "porta", object: "porta-norte", fact: "chave12-nao-gira", sound: "[a porta norte range com o vento]", sfx: "knock" };
+  return { id: "porta", object: "porta-norte", fact: "chave12-nao-gira", sound: "[a porta norte bate no trinco com o vento]", sfx: "knock" };
 }

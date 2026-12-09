@@ -3,7 +3,7 @@ import { pickTake, variation, type SampleEnv, type SampleFormat } from "./sample
 
 /**
  * Gravações do DONO (07/12/2026): o teclado, a chave na porta, a porta trancada ("knock"), o tilintar da chave e a
- * gaveta, gravados por ele ("<nome> - pernoite"), cortados em tomadas e normalizados a −3 dBFS em `public/game/audio/{teclado,chave}/`. Ligadas pelo mesmo
+ * gaveta, gravados por ele ("<nome> - pernoite"), cortados em tomadas e normalizados a −3 dBFS em `public/game/audio/{teclado,chave,porta,chaveiro,gaveta}/`. Ligadas pelo mesmo
  * ponto de troca dos passos (`overrides`): sem amostra decodificada, o jogador devolve `false` e a receita procedural
  * toca. Carga tardia como a dos passos: nada é buscado antes de existir barramento de áudio.
  */

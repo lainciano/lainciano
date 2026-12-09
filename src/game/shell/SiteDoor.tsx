@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { DOOR_KEY } from "../activation";
 import { STRINGS } from "./strings";
 
 /**
@@ -9,7 +10,7 @@ import { STRINGS } from "./strings";
  * então o JS inicial do site não muda. Só para quem ligou o jogo (a casca só existe com a chave), uma vez por aba.
  */
 
-export const DOOR_KEY = "lainciano:jogo:porta:v1";
+export { DOOR_KEY };
 
 export default function SiteDoor({ onPlay, onSite }: { onPlay(): void; onSite(): void }) {
   const play = useRef<HTMLButtonElement>(null);

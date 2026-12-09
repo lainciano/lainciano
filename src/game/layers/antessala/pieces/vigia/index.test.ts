@@ -21,11 +21,11 @@ const drawables = (root: THREE.Object3D) => {
 };
 
 describe("o Vigia montado", () => {
-  it("degrau A: corpo, cascas de pelo e córnea; dentro do orçamento", () => {
+  it("degrau A: corpo e córnea; dentro do orçamento", () => {
     const dog = createDog(THREE, kit(), own, "A");
-    // corpo (~27 mil) + cascas de pelo (7 × ~7 mil, só perto da câmera)
-    expect(dog.triangles).toBeLessThanOrEqual(80_000);
-    expect(drawables(dog.root)).toBeLessThanOrEqual(3);
+    // corpo (~27 mil) e a córnea; o pelo é só do shader (as cascas saíram em 08/12)
+    expect(dog.triangles).toBeLessThanOrEqual(30_000);
+    expect(drawables(dog.root)).toBeLessThanOrEqual(2);
     dog.update(INPUT, 1 / 60, 0);
     dog.dispose();
     dog.dispose();
