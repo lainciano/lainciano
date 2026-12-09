@@ -366,6 +366,19 @@ export function brass(): PbrCanvases {
   return set(c, hc, rc, 1.4);
 }
 
+/** Alumínio escovado (aro e cantoneiras do balcão): risco fino numa direção, aspereza média, sem ponto branco. */
+export function aluminium(): PbrCanvases {
+  const r = rng(29);
+  const S = 512;
+  const [[c, g], [hc, hg], [rc, rg]] = base(S, ["#8c8f91", gray(128), gray(90)]);
+  clouds(g, S, S, r, { alpha: 0.18, color: "40,40,40", cells: 3, octaves: 3 });
+  scratches(g, S, S, r, 420, "rgba(210,212,214,.22)", [60, 300], 0.8);
+  scratches(g, S, S, r, 220, "rgba(40,42,44,.22)", [60, 260], 0.8);
+  scratches(hg, S, S, r, 420, "rgba(180,180,180,.5)", [60, 300], 0.8);
+  clouds(rg, S, S, r, { alpha: 0.3, color: "200,200,200", cells: 4 });
+  return set(c, hc, rc, 0.9);
+}
+
 /** Mapa normal a partir de um canvas de altura (cinza), costurado nas bordas. */
 export function normalFrom(height: HTMLCanvasElement, strength: number): HTMLCanvasElement {
   const w = height.width;

@@ -1,6 +1,6 @@
 import type * as THREE from "three";
 import type { HdKit } from "../../../render/hdKit";
-import { formica, wood } from "../../../render/pbr/library";
+import { aluminium, formica, wood } from "../../../render/pbr/library";
 import { createStaticBatch } from "../../../render/batch";
 import type { Maker } from "../../../render/kit";
 import { breakpoints, latticeSurface, type LatticeOptions } from "../../../render/shapes";
@@ -62,9 +62,10 @@ export function counterMaterials(m: Maker): CounterMaterials {
   const hd = kit as Partial<HdKit>;
   if (typeof hd.pbr === "function") {
     return {
-      top: hd.pbr("formica", formica, { normalScale: 0.4 }),
+      // a fórmica um pouco mais escura (×0,75): sob o spot de 6,2 o albedo da prova queimava no branco
+      top: hd.pbr("formica", formica, { normalScale: 0.4, color: 0xbfbfbf }),
       side: hd.pbr("madeira-balcao", () => wood(3), { normalScale: 0.7 }),
-      alu: kit.phong({ map: m.tex("balcao-aluminio", tx.drawAluminium, 64), shininess: 70, specular: 0x585858 }),
+      alu: hd.pbr("aluminio-balcao", aluminium, { normalScale: 0.5, metalness: 0.8, roughness: 0.38 }),
       dark: kit.phong({ color: 0x141211, shininess: 4, specular: 0x050505 }),
     };
   }
