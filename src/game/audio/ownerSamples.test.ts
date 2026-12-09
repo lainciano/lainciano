@@ -66,6 +66,24 @@ describe("gravações do dono (teclado e chave)", () => {
     expect(empty.overrides["phone-key:key:1"](other.ctx, {} as AudioNode, 0, 1)).toBe(false);
   });
 
+  it("porta trancada, tilintar e gaveta tocam as gravações; sem amostra, a receita", async () => {
+    const bank = createOwnerSampleBank(env());
+    const { ctx, started } = fakeCtx();
+    bank.warm(ctx);
+    await flush();
+    await flush();
+    for (const k of ["sfx:knock", "sfx:key", "sfx:gaveta"]) expect(bank.overrides[k](ctx, {} as AudioNode, 0, 1)).toBeUndefined();
+    const names = started.map((s) => String((s.buffer as { name: string }).name));
+    expect(names[0]).toContain("/porta/knock-");
+    expect(names[1]).toContain("/chaveiro/tilintar-1");
+    expect(names[2]).toContain("/gaveta/abre-");
+    const empty = createOwnerSampleBank(env(true));
+    const other = fakeCtx();
+    empty.warm(other.ctx);
+    await flush();
+    expect(empty.overrides["sfx:gaveta"](other.ctx, {} as AudioNode, 0, 1)).toBe(false);
+  });
+
   it("combineOverrides: o primeiro banco com a chave vence; chave ausente = undefined", () => {
     const a = { "step:granilite": () => undefined };
     const bank = createOwnerSampleBank(env());
