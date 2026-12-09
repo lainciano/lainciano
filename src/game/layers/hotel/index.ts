@@ -142,17 +142,24 @@ export const hotelLayer: Layer = {
     }
     // pular o prólogo (spec §4: as cenas se pulam): segurar Enter por um segundo, sem rótulo
     let enterHeld = -1;
+    // o isqueiro (sentado na varanda): cada E é uma riscada da pedra. Na captura e sem deixar o E seguir: o mesmo E, no
+    // teclado do jogo, levantaria a pessoa da cadeira (sentado, E "levantar") e desarmaria o isqueiro na 2ª riscada.
+    const onStrike = (e: KeyboardEvent) => {
+      if (e.code !== "KeyE" || !play.lighterArmed()) return;
+      e.stopImmediatePropagation();
+      if (!e.repeat) play.strike();
+    };
     const onKey = (e: KeyboardEvent) => {
-      // o isqueiro (sentado na varanda): cada E é uma riscada da pedra
-      if (e.code === "KeyE" && e.type === "keydown" && !e.repeat && play.lighterArmed()) return play.strike();
       if (e.code !== "Enter" && e.code !== "NumpadEnter") return;
       if (e.type === "keydown" && !e.repeat && (prologue.stage() !== "jogo" || arrival >= 0)) enterHeld = 0;
       if (e.type === "keyup") enterHeld = -1;
     };
     if (typeof window !== "undefined") {
+      window.addEventListener("keydown", onStrike, true);
       window.addEventListener("keydown", onKey);
       window.addEventListener("keyup", onKey);
       own.add(() => {
+        window.removeEventListener("keydown", onStrike, true);
         window.removeEventListener("keydown", onKey);
         window.removeEventListener("keyup", onKey);
       });
