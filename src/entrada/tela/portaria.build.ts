@@ -20,7 +20,7 @@ const GAME_CRT = { x: 0.2, y0: 0.004, y1: 0.4, z0: -0.29, z1: 0.2 } as const;
 
 type Img = ImageBitmap | HTMLCanvasElement;
 export type TexData = { image: Img; flipY: boolean; /** Imagem de cabeça para baixo: a página inverte o v pela transformação da textura. */ flipUv?: boolean; colorSpace: string; wrapS: number; wrapT: number; repeat: [number, number]; offset: [number, number]; anisotropy: number; minFilter: number; magFilter: number; mipmaps: boolean; name: string };
-export type MatData = { kind: "standard" | "basic"; surface: { lit: boolean; baked: boolean } | null; props: Record<string, unknown>; colors: Record<string, [number, number, number]>; maps: Record<string, number>; normalScale: [number, number] | null };
+export type MatData = { kind: "standard" | "basic" | "yard"; surface: { lit: boolean; baked: boolean } | null; props: Record<string, unknown>; colors: Record<string, [number, number, number]>; maps: Record<string, number>; normalScale: [number, number] | null };
 export type AttrData = { name: string; itemSize: number; normalized: boolean; array?: ArrayLike<number>; buffer?: number; stride?: number; offset?: number };
 export type GeoData = { attrs: AttrData[]; buffers: ArrayLike<number>[]; index: ArrayLike<number> | null; groups: { start: number; count: number; materialIndex?: number }[] };
 export type MeshData = { name: string; matrix: number[]; geo: number; mat: number | number[]; cast: boolean; recv: boolean; order: number; instances: ArrayLike<number> | null; shadowOnly: boolean };
@@ -203,6 +203,11 @@ export async function buildPack(signal: AbortSignal, bitmaps: boolean): Promise<
       matIds.set(m, id);
       const std = m as THREE.MeshStandardMaterial;
       const src = m as unknown as Record<string, unknown>;
+      // o pátio da janela (ShaderMaterial): só a hora viaja; a página o refaz com `createYardMaterial`
+      if (typeof m.userData.yard === "number") {
+        materials.push({ kind: "yard", surface: null, props: { hora: m.userData.yard }, colors: {}, maps: {}, normalScale: null });
+        return id;
+      }
       const kind = std.isMeshStandardMaterial ? "standard" : "basic";
       const alpha = m.transparent || m.alphaTest > 0 || !!std.alphaMap;
       const data: MatData = { kind, surface: (m.userData.surface as MatData["surface"]) ?? null, props: {}, colors: {}, maps: {}, normalScale: null };

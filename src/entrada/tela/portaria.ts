@@ -15,6 +15,7 @@ import * as THREE from "three";
 import { HOTEL_ENV_AT } from "../../game/layers/hotel/fog";
 import { BOUNCE, buildHotelLights, type HotelLights } from "../../game/layers/hotel/lights";
 import { LAMP } from "../../game/layers/antessala/places";
+import { createYardMaterial } from "../../game/render/yard";
 import { attachPatch, createLightUniforms } from "../../game/render/surface";
 import { GRADE, TONE_GLSL } from "../../game/render/tone";
 import type { MatData, Pack } from "./portaria.build";
@@ -217,6 +218,7 @@ export function createPortaria(renderer: THREE.WebGLRenderer, o: { deskY: number
     });
     mist = textures[pack.mist] ?? null;
     const material = (d: MatData): THREE.Material => {
+      if (d.kind === "yard") return keep(createYardMaterial(THREE, d.props.hora as number));
       const m = d.kind === "standard" ? new THREE.MeshStandardMaterial() : new THREE.MeshBasicMaterial();
       Object.assign(m, d.props);
       for (const [k, v] of Object.entries(d.colors)) ((m as unknown as Record<string, THREE.Color>)[k] as THREE.Color).setRGB(v[0], v[1], v[2]);
