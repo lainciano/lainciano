@@ -1,4 +1,4 @@
-import { ellipsoid, noise3, orient, polygonize, roundCone, settle, simplify, skinWeight, smax, smin, v3, type Field, type Part, type Vec3 } from "../../../../player/sculpt";
+import { ellipsoid, noise3, orient, polygonize, roundCone, settle, simplify, skinWeight, smin, v3, type Field, type Part, type Vec3 } from "../../../../player/sculpt";
 import { BONE_INDEX, BONES, type BoneId } from "./skeleton";
 
 /**
@@ -25,8 +25,6 @@ export type DogMesh = {
 };
 
 export type SculptedDog = {
-  /** A versão leve da malha, base das cascas de pelo. */
-  shell: DogMesh;
   /** Centro dos olhos (esquerdo, direito), assentados nas órbitas esculpidas. */
   eyes: [Vec3, Vec3];
   positions: Float32Array;
@@ -214,12 +212,10 @@ function furLengthRaw(x: number, y: number, z: number): number {
 
 export const DOG_CELL = 0.0042;
 export const DOG_TRIANGLES = 26000;
-/** Malha das cascas de pelo (multiplicada pelo número de cascas). */
-export const SHELL_TRIANGLES = 4200;
+/** O globo do olho (raio) e quanto ele entra na pele (a `body.ts` usa os mesmos). */
+export const EYE_R = 0.0115;
+export const EYE_SINK = 0.003;
 
-/** Raio do olho (a esfera da `body.ts`) e da órbita cavada em volta dele. */
-const EYE_R = 0.0115;
-const SOCKET_R = 0.0135;
 
 export function sculptDog(cell = DOG_CELL, triangles = DOG_TRIANGLES): SculptedDog {
   const prims = primitives();
@@ -233,7 +229,8 @@ export function sculptDog(cell = DOG_CELL, triangles = DOG_TRIANGLES): SculptedD
     return d;
   };
   // olhos: onde a superfície da cabeça cruza a linha dos olhos (de dentro do crânio para fora e para a frente); o
-  // centro fica um pouco para dentro e a órbita é cavada em volta (a bochecha crescida os enterrava)
+  // centro fica 5,5 mm para dentro; sem órbita cavada (a bacia esférica abria uma faixa lisa atrás do olho): a pele
+  // corta o globo e a pálpebra da `body.ts` fecha a junta
   const head: Vec3 = [0, 0.69, 0.47];
   const eyeAt = (s: 1 | -1): Vec3 => {
     const dir = v3.norm([0.6 * s, 0.06, 0.8]);
@@ -242,15 +239,15 @@ export function sculptDog(cell = DOG_CELL, triangles = DOG_TRIANGLES): SculptedD
     return v3.add(head, v3.scale(dir, t - 0.0055));
   };
   const eyes: [Vec3, Vec3] = [eyeAt(1), eyeAt(-1)];
+  // onde o globo fica de fato (a `body.ts` o afunda `EYE_SINK` na normal da órbita)
+  const lids = eyes.map((e, i) => v3.sub(e, v3.scale(v3.norm([0.6 * (i === 0 ? 1 : -1), 0.06, 0.8]), EYE_SINK)));
   const field: Field = (x, y, z) => {
     let d = solid(x, y, z);
-    for (const e of eyes) d = smax(d, SOCKET_R - Math.hypot(x - e[0], y - e[1], z - e[2]), 0.004);
     // relevo leve do pelo (mechas largas): o fio fino é do shader
     if (d < 0.01) d += 0.0012 * noise3(x * 45, y * 45, z * 45);
     // nada passa do chão
     return Math.max(d, -y);
   };
-  void EYE_R;
   const raw = polygonize(field, { min: [-0.15, 0, -0.5], max: [0.15, 0.78, 0.67], cell, raw: true });
   const keep = (x: number, y: number, z: number) => (z > 0.42 && y > 0.58 ? 1 : y < 0.05 ? 1 : 0);
   const simple = simplify(raw.positions, raw.indices, triangles, keep);
@@ -283,6 +280,11 @@ export function sculptDog(cell = DOG_CELL, triangles = DOG_TRIANGLES): SculptedD
       // trufa e lábios: pretos e mais lisos
       const nose = Math.exp(-((z - 0.613) ** 2 + (y - 0.665) ** 2 + x * x) / 0.0003);
       c = v3.lerp(c, [0.012, 0.011, 0.012], Math.min(1, nose * 1.5));
+      // pele escura em volta do olho (o contorno preto de cachorro), onde a pele corta o globo afundado da `body.ts`
+      for (const e of lids) {
+        const rim = 1 - Math.min(1, Math.max(0, (Math.hypot(x - e[0], y - e[1], z - e[2]) - EYE_R - 0.0008) / 0.0035));
+        c = v3.lerp(c, [0.006, 0.005, 0.005], rim);
+      }
       c = v3.scale(c, 0.45 + 0.55 * ao);
       colors.set(c, v * 3);
       // pelo deitado ao longo do osso dono, da cabeça para o rabo e de cima para baixo nas pernas
@@ -337,11 +339,6 @@ export function sculptDog(cell = DOG_CELL, triangles = DOG_TRIANGLES): SculptedD
     return { colors, fur, skinIndex: si, skinWeight: sw };
   };
   const body = paint(simple.positions, normals, simple.indices);
-  // a malha das cascas de pelo: a mesma forma, mais leve (as cascas multiplicam os triângulos)
-  const lite = simplify(raw.positions, raw.indices, SHELL_TRIANGLES, keep);
-  const liteNormals = settle(field, lite.positions, cell * 0.2);
-  orient(lite.positions, liteNormals, lite.indices);
-  const shell = paint(lite.positions, liteNormals, lite.indices);
   return {
     eyes,
     positions: simple.positions,
@@ -351,7 +348,6 @@ export function sculptDog(cell = DOG_CELL, triangles = DOG_TRIANGLES): SculptedD
     skinIndex: body.skinIndex,
     skinWeight: body.skinWeight,
     indices: simple.indices,
-    shell: { positions: lite.positions, normals: liteNormals, colors: shell.colors, fur: shell.fur, skinIndex: shell.skinIndex, skinWeight: shell.skinWeight, indices: lite.indices },
   };
 
 }
