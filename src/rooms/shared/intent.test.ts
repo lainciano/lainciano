@@ -12,7 +12,7 @@ describe("intenção de usar a sala (cena WebGL sob demanda)", () => {
   });
 });
 
-describe("armIntentFallback (o prazo só conta com o Limiar fechado)", () => {
+describe("armIntentFallback (o prazo só conta com a entrada fechada)", () => {
   function fakeStore(open: boolean) {
     const closers = new Set<() => void>();
     return {
@@ -29,7 +29,7 @@ describe("armIntentFallback (o prazo só conta com o Limiar fechado)", () => {
     };
   }
 
-  it("com o Limiar fechado arma o prazo na hora", () => {
+  it("com a entrada fechada arma o prazo na hora", () => {
     vi.useFakeTimers();
     const fire = vi.fn();
     armIntentFallback(fakeStore(false), fire);
@@ -40,7 +40,7 @@ describe("armIntentFallback (o prazo só conta com o Limiar fechado)", () => {
     vi.useRealTimers();
   });
 
-  it("com o Limiar aberto não arma; arma ao fechar", () => {
+  it("com a entrada aberta não arma; arma ao fechar", () => {
     vi.useFakeTimers();
     const store = fakeStore(true);
     const fire = vi.fn();

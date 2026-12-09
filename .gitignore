@@ -63,3 +63,6 @@ skills-lock.json
 /test-results/
 /playwright-report/
 /playwright/.cache/
+
+# Worker da portaria da entrada, gerado no pnpm dev/build (scripts/build-entrada-worker.mjs)
+/public/entrada/

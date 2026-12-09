@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Grenze_Gotisch, Instrument_Serif, JetBrains_Mono } from "next/font/google";
+import { Barlow_Condensed, Caveat, Geist, Grenze_Gotisch, Instrument_Serif, JetBrains_Mono } from "next/font/google";
 import { READING_BOOT_SCRIPT } from "@/interaction/boot";
 import { SmoothScroll } from "@/components/providers/SmoothScroll";
 import { getSiteSettings } from "@/lib/content/site";
@@ -28,7 +28,22 @@ const grenze = Grenze_Gotisch({
 const jetbrains = JetBrains_Mono({
   variable: "--font-jetbrains",
   subsets: ["latin"],
-  weight: ["400", "700"],
+  weight: ["400", "500", "700"],
+});
+
+// Só a entrada (o computador da portaria, artefato A) usa estas duas: sem preload, baixam quando o canvas as pede.
+const barlowCondensed = Barlow_Condensed({
+  variable: "--font-barlow-condensed",
+  subsets: ["latin"],
+  weight: ["300", "400", "500", "600"],
+  preload: false,
+});
+
+const caveat = Caveat({
+  variable: "--font-caveat",
+  subsets: ["latin"],
+  weight: "600",
+  preload: false,
 });
 
 const site = getSiteSettings();
@@ -59,7 +74,7 @@ export default function RootLayout({
     <html
       lang="pt-BR"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${instrumentSerif.variable} ${grenze.variable} ${jetbrains.variable}`}
+      className={`${geistSans.variable} ${instrumentSerif.variable} ${grenze.variable} ${jetbrains.variable} ${barlowCondensed.variable} ${caveat.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: READING_BOOT_SCRIPT }} />

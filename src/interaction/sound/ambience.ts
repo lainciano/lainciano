@@ -26,7 +26,7 @@ let requested: AmbienceName | null = null;
 const levels = new Map<AmbienceName, number>();
 let playing: Playing | null = null;
 let subscribed = false;
-// Pausas contadas (o Limiar segura a ambiência da sala enquanto está aberto).
+// Pausas contadas (a entrada segura a ambiência da sala enquanto está aberta).
 let holds = 0;
 
 function fadeOut(current: Playing) {

@@ -1,9 +1,10 @@
 import vm from "node:vm";
 import { describe, expect, it } from "vitest";
-import { LIMIAR_BOOT_SCRIPT, READING_BOOT_SCRIPT, STORAGE_KEYS } from "@/interaction/boot";
+import { ENTRADA_BOOT_SCRIPT, ENTRADA_SEEN_KEY, READING_BOOT_SCRIPT, STORAGE_KEYS } from "@/interaction/boot";
 
 type Env = {
   stored?: Record<string, string>;
+  session?: Record<string, string>;
   storageThrows?: boolean;
   ua?: string;
   reduced?: boolean;
@@ -11,24 +12,40 @@ type Env = {
   noShowModal?: boolean;
   reading?: "on" | "off";
   setItemThrows?: boolean;
+  path?: string;
+  search?: string;
+  memory?: number;
+  cores?: number;
+  saveData?: boolean;
 };
 
 function run(script: string, env: Env) {
   const opened = { value: false };
   const html = { dataset: (env.reading ? { reading: env.reading } : {}) as Record<string, string> };
   const stored: Record<string, string> = { ...env.stored };
-  const context = {
-    localStorage: {
-      getItem: (key: string) => {
-        if (env.storageThrows) throw new Error("blocked");
-        return stored[key] ?? null;
-      },
-      setItem: (key: string, value: string) => {
-        if (env.setItemThrows) throw new Error("quota");
-        stored[key] = value;
-      },
+  const session: Record<string, string> = { ...env.session };
+  const storage = (bag: Record<string, string>) => ({
+    getItem: (key: string) => {
+      if (env.storageThrows) throw new Error("blocked");
+      return bag[key] ?? null;
     },
-    navigator: { userAgent: env.ua ?? "Mozilla/5.0", webdriver: Boolean(env.webdriver) },
+    setItem: (key: string, value: string) => {
+      if (env.setItemThrows) throw new Error("quota");
+      bag[key] = value;
+    },
+  });
+  const context = {
+    URLSearchParams,
+    location: { pathname: env.path ?? "/", search: env.search ?? "" },
+    localStorage: storage(stored),
+    sessionStorage: storage(session),
+    navigator: {
+      userAgent: env.ua ?? "Mozilla/5.0",
+      webdriver: Boolean(env.webdriver),
+      deviceMemory: env.memory ?? 8,
+      hardwareConcurrency: env.cores ?? 8,
+      connection: { saveData: Boolean(env.saveData) },
+    },
     matchMedia: () => ({ matches: Boolean(env.reduced) }),
     document: {
       documentElement: html,
@@ -36,36 +53,48 @@ function run(script: string, env: Env) {
     },
   };
   vm.runInNewContext(script, context);
-  return { opened: opened.value, reading: html.dataset.reading, limiar: html.dataset.limiar, stored };
+  return { opened: opened.value, reading: html.dataset.reading, entrada: html.dataset.entrada, stored };
 }
 
-describe("LIMIAR_BOOT_SCRIPT", () => {
-  it("abre na primeira visita", () => expect(run(LIMIAR_BOOT_SCRIPT, {}).opened).toBe(true));
-  it("não abre depois da escolha de som", () =>
-    expect(run(LIMIAR_BOOT_SCRIPT, { stored: { [STORAGE_KEYS.sound]: "off" } }).opened).toBe(false));
-  it("não abre para robôs", () => expect(run(LIMIAR_BOOT_SCRIPT, { ua: "Googlebot/2.1" }).opened).toBe(false));
-  it("não abre para navegador automatizado", () =>
-    expect(run(LIMIAR_BOOT_SCRIPT, { webdriver: true }).opened).toBe(false));
-  it("não abre para HeadlessChrome nem inspetores", () => {
-    expect(run(LIMIAR_BOOT_SCRIPT, { ua: "Mozilla/5.0 HeadlessChrome/120" }).opened).toBe(false);
-    expect(run(LIMIAR_BOOT_SCRIPT, { ua: "Google-InspectionTool/1.0" }).opened).toBe(false);
-    expect(run(LIMIAR_BOOT_SCRIPT, { ua: "facebookexternalhit/1.1" }).opened).toBe(false);
+describe("ENTRADA_BOOT_SCRIPT", () => {
+  it("abre na raiz e marca data-entrada", () => {
+    const r = run(ENTRADA_BOOT_SCRIPT, {});
+    expect(r.opened).toBe(true);
+    expect(r.entrada).toBe("open");
   });
-  it("não quebra sem suporte a showModal", () => expect(() => run(LIMIAR_BOOT_SCRIPT, { noShowModal: true })).not.toThrow());
-  it("não abre nem quebra com storage bloqueado", () =>
-    expect(run(LIMIAR_BOOT_SCRIPT, { storageThrows: true }).opened).toBe(false));
-  it("modo leitura não abre e grava som off", () => {
-    const r = run(LIMIAR_BOOT_SCRIPT, { reading: "on" });
-    expect(r.opened).toBe(false);
-    expect(r.stored[STORAGE_KEYS.sound]).toBe("off");
+  it("uma vez por aba", () =>
+    expect(run(ENTRADA_BOOT_SCRIPT, { session: { [ENTRADA_SEEN_KEY]: "1" } }).opened).toBe(false));
+  it("não abre em link direto (qualquer rota que não seja a raiz)", () => {
+    expect(run(ENTRADA_BOOT_SCRIPT, { path: "/work" }).opened).toBe(false);
+    expect(run(ENTRADA_BOOT_SCRIPT, { path: "/blog/um-post" }).opened).toBe(false);
   });
-  it("marca data-limiar=open ao abrir", () => expect(run(LIMIAR_BOOT_SCRIPT, {}).limiar).toBe("open"));
-  it("não marca data-limiar quando não abre", () =>
-    expect(run(LIMIAR_BOOT_SCRIPT, { reading: "on" }).limiar).toBeUndefined());
-  it("setItem que lança não quebra nem abre", () => {
-    let r: ReturnType<typeof run> | undefined;
-    expect(() => (r = run(LIMIAR_BOOT_SCRIPT, { reading: "on", setItemThrows: true }))).not.toThrow();
-    expect(r?.opened).toBe(false);
+  it("não abre com o link do jogo nem com ?entrada=0", () => {
+    expect(run(ENTRADA_BOOT_SCRIPT, { search: "?jogo=1" }).opened).toBe(false);
+    expect(run(ENTRADA_BOOT_SCRIPT, { search: "?entrada=0" }).opened).toBe(false);
+  });
+  it("não abre para robôs nem navegador automatizado", () => {
+    expect(run(ENTRADA_BOOT_SCRIPT, { ua: "Googlebot/2.1" }).opened).toBe(false);
+    expect(run(ENTRADA_BOOT_SCRIPT, { ua: "Mozilla/5.0 HeadlessChrome/120" }).opened).toBe(false);
+    expect(run(ENTRADA_BOOT_SCRIPT, { webdriver: true }).opened).toBe(false);
+  });
+  it("não abre em aparelho fraco", () => {
+    expect(run(ENTRADA_BOOT_SCRIPT, { memory: 2 }).opened).toBe(false);
+    expect(run(ENTRADA_BOOT_SCRIPT, { cores: 2 }).opened).toBe(false);
+    expect(run(ENTRADA_BOOT_SCRIPT, { saveData: true }).opened).toBe(false);
+  });
+  it("não abre em modo leitura, nem forçado", () => {
+    expect(run(ENTRADA_BOOT_SCRIPT, { reading: "on" }).opened).toBe(false);
+    expect(run(ENTRADA_BOOT_SCRIPT, { reading: "on", search: "?entrada=1" }).opened).toBe(false);
+  });
+  it("?entrada=1 força (e2e e fotos), mesmo com webdriver, aba vista ou aparelho fraco", () => {
+    expect(run(ENTRADA_BOOT_SCRIPT, { webdriver: true, search: "?entrada=1" }).opened).toBe(true);
+    expect(run(ENTRADA_BOOT_SCRIPT, { session: { [ENTRADA_SEEN_KEY]: "1" }, search: "?entrada=1", memory: 1 }).opened).toBe(true);
+  });
+  it("não grava a escolha de som (o som é só a chave do navbar)", () =>
+    expect(run(ENTRADA_BOOT_SCRIPT, {}).stored[STORAGE_KEYS.sound]).toBeUndefined());
+  it("não quebra sem showModal nem com storage bloqueado", () => {
+    expect(() => run(ENTRADA_BOOT_SCRIPT, { noShowModal: true })).not.toThrow();
+    expect(run(ENTRADA_BOOT_SCRIPT, { storageThrows: true }).opened).toBe(false);
   });
 });
 
