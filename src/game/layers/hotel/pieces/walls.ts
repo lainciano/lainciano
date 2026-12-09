@@ -19,6 +19,29 @@ export const CLOCK_TALL = { x: -1.0, z: ROOM.minZ + 0.2, w: 0.5, d: 0.34, h: 2.2
 export const STOPPED = { hour: ((4 + 44 / 60) / 12) * TAU, minute: (44 / 60) * TAU } as const;
 
 /** Mostrador: creme gasto, algarismos romanos, o nome do hotel, rachadura fina. */
+/** Sujeira do vidro da caixa do relógio: poeira e escorridos (multiplica a cor do vidro; claro = limpo). */
+const drawGlassDirt: Draw = (g, w, h) => {
+  g.fillStyle = "#e8e8e8";
+  g.fillRect(0, 0, w, h);
+  let seed = 77;
+  const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 70; i++) {
+    const x = r() * w;
+    const len = h * (0.1 + r() * 0.4);
+    const grd = g.createLinearGradient(x, r() * h * 0.4, x, r() * h * 0.4 + len);
+    grd.addColorStop(0, "rgba(40,36,30,0.28)");
+    grd.addColorStop(1, "rgba(40,36,30,0)");
+    g.fillStyle = grd;
+    g.fillRect(x, 0, 1 + r() * 3, h);
+  }
+  for (let i = 0; i < 120; i++) {
+    g.fillStyle = `rgba(50,44,34,${0.05 + r() * 0.12})`;
+    g.beginPath();
+    g.ellipse(r() * w, r() * h, 6 + r() * 30, 4 + r() * 20, 0, 0, TAU);
+    g.fill();
+  }
+};
+
 const drawDial: Draw = (g, w, h) => {
   const c = w / 2;
   g.fillStyle = "#e6dcc2";
@@ -258,7 +281,8 @@ export function buildTallClock(m: Maker, kit: HdKit): TallClockParts {
   const wood = kit.surface("hotel:relogio-madeira", { color: 0x3a2112, roughness: 0.45 });
   const woodDark = kit.surface("hotel:relogio-madeira-escura", { color: 0x24140a, roughness: 0.5 });
   const brass = kit.surface("hotel:relogio-latao", { color: 0xb8923e, roughness: 0.28, metalness: 0.95 });
-  const frosted = kit.surface("hotel:vidro-jateado", { color: 0xd8dde0, roughness: 0.55, transparent: true, opacity: 0.55, baked: false });
+  const frosted = kit.surface("hotel:vidro-jateado", { color: 0x7d8488, roughness: 0.55, transparent: true, opacity: 0.35, baked: false });
+  frosted.map = kit.paint("hotel:vidro-jateado", drawGlassDirt, 256, "color");
   const clear = kit.surface("hotel:vidro-liso", { color: 0x000000, roughness: 0.03, transparent: true, opacity: 0.12, baked: false });
   // base, tronco e capitel
   m.box(w, 0.42, d, wood, root, 0, 0.21, 0, { chamfer: 0.01 });
