@@ -38,6 +38,8 @@ export type Look = {
   setFogWeights(a: number, b: number): void;
   /** Clima da graduação (E5: "lembranca" na viagem pelo diário; `null` volta ao de sempre). */
   setMood(mood: Mood): void;
+  /** Foto de referência (`?shot=`): prende o que varia por quadro (tempo da poeira e do grão, quadro do dither e da névoa, escala adaptativa). */
+  setStill(on: boolean): void;
   info(): LookInfo;
   dispose(): void;
 };
@@ -61,6 +63,7 @@ export function createLook(three: typeof THREE, renderer: THREE.WebGLRenderer, o
   let size = { width: 2, height: 2 };
   let disposed = false;
   let frame = 0;
+  let still = false;
   let fade = 1;
   let exposure: number = GRADE.exposure;
   let baseExposure: number = GRADE.exposure;
@@ -277,10 +280,11 @@ export function createLook(three: typeof THREE, renderer: THREE.WebGLRenderer, o
       canvas = { w: Math.max(2, Math.round(w)), h: Math.max(2, Math.round(h)) };
       rebuild();
     },
-    render(scene, camera, t, frameMs) {
+    render(scene, camera, time, frameMs) {
       if (disposed || !main) return { sceneCalls: 0, sceneTriangles: 0 };
+      const t = still ? 0 : time;
       const before = scaleState.scale;
-      scaleState = adaptiveScale(scaleState, frameMs, LEVELS[level].frameMs);
+      if (!still) scaleState = adaptiveScale(scaleState, frameMs, LEVELS[level].frameMs);
       if (scaleState.scale !== before) rebuild();
       const target = main as THREE.WebGLRenderTarget;
       const c0 = renderer.info.render.calls;
@@ -303,7 +307,7 @@ export function createLook(three: typeof THREE, renderer: THREE.WebGLRenderer, o
         (fogU.uCamWorld.value as THREE.Matrix4).copy(camera.matrixWorld);
         (fogU.uCamPos.value as THREE.Vector3).setFromMatrixPosition(camera.matrixWorld);
         fogU.uTime.value = t;
-        fogU.uFrame.value = frame % 64;
+        fogU.uFrame.value = still ? 0 : frame % 64;
         fogU.uBlend.value = fogCut ? 0 : 0.86;
         draw(fogPass, now);
         (fogU.prevVP.value as THREE.Matrix4).copy(vp);
@@ -321,7 +325,7 @@ export function createLook(three: typeof THREE, renderer: THREE.WebGLRenderer, o
         (ao.u.uProj.value as THREE.Matrix4).copy(camera.projectionMatrix);
         (ao.u.uProjInv.value as THREE.Matrix4).copy(camera.projectionMatrixInverse);
         (ao.u.uRes.value as THREE.Vector2).set(aoA.width, aoA.height);
-        ao.u.uFrame.value = frame % 64;
+        ao.u.uFrame.value = still ? 0 : frame % 64;
         draw(ao, aoA);
         blur.u.tAO.value = aoA.texture;
         (blur.u.uDir.value as THREE.Vector2).set(1 / aoA.width, 0);
@@ -397,6 +401,9 @@ export function createLook(three: typeof THREE, renderer: THREE.WebGLRenderer, o
     setFogWeights(a, b) {
       fogWeights.A = Number.isFinite(a) ? a : 1;
       fogWeights.B = Number.isFinite(b) ? b : 1;
+    },
+    setStill(on) {
+      still = on;
     },
     setMood(mood) {
       const g = gradeFor(mood);

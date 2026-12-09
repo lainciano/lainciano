@@ -526,6 +526,8 @@ export async function startSession(host: HTMLElement, ui: SessionUi, signal: Abo
         (window as unknown as { __criptaBake?: Promise<unknown> }).__criptaBake = import("../render/bake/run").then(({ runBake }) => runBake(light, quality));
       }
     }
+    // foto de referência: o pós também fica quieto (grão, dither, poeira da névoa e escala adaptativa presos)
+    if (shot) eng.hd?.look.setStill(true);
     player = createPlayer(eng, inst, save.get().settings, {
       save: save.get,
       audio: ctx.audio,
