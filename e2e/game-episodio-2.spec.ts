@@ -46,6 +46,20 @@ async function closeReader(page: Page) {
   await expect(reader(page)).toHaveCount(0, { timeout: 20_000 });
 }
 
+/**
+ * Leitura em close (06/12): o E do `use` leva a câmera ao papel; no close, `KeyR` abre a versão em texto e `KeyE` abre o
+ * papel que tem o que fazer (o livro de hóspedes). `leaveClose` é o ⌫ que devolve o andar.
+ */
+const closeState = (page: Page) => page.evaluate(() => (window as unknown as { __cripta?: { focus: { open: boolean; moving: boolean } | null } }).__cripta?.focus ?? null);
+async function inClose(page: Page, key: "KeyR" | "KeyE") {
+  await expect.poll(async () => { const f = await closeState(page); return !!f && f.open && !f.moving; }, { timeout: 60_000 }).toBe(true);
+  await page.keyboard.press(key);
+}
+async function leaveClose(page: Page) {
+  await page.keyboard.press("Backspace");
+  await expect.poll(async () => (await closeState(page))?.open ?? false, { timeout: 60_000 }).toBe(false);
+}
+
 test("Episódio 2 inteiro: a noite seguinte, a chegada, rondas e livro, a viagem à noite 3, a porta norte, os maços, a sacada, o 12 e o apagão", async ({ page }, testInfo) => {
   await page.route("**/api/run", (route) =>
     route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ runId: "e2e", issuedAt: 0, token: "e2e" }) }));
@@ -69,9 +83,12 @@ test("Episódio 2 inteiro: a noite seguinte, a chegada, rondas e livro, a viagem
   // a portaria: as rondas (a página da ala) e o livro (as linhas antigas com o nome dela); dali, lembrar a noite 3
   await goTo(page, "o balcão", "balcao");
   await use(page, "rondas", "ler o livro de rondas");
+  await inClose(page, "KeyR");
   await expect(reader(page)).toContainText("trancado por dentro", { timeout: 30_000 });
   await closeReader(page);
+  await leaveClose(page);
   await use(page, "livro", "livro de hóspedes");
+  await inClose(page, "KeyE");
   await expect(reader(page)).toContainText("noite 3 · Lain · 12", { timeout: 30_000 });
   await reader(page).getByRole("button", { name: "lembrar a noite 3" }).click();
 
@@ -104,8 +121,10 @@ test("Episódio 2 inteiro: a noite seguinte, a chegada, rondas e livro, a viagem
   // pela sacada até o 12; o bilhete; o relógio; o apagão; o cartão
   await goTo(page, "o quarto 12", "quarto-12");
   await use(page, "bilhete-12", "ler o bilhete");
+  await inClose(page, "KeyR");
   await expect(reader(page)).toContainText("Não deixe o relógio voltar.", { timeout: 30_000 });
   await closeReader(page);
+  await leaveClose(page);
   await goTo(page, "a cabeceira do 12", "cabeceira-12");
   await use(page, "relogio-12", "olhar o relógio");
   await expect(reader(page)).toContainText("noite 2 · 04:44", { timeout: 60_000 });

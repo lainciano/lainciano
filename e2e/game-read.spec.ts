@@ -20,6 +20,7 @@ type CriptaWindow = Window & {
   __cripta?: {
     place: string | null;
     interact: Interact | null;
+    focus: { open: boolean; moving: boolean } | null;
     aimAt(id: string): boolean;
     renderer: { frames: number; programs: number; memory: { geometries: number; textures: number } };
     handsState: { mode: string } | null;
@@ -69,11 +70,35 @@ async function aimAndWait(page: Page, id: string, text: string) {
   expect((await interact(page))?.aimedId).toBe(id);
 }
 
-/** Mira o bilhete (lugar da mesa) e aperta E: o leitor abre. */
+const closeOpen = (page: Page) => page.evaluate(() => (window as unknown as CriptaWindow).__cripta?.focus?.open ?? false);
+const closeSettled = (page: Page) =>
+  page.evaluate(() => {
+    const f = (window as unknown as CriptaWindow).__cripta?.focus;
+    return !!f && f.open && !f.moving;
+  });
+
+/**
+ * Leitura em close (06/12): o E leva a câmera ao papel (painel de foco) e o R abre o leitor já na versão em texto.
+ * `enterClose` é o E com o bilhete já mirado; `openText` é o R dentro do close.
+ */
+async function enterClose(page: Page) {
+  await page.keyboard.press("KeyE");
+  await expect.poll(() => closeSettled(page), { timeout: 30_000 }).toBe(true);
+}
+async function openText(page: Page) {
+  await page.keyboard.press("KeyR");
+  await expect(dialog(page)).toBeVisible({ timeout: 20_000 });
+}
+/** ⌫ sai do close e devolve o andar. */
+async function leaveClose(page: Page) {
+  await page.keyboard.press("Backspace");
+  await expect.poll(() => closeOpen(page), { timeout: 30_000 }).toBe(false);
+}
+/** Mira o bilhete (lugar da mesa), E (close) e R: o leitor abre no texto. */
 async function openNote(page: Page) {
   await aimAndWait(page, "bilhete", "ler o bilhete");
-  await page.keyboard.press("KeyE");
-  await expect(dialog(page)).toBeVisible({ timeout: 20_000 });
+  await enterClose(page);
+  await openText(page);
 }
 
 /** Simula o travamento do ponteiro (conta pedidos e solturas) antes da página carregar. */
@@ -121,17 +146,17 @@ async function paperStats(canvas: Locator) {
 
 test.describe("leitor em dois níveis", () => {
   test.skip(({ isMobile }) => isMobile, "leitor e legendas com teclado e mouse: desktop");
-  test("E no bilhete abre o leitor: nome acessível, papel pintado (nível 1), R mostra o texto limpo (nível 2), E fecha", async ({ page }, testInfo) => {
+  test("E no bilhete leva ao close e R abre o leitor no texto: nome acessível, R mostra o papel pintado e volta, E fecha o leitor, ⌫ sai do close", async ({ page }, testInfo) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await openAt(page, testInfo, "mesa");
     await openNote(page);
 
-    // é um painel na pilha: modo de leitura, lanterna guardada, sem aviso nem mira
+    // dois painéis na pilha (o close e o leitor por cima): modo de leitura, lanterna guardada, sem aviso nem mira
     let s = await interact(page);
     expect(s?.mode).toBe("read");
-    expect(s?.panels).toBe(1);
-    expect(s?.reader).toEqual({ open: true, id: "bilhete", clean: false, returnTo: null });
+    expect(s?.panels).toBe(2);
+    expect(s?.reader).toEqual({ open: true, id: "bilhete", clean: true, returnTo: null });
     await expect.poll(() => hands(page), { timeout: 20_000 }).toBe("holstered");
     await expect(prompt(page)).toBeEmpty();
     await expect(page.locator("[data-game-reticle]")).toHaveCount(0);
@@ -141,8 +166,22 @@ test.describe("leitor em dois níveis", () => {
     await expect(dialog(page)).toHaveAccessibleName("bilhete");
     await expect(dialog(page)).toHaveAccessibleDescription(new RegExp(NOTE_TEXT));
 
-    // nível 1: a imagem do documento, pintada em código (papel, tinta, tons); o texto limpo ainda não aparece
+    // abre no texto limpo, com o texto do bilhete; o papel fica escondido
     const paper = page.locator("[data-reader-paper]");
+    const clean = page.locator("[data-reader-clean]");
+    await expect(clean).toBeVisible();
+    await expect(clean).toContainText(NOTE_TEXT);
+    await expect(clean).toContainText("Se você acordou aqui, ainda dá tempo.");
+    await expect(paper).toBeHidden();
+
+    // rótulos: R / E, nunca Esc
+    await expect(dialog(page).locator("kbd")).toHaveText(["R", "E"]);
+    await expect(dialog(page)).not.toContainText(/esc/i);
+    await expect(page.locator("[data-reader-toggle]")).toContainText("ver o papel");
+    await expect(page.locator("[data-reader-close]")).toContainText("fechar");
+
+    // R: a imagem do documento, pintada em código (papel, tinta, tons); o texto limpo some
+    await page.keyboard.press("KeyR");
     await expect(paper).toBeVisible();
     await expect(paper).toHaveAttribute("data-ready", "", { timeout: 20_000 });
     const stats = await paperStats(paper);
@@ -151,34 +190,26 @@ test.describe("leitor em dois níveis", () => {
     expect(stats.opaque, "o papel preenche a folha (bordas rasgadas deixam alguns cantos vazios)").toBeGreaterThan(0.85);
     expect(stats.ink, "há letra escrita").toBeGreaterThan(1500);
     expect(stats.colors, "papel com manchas e pontilhado, não uma cor lisa").toBeGreaterThan(40);
-    await expect(page.locator("[data-reader-clean]")).toBeHidden();
-
-    // rótulos: R ler / E fechar, nunca Esc
-    await expect(dialog(page).locator("kbd")).toHaveText(["R", "E"]);
-    await expect(dialog(page)).not.toContainText(/esc/i);
+    await expect(clean).toBeHidden();
     await expect(page.locator("[data-reader-toggle]")).toContainText("ler");
-    await expect(page.locator("[data-reader-close]")).toContainText("fechar");
-
-    // R: texto limpo, com o texto do bilhete; o papel some
+    expect((await interact(page))?.reader.clean).toBe(false);
+    // R de novo volta ao texto; e outra vez ao papel (o canvas não é repintado: segue com a tinta)
     await page.keyboard.press("KeyR");
-    const clean = page.locator("[data-reader-clean]");
     await expect(clean).toBeVisible();
-    await expect(clean).toContainText(NOTE_TEXT);
-    await expect(clean).toContainText("Se você acordou aqui, ainda dá tempo.");
     await expect(paper).toBeHidden();
-    await expect(page.locator("[data-reader-toggle]")).toContainText("ver o papel");
     expect((await interact(page))?.reader.clean).toBe(true);
-    await expect(clean).toBeFocused();
-    // R de novo volta ao papel (o canvas não é repintado: segue com a tinta)
     await page.keyboard.press("KeyR");
     await expect(paper).toBeVisible();
-    await expect(clean).toBeHidden();
     expect((await paperStats(paper)).ink).toBe(stats.ink);
-    await expect(page.locator("[data-reader-toggle]")).toBeFocused();
 
-    // E fecha: pilha vazia, andando de novo, lanterna de volta, foco na casca, aviso do bilhete de volta
+    // E fecha o leitor e o close continua por baixo; ⌫ sai dele: pilha vazia, andando, lanterna de volta, foco na casca
     await page.keyboard.press("KeyE");
     await expect(dialog(page)).toHaveCount(0);
+    s = await interact(page);
+    expect(s?.mode).toBe("focus");
+    expect(s?.panels).toBe(1);
+    expect(s?.reader.open).toBe(false);
+    await leaveClose(page);
     s = await interact(page);
     expect(s?.mode).toBe("walk");
     expect(s?.panels).toBe(0);
@@ -193,18 +224,20 @@ test.describe("leitor em dois níveis", () => {
     await openAt(page, testInfo, "mesa");
     await aimAndWait(page, "bilhete", "ler o bilhete");
     for (const how of ["Backspace", "right", "Escape", "button"] as const) {
-      await page.keyboard.press("KeyE");
-      await expect(dialog(page), `abre (${how})`).toBeVisible({ timeout: 20_000 });
+      await enterClose(page);
+      await openText(page);
       if (how === "button") {
         await page.locator("[data-reader-toggle]").click();
-        await expect(page.locator("[data-reader-clean]")).toBeVisible();
-        await page.locator("[data-reader-toggle]").click();
         await expect(page.locator("[data-reader-clean]")).toBeHidden();
+        await page.locator("[data-reader-toggle]").click();
+        await expect(page.locator("[data-reader-clean]")).toBeVisible();
       }
       if (how === "right") await page.mouse.click(400, 250, { button: "right" });
       else if (how === "button") await page.locator("[data-reader-close]").click();
       else await page.keyboard.press(how);
       await expect(dialog(page), `fecha (${how})`).toHaveCount(0);
+      expect((await interact(page))?.panels, `o close fica por baixo (${how})`).toBe(1);
+      await leaveClose(page);
       expect((await interact(page))?.panels).toBe(0);
       await expect(page.locator("[data-game-shell]")).toBeFocused();
       await expect(prompt(page)).toContainText("ler o bilhete", { timeout: 30_000 });
@@ -230,20 +263,21 @@ test.describe("leitor em dois níveis", () => {
       expect(await inside(), `Tab ${i + 1}`).toBe(true);
       seen.add(await which());
     }
-    expect([...seen].sort()).toEqual(["fechar", "ler"]);
+    // no texto limpo (como abre) o texto entra na volta do Tab (rolagem por teclado) e o foco continua preso
+    expect(seen).toEqual(new Set(["texto", "ler", "fechar"]));
     for (let i = 0; i < 4; i++) {
       await page.keyboard.press("Shift+Tab");
       expect(await inside(), `Shift+Tab ${i + 1}`).toBe(true);
     }
-    // no nível 2 o texto limpo entra na volta do Tab (rolagem por teclado) e o foco continua preso
+    // no papel só os dois botões
     await page.keyboard.press("KeyR");
     const order = new Set<string>();
     for (let i = 0; i < 5; i++) {
       await page.keyboard.press("Tab");
-      expect(await inside(), `nível 2, Tab ${i + 1}`).toBe(true);
+      expect(await inside(), `papel, Tab ${i + 1}`).toBe(true);
       order.add(await which());
     }
-    expect(order).toEqual(new Set(["texto", "ler", "fechar"]));
+    expect([...order].sort()).toEqual(["fechar", "ler"]);
 
     // inerte: o clique no lugar do botão de sair cai no diálogo, não no botão; o site e o HUD têm `inert`
     const exit = page.locator("[data-game-exit]");
@@ -256,13 +290,14 @@ test.describe("leitor em dois níveis", () => {
     expect(hit).toEqual({ inReader: true, isExit: false });
     expect(await page.evaluate(() => document.querySelector(".page-shell")?.hasAttribute("inert"))).toBe(true);
     expect(await page.evaluate(() => document.querySelector("header.hud")?.hasAttribute("inert"))).toBe(true);
-    // fechar devolve o foco à casca
+    // fechar o leitor e sair do close devolve o foco à casca
     await page.keyboard.press("KeyE");
     await expect(dialog(page)).toHaveCount(0);
+    await leaveClose(page);
     await expect(page.locator("[data-game-shell]")).toBeFocused();
   });
 
-  test("o mouse travado solta ao abrir e trava de novo ao esvaziar a pilha (E, ⌫, botão direito, botão); solto, continua solto", async ({ page }, testInfo) => {
+  test("o mouse travado solta no close e trava de novo ao esvaziar a pilha (leitor fechado por E, ⌫, botão direito, botão; depois ⌫); solto, continua solto", async ({ page }, testInfo) => {
     await fakePointerLock(page);
     await openAt(page, testInfo, "mesa");
     await page.mouse.click(400, 250);
@@ -270,14 +305,17 @@ test.describe("leitor em dois níveis", () => {
     await aimAndWait(page, "bilhete", "ler o bilhete");
     let requests = 1;
     for (const how of ["KeyE", "Backspace", "right", "button"] as const) {
-      await page.keyboard.press("KeyE");
-      await expect(dialog(page), `abre (${how})`).toBeVisible({ timeout: 20_000 });
+      await enterClose(page);
+      await expect.poll(() => lock(page), { message: `o close solta (${how})` }).toMatchObject({ locked: false });
+      await openText(page);
       await expect.poll(() => lock(page)).toMatchObject({ locked: false });
       await expect(page.locator("[data-game-paused]")).toHaveCount(0);
       if (how === "right") await page.mouse.click(400, 250, { button: "right" });
       else if (how === "button") await page.locator("[data-reader-close]").click();
       else await page.keyboard.press(how);
       await expect(dialog(page), `fecha (${how})`).toHaveCount(0);
+      expect(await lock(page), `com o close por baixo segue solto (${how})`).toMatchObject({ requests, locked: false });
+      await leaveClose(page);
       requests += 1;
       await expect.poll(() => lock(page), { message: `trava de novo (${how})` }).toMatchObject({ requests, locked: true });
       await expect(page.locator("[data-game-paused]")).toHaveCount(0);
@@ -291,6 +329,7 @@ test.describe("leitor em dois níveis", () => {
     await openNote(page);
     await page.keyboard.press("KeyE");
     await expect(dialog(page)).toHaveCount(0);
+    await leaveClose(page);
     await page.waitForTimeout(500);
     expect(await lock(page)).toMatchObject({ requests: 0, locked: false });
   });
@@ -299,6 +338,8 @@ test.describe("leitor em dois níveis", () => {
     await openAt(page, testInfo, "mesa");
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openNote(page);
+    await page.keyboard.press("KeyR");
+    await expect(page.locator("[data-reader-paper]")).toBeVisible();
     const css = await page.evaluate(() => {
       const d = document.querySelector<HTMLElement>("[data-game-reader]");
       const p = document.querySelector<HTMLElement>("[data-reader-paper]");
@@ -329,7 +370,7 @@ test.describe("leitor em dois níveis", () => {
     expect(await page.evaluate(() => document.querySelector(".page-shell")?.hasAttribute("inert"))).toBe(false);
   });
 
-  test("12 aberturas e fechamentos: todo canvas criado é zerado, nenhum fica no DOM e a GPU não ganha nada", async ({ page }, testInfo) => {
+  test("12 aberturas e fechamentos do leitor sobre o close: todo canvas criado é zerado, nenhum fica no DOM e a GPU não ganha nada", async ({ page }, testInfo) => {
     await page.addInitScript(() => {
       // registra todo <canvas> criado depois de `__made = []` (o do palco já nasceu e não entra)
       const w = window as unknown as CriptaWindow;
@@ -342,6 +383,8 @@ test.describe("leitor em dois níveis", () => {
     });
     await openAt(page, testInfo, "mesa");
     await aimAndWait(page, "bilhete", "ler o bilhete");
+    // o close fica aberto o teste inteiro (a folha pintada no objeto nasce uma vez, aqui, e é do mundo): o ciclo é só o leitor
+    await enterClose(page);
     const gpu = () => page.evaluate(() => {
       const r = (window as unknown as CriptaWindow).__cripta?.renderer;
       return { geometries: r?.memory.geometries ?? -1, textures: r?.memory.textures ?? -1, programs: r?.programs ?? -1 };
@@ -354,11 +397,10 @@ test.describe("leitor em dois níveis", () => {
       await page.evaluate(() => {
         (window as unknown as CriptaWindow).__made = [];
       });
-      await page.keyboard.press("KeyE");
-      await expect(dialog(page)).toBeVisible({ timeout: 20_000 });
-      await expect(page.locator("[data-reader-paper]")).toHaveAttribute("data-ready", "", { timeout: 20_000 });
-      // alterna os dois níveis no meio, a cada ciclo
+      await openText(page);
+      // alterna os dois níveis no meio, a cada ciclo (o papel só é pintado quando aparece)
       await page.keyboard.press("KeyR");
+      await expect(page.locator("[data-reader-paper]")).toHaveAttribute("data-ready", "", { timeout: 20_000 });
       await page.keyboard.press("KeyR");
       const open = await page.evaluate(() => (window as unknown as CriptaWindow).__made?.length ?? 0);
       expect(open, `ciclo ${i}: a pintura criou canvases (o teste enxerga)`).toBeGreaterThan(0);
@@ -367,7 +409,6 @@ test.describe("leitor em dois níveis", () => {
       kept = await page.evaluate(() => (window as unknown as CriptaWindow).__made?.map((c) => ({ w: c.width, h: c.height, connected: c.isConnected })) ?? []);
       for (const c of kept) expect(c, `ciclo ${i}: canvas do documento zerado e fora do DOM`).toEqual({ w: 0, h: 0, connected: false });
       expect(await canvases(), `ciclo ${i}: nenhum canvas sobrando no DOM`).toBe(baseCanvases);
-      await expect(prompt(page)).toContainText("ler o bilhete", { timeout: 30_000 });
       if (i === 1) settled = await gpu();
     }
     // o papel é <canvas> do DOM: nenhuma textura WebGL, geometria ou programa nasce por causa dele
@@ -421,7 +462,6 @@ test("texto limpo que transborda: a roda rola o leitor", async ({ page, isMobile
   test.skip(isMobile, "roda: desktop");
   await openAt(page, testInfo, "mesa");
   await openNote(page);
-  await page.keyboard.press("KeyR");
   const clean = page.locator("[data-reader-clean]");
   await expect(clean).toBeVisible();
   expect(await overflowClean(clean)).toBeGreaterThan(0);
@@ -518,22 +558,34 @@ test.describe("painéis por toque (R15)", () => {
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
   }
   const walking = (page: Page) => expect.poll(async () => (await interact(page))?.mode, { timeout: 30_000 }).toBe("walk");
+  /** Leitura em close por toque (06/12): tocar no bilhete leva ao close; tocar na página abre a versão em texto. */
+  async function tapNote(page: Page) {
+    await tapAimed(page, "bilhete");
+    await expect.poll(() => closeSettled(page), { timeout: 30_000 }).toBe(true);
+    const box = await page.locator("[data-game-stage]").boundingBox();
+    if (!box) throw new Error("sem palco");
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(dialog(page)).toBeVisible({ timeout: 20_000 });
+  }
+  /** O botão "fechar" do close devolve o andar. */
+  async function tapOutOfClose(page: Page) {
+    await page.locator("[data-game-focus-close]").tap();
+    await walking(page);
+  }
 
   test("leitor: botão fechar ≥ 48 px e arrasto para baixo a partir do topo", async ({ page }, testInfo) => {
     await openAt(page, testInfo, "mesa");
-    await tapAimed(page, "bilhete");
-    await expect(dialog(page)).toBeVisible({ timeout: 20_000 });
+    await tapNote(page);
     const close = page.locator("[data-reader-close]");
     expect(await bigEnough(page, close)).toBe(true);
     await close.tap();
     await expect(dialog(page)).toHaveCount(0);
-    await walking(page);
+    await tapOutOfClose(page);
 
-    await tapAimed(page, "bilhete");
-    await expect(dialog(page)).toBeVisible({ timeout: 20_000 });
+    await tapNote(page);
     await swipeDown(page, page.locator("[data-game-reader]"));
     await expect(dialog(page)).toHaveCount(0);
-    await walking(page);
+    await tapOutOfClose(page);
   });
 
   test("exame: botão ≥ 48 px, arrasto para baixo no cartão fecha e tocar fora do objeto não fecha", async ({ page }, testInfo) => {
@@ -563,9 +615,7 @@ test.describe("painéis por toque (R15)", () => {
   test("texto limpo deitado (844×390): rola no dedo; rolado, arrastar volta; no topo, fecha", async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 844, height: 390 });
     await openAt(page, testInfo, "mesa");
-    await tapAimed(page, "bilhete");
-    await expect(dialog(page)).toBeVisible({ timeout: 20_000 });
-    await page.locator("[data-reader-toggle]").tap();
+    await tapNote(page);
     const clean = page.locator("[data-reader-clean]");
     await expect(clean).toBeVisible({ timeout: 20_000 });
     // a abertura é animada: espera assentar antes de medir

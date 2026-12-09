@@ -42,6 +42,20 @@ async function use(page: Page, id: string, verb: string) {
   await page.keyboard.press("KeyE");
 }
 
+/**
+ * Leitura em close (06/12): o E do `use` leva a câmera ao papel; no close, `KeyR` abre a versão em texto e `KeyE` abre o
+ * papel que tem o que fazer (o livro de hóspedes). `leaveClose` é o ⌫ que devolve o andar.
+ */
+const closeState = (page: Page) => page.evaluate(() => (window as unknown as { __cripta?: { focus: { open: boolean; moving: boolean } | null } }).__cripta?.focus ?? null);
+async function inClose(page: Page, key: "KeyR" | "KeyE") {
+  await expect.poll(async () => { const f = await closeState(page); return !!f && f.open && !f.moving; }, { timeout: 60_000 }).toBe(true);
+  await page.keyboard.press(key);
+}
+async function leaveClose(page: Page) {
+  await page.keyboard.press("Backspace");
+  await expect.poll(async () => (await closeState(page))?.open ?? false, { timeout: 60_000 }).toBe(false);
+}
+
 async function goTo(page: Page, name: string, place: string) {
   await page.keyboard.press("KeyL");
   await page.locator("[data-game-places]").getByRole("button", { name, exact: true }).click();
@@ -121,10 +135,12 @@ test("dedução 1 (E4): as rondas da noite 2 têm a página da ala; os três ma�
   await page.goto("/?jogo=1&debug=1");
   await ready(page, "hotel", "balcao");
   await use(page, "rondas", "ler o livro de rondas");
+  await inClose(page, "KeyR");
   const reader = page.locator("[data-game-reader]");
   await expect(reader).toContainText("trancado por dentro", { timeout: 30_000 });
   await page.keyboard.press("KeyE");
   await expect(reader).toHaveCount(0, { timeout: 20_000 });
+  await leaveClose(page);
   expect((await flags(page))["ep2:rondas"]).toBe(true);
 
   // a ala (debug): os maços de quarto em quarto
@@ -145,6 +161,7 @@ test("a viagem (E5) e o 12 (E6): lembrar a noite 3 no livro; lá, destravar a ja
   await page.goto("/?jogo=1&debug=1");
   await ready(page, "hotel", "balcao");
   await use(page, "livro", "livro de hóspedes");
+  await inClose(page, "KeyE");
   const reader = page.locator("[data-game-reader]");
   await expect(reader).toContainText("noite 3", { timeout: 30_000 });
   await reader.getByRole("button", { name: "lembrar a noite 3" }).click();
@@ -171,9 +188,11 @@ test("a viagem (E5) e o 12 (E6): lembrar a noite 3 no livro; lá, destravar a ja
   await ready(page, "ala", "saguao-entrada");
   await goTo(page, "o quarto 12", "quarto-12");
   await use(page, "bilhete-12", "ler o bilhete");
+  await inClose(page, "KeyR");
   await expect(reader).toContainText("Não deixe o relógio voltar.", { timeout: 30_000 });
   await page.keyboard.press("KeyE");
   await expect(reader).toHaveCount(0, { timeout: 20_000 });
+  await leaveClose(page);
   await goTo(page, "a cabeceira do 12", "cabeceira-12");
   await use(page, "relogio-12", "olhar o relógio");
   await expect(page.locator("[data-game-line]")).toContainText("04:4", { timeout: 30_000 });

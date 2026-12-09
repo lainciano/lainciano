@@ -380,7 +380,7 @@ test.describe("celular de 2005", () => {
     expect((await interact(page))?.panels).toBe(0);
   });
 
-  test("o pincel do papel não chega (rede): o leitor abre mesmo assim, no texto limpo, com a dica; E fecha e o mouse trava de novo", async ({ page }, testInfo) => {
+  test("o pincel do papel não chega (rede): o leitor abre mesmo assim, no texto limpo, com a dica; E fecha, ⌫ sai do close e o mouse trava de novo", async ({ page }, testInfo) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await fakePointerLock(page);
@@ -402,17 +402,25 @@ test.describe("celular de 2005", () => {
     await expect.poll(() => lock(page)).toMatchObject({ requests: 1, locked: true });
     expect(await page.evaluate(() => (window as unknown as { __cripta: { aimAt(id: string): boolean } }).__cripta.aimAt("bilhete"))).toBe(true);
     await expect(page.locator("[data-game-prompt]")).toContainText("ler o bilhete", { timeout: 30_000 });
+    // leitura em close (06/12): E leva ao bilhete, R abre o leitor no texto; R de novo pede o papel, que não chega
+    const closeOpen = () => page.evaluate(() => (window as unknown as { __cripta?: { focus: { open: boolean; moving: boolean } | null } }).__cripta?.focus ?? null);
     await page.keyboard.press("KeyE");
+    await expect.poll(async () => { const f = await closeOpen(); return !!f && f.open && !f.moving; }, { timeout: 30_000 }).toBe(true);
+    await page.keyboard.press("KeyR");
     const reader = page.getByRole("dialog", { name: "bilhete" });
     await expect(reader).toBeVisible({ timeout: 20_000 });
+    await page.keyboard.press("KeyR");
+    await expect(page.locator("[data-game-subtitles]")).toContainText("o papel não abriu", { timeout: 20_000 });
     await expect(page.locator("[data-reader-clean]")).toBeVisible({ timeout: 20_000 });
     await expect(page.locator("[data-reader-clean]")).toContainText("na prateleira de cima");
     await expect(page.locator("[data-reader-paper]")).toBeHidden();
-    await expect(page.locator("[data-game-subtitles]")).toContainText("o papel não abriu", { timeout: 20_000 });
     expect(paperRequests).toBeGreaterThan(0);
-    expect(await interact(page)).toMatchObject({ mode: "read", panels: 1 });
+    expect(await interact(page)).toMatchObject({ mode: "read", panels: 2 });
     await page.keyboard.press("KeyE");
     await expect(reader).toHaveCount(0);
+    expect(await interact(page)).toMatchObject({ mode: "focus", panels: 1 });
+    await page.keyboard.press("Backspace");
+    await expect.poll(async () => (await closeOpen())?.open ?? false, { timeout: 30_000 }).toBe(false);
     expect(await interact(page)).toMatchObject({ mode: "walk", panels: 0 });
     await expect.poll(() => lock(page)).toMatchObject({ requests: 2, locked: true });
     expect(errors).toEqual([]);
