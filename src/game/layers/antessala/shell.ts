@@ -288,12 +288,14 @@ export function buildWindow(m: Maker, mats: ShellMaterials, light: WindowLight):
 
   // lá fora: a névoa que passa (alfa, desliza) e o lago ao fundo (sem a névoa da cena: é o céu)
   const mistTex = m.tex(`nevoa-${light}`, tx.drawMist(light), 256);
-  const mist = kit.basic({ map: mistTex, transparent: true, depthWrite: false, fog: false });
+  // o lá fora é material apagado (sem luz): ×0,3 como o pátio da prova (`scene.js:194`) para ficar abaixo do limiar do bloom
+  const OUTSIDE = 0.3;
+  const mist = kit.basic({ map: mistTex, color: new T.Color(OUTSIDE, OUTSIDE, OUTSIDE), transparent: true, depthWrite: false, fog: false });
   // névoa e vale perto da janela e do tamanho do que ela enquadra: vistos da varanda (aberta, T2) não aparecem pelo lado
   const mistPlane = m.mesh(new T.PlaneGeometry(2.4, 2.2), mist, root, -0.6, 1.6, 0, { ry: Math.PI / 2, cast: false, recv: false });
   mistPlane.renderOrder = 1;
   mistPlane.name = "nevoa";
-  const lake = kit.basic({ map: m.tex(`lago-${light}`, tx.drawLake(light), 256), fog: false });
+  const lake = kit.basic({ map: m.tex(`lago-${light}`, tx.drawLake(light), 256), color: new T.Color(OUTSIDE, OUTSIDE, OUTSIDE), fog: false });
   m.mesh(new T.PlaneGeometry(3.6, 2.6), lake, root, -1.25, 1.8, 0, { ry: Math.PI / 2, cast: false, recv: false }).name = "lago";
   return { root, mist: mistTex };
 }
