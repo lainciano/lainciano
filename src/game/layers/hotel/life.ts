@@ -133,7 +133,7 @@ export function createHotelLife(T: typeof THREE, anchors: LifeAnchors, outside: 
   const root = new T.Group();
   root.name = "vida-portaria";
   const glass = createGlassRain(T, windowQuads(T));
-  const rain = createRainFall(T, rainField(RAIN_REGIONS, RAIN_COVER, 1717, 3200), { top: TOP, bottom: BOTTOM, color: [0.16, 0.2, 0.27] });
+  const rain = createRainFall(T, rainField(RAIN_REGIONS, RAIN_COVER, 1717, 3200), { top: TOP, bottom: BOTTOM, color: [0.3, 0.36, 0.46] });
   const steam = createSteam(T, LIFE_MAX.steam);
   const dust = createDust(T, [LAMP.x, LAMP.bulbY - 0.04, LAMP.z], LIFE_MAX.dust, { top: 0.12, spread: 0.65, length: 1.4 });
   root.add(glass.mesh, rain.mesh, steam.points, dust.points);

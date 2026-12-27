@@ -63,10 +63,13 @@ void main() {
     glint += on * smoothstep(.04, .0, length(d - vec2(-.035, .055)));
   }
   float still = uQ > .5 ? smoothstep(.8, .95, n(uv * vec2(80., 96.))) : 0.;
-  float a = clamp(head * .55 + trail * .2 + still * .35 + rim * .35, 0., 1.) * uWet;
-  vec3 c = mix(vec3(.006, .009, .015), vec3(.05, .07, .11), clamp(lower * 1.6 + trail * .4 + still * .3, 0., 1.));
-  if (uQ > 1.5) c += uRoom * glint * 1.8;
-  else c += uRoom * glint * .9;
+  // contra o lá fora claro a gota se lê pela lente: borda escura, o lábio de baixo claro (o céu invertido), o alto
+  // com o brilho da sala; o rastro e as gotinhas paradas só escurecem um pouco o vidro molhado
+  float a = clamp(head * .8 + trail * .38 + still * .45 + rim * .55, 0., 1.) * uWet;
+  vec3 c = vec3(.035, .045, .06);
+  c = mix(c, vec3(.13, .16, .21), clamp(lower * 1.5, 0., 1.));
+  c = mix(c, vec3(.004, .005, .008), clamp(rim, 0., 1.) * .8);
+  c += uRoom * glint * (uQ > 1.5 ? 2.2 : 1.1);
   c += vec3(.55, .68, .95) * uFlash * (head + trail * .5 + still) * 1.4;
   a = max(a, clamp(glint * uWet * (uQ > .5 ? .9 : .5), 0., 1.));
   gl_FragColor = vec4(c, a);
