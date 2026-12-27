@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { MaterialKit } from "../render/materials";
 import { decodeHand, encodeHand } from "./handBake";
@@ -52,5 +52,24 @@ describe("mão assada", () => {
       new URL("./handMesh.data.ts", import.meta.url),
       `import type { BakedHand } from "./handBake";\n\n/** Gerado por \`pnpm game:hands\` (não editar à mão). */\nexport const BAKED_HANDS: Record<string, BakedHand> = {\n${body}\n};\n`,
     );
+  });
+
+  // `CRIPTA_EXPORTAR_MAOS=<pasta>`: malha, pesos e ossos da pose de ligação para o Blender (scripts/blender)
+  const target = process.env.CRIPTA_EXPORTAR_MAOS;
+  it.skipIf(!target)("exporta as mãos para o Blender", { timeout: 600_000 }, () => {
+    bakeMode.live = true;
+    createHands(THREE, kit(), new THREE.PerspectiveCamera(), new THREE.Scene(), { seed: 1, reduced: false, still: false, flashOn: true }).dispose();
+    bakeMode.live = false;
+    mkdirSync(target as string, { recursive: true });
+    for (const [name, baked] of Object.entries(bakeMode.out)) {
+      const h = decodeHand(baked);
+      const { parent, ...spec } = bakeMode.specs[name];
+      const segs = [...spec.digits.flatMap((d) => d.segs), ...spec.limbs];
+      const parents = Object.fromEntries([...new Set(segs.map((s) => s.bone))].map((b) => [b, parent(b)]));
+      const list = (a: ArrayLike<number>) => Array.from(a);
+      const mesh = { positions: list(h.positions), normals: list(h.normals), colors: list(h.colors), skin: list(h.skin), nail: list(h.nail), skinIndex: list(h.skinIndex), skinWeight: list(h.skinWeight), indices: list(h.indices), classes: [...h.classes] };
+      writeFileSync(`${target}/${name}.json`, JSON.stringify({ key: baked.key, spec, parents, mesh }));
+      expect(h.indices.length).toBe(baked.indices);
+    }
   });
 });

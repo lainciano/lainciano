@@ -30,10 +30,11 @@ export const HAND_CELL = 0.0011;
 export const HAND_TRIANGLES = 20000;
 
 /** Esculpe ao vivo mesmo com dado assado (o `pnpm game:hands` liga isto para gerar o arquivo). */
-export const bakeMode = { live: false, out: {} as Record<string, BakedHand> };
+export const bakeMode = { live: false, out: {} as Record<string, BakedHand>, specs: {} as Record<string, HandSpec> };
 
 function toGeometry(T: typeof THREE, spec: HandSpec, name: string, frame: HandFrame): SculptResult {
   const key = specKey(spec);
+  if (bakeMode.live) bakeMode.specs[name] = spec;
   const baked = BAKED_HANDS[name];
   let s;
   if (!bakeMode.live && baked?.key === key) s = decodeHand(baked);
