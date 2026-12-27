@@ -3,7 +3,9 @@ import { protoColor, type MaterialKit } from "../render/materials";
 import { chamferBox } from "../render/shapes";
 import { createHandsAnim, MAX_PRESSES, type HandsInput, type HandsPose, type IdleKind, type PhoneState } from "./handsAnim";
 import { createSkinBuilder, mergePieces, pieceMatrix, WHOLE_UV, type MergePiece, type PieceOptions, type SkinSelection, type UvRect } from "./handSkin";
-import { ATLAS, drawSleeveAtlas, drawTorchAtlas, SKIN_TILES, sleeveGeo, SLEEVE_TILES, TORCH_TILES } from "./handsParts";
+import { ATLAS, drawTorchAtlas, SKIN_TILES, TORCH_TILES } from "./handsParts";
+import { sleeveSurface, type SleeveSpec } from "./handSleeve";
+import { createClothMaterial } from "./clothMaterial";
 import { solveGrip } from "./handGrip";
 import { CLS_FINGER, CLS_THUMB, sculptRig, sculptRight } from "./handRig";
 import { createSkinMaterial } from "./skinMaterial";
@@ -41,7 +43,14 @@ export type HandsUpdate = {
   /** Fator da lanterna de perto (0..1, `flashNear.ts`): 1 longe de tudo. */
   near?: number;
 };
-export type StudioView = { hand: "right" | "left" | "phone" | "grip"; angle: "front" | "left" | "right" | "top" | "back"; lid?: number };
+export type StudioView = {
+  hand: "right" | "left" | "phone" | "grip";
+  angle: "front" | "left" | "right" | "top" | "back";
+  lid?: number;
+  /** Fotos de perto (M4): distância da mão ao olho (padrão 0,3 m) e desvio do centro no quadro (m). */
+  dist?: number;
+  shift?: [number, number];
+};
 
 export type HandsRig = {
   grip: THREE.Group;
@@ -156,6 +165,21 @@ const GRIP_TILT = { pitch: 0.28, yaw: 0.42 } as const;
 /** Escala das mãos no quadro (a silhueta precisa ler no canto sem tapar a cena). */
 const HAND_SCALE = 1.12;
 
+/** Mangas (M4): a direita no osso do pulso, a esquerda na mão; costuras por baixo do antebraço, sementes diferentes. */
+const SLEEVE_RIGHT: SleeveSpec = { lining: 0.0335, hem: 0.0042, liningDepth: 0.022, cuff: [0.0388, 0.0405], cuffLen: 0.037, endR: 0.05, len: 0.34, oval: 1.05, seam: -Math.PI / 2, seed: 3, around: 72 };
+const SLEEVE_LEFT: SleeveSpec = { ...SLEEVE_RIGHT, len: 0.36, seed: 7.3, seam: -Math.PI / 2 - 0.3 };
+
+function sleeveGeometry(T: typeof THREE, spec: SleeveSpec): THREE.BufferGeometry {
+  const m = sleeveSurface(spec);
+  const geo = new T.BufferGeometry();
+  geo.setAttribute("position", new T.BufferAttribute(m.positions, 3));
+  geo.setAttribute("normal", new T.BufferAttribute(m.normals, 3));
+  geo.setAttribute("uv", new T.BufferAttribute(m.uvs, 2));
+  geo.setAttribute("aCloth", new T.BufferAttribute(m.cloth, 3));
+  geo.setIndex(new T.BufferAttribute(m.indices, 1));
+  return geo;
+}
+
 /** Índices dos materiais das mãos e da lanterna. */
 const SKIN = 0;
 const SLEEVE = 1;
@@ -175,7 +199,9 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
   // pele um pouco mais clara e com um leve brilho próprio: a silhueta lê contra o fundo escuro. Pele, dorso e unha
   // dividem um atlas (um material, uma chamada de desenho); o mesmo para a manga e o punho e para o corpo da lanterna.
   // dois lados: por dentro da manga se vê o forro escuro, não o fundo da cena
-  const sleeve = kit.phong({ map: kit.texture("jogador:manga", drawSleeveAtlas, ATLAS), shininess: 4, emissive: 0x050505, side: 2 });
+  const skinMat = createSkinMaterial(T, kit);
+  // manga (M4): lã com dobras de verdade, bainha com espessura e pespontos, no shader do tecido (sem textura)
+  const sleeve = createClothMaterial(T, kit, skinMat.uniforms);
   const torchBody = kit.phong({ map: kit.texture("jogador:lanterna", drawTorchAtlas, ATLAS), shininess: 45, specular: 0x202024 });
   // alumínio anodizado: metal de verdade (reflete o ambiente), não plástico fosco
   if ((torchBody as unknown as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
@@ -345,12 +371,7 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
   wrist.position.copy(vec(gripSol.wrist));
   wrist.lookAt(vec(gripSol.wrist).add(vec(gripSol.forearm)));
   handR.add(wrist);
-  const sleevePiece = (rect: UvRect) => ({ material: SLEEVE, rect });
-  /**
-   * Boca da manga, do pulso até dentro do punho: o tubo aberto deixava ver o fundo por dentro (achado da B2). A borda
-   * larga entra no punho em vez de encostar na dele: duas bordas coincidentes abrem fresta com o tremor PSX.
-   */
-  const sleeveMouth = (rWrist: number, rCuff: number, depth: number) => new T.CylinderGeometry(rCuff, rWrist, depth, 48, 2, true);
+  const sleevePiece = () => ({ material: SLEEVE, rect: WHOLE_UV });
   // a mão inteira (palma, dedos, polegar e pulso) é uma malha esculpida só, na pose de ligação da pegada
   placeThumb(0);
   const rightSculpt = sculptRight(T, {
@@ -364,9 +385,7 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
     carve: TORCH.r + 0.0007,
   });
   const rightPiece = skinR.piece(rightSculpt.geometry, handR, { ...skinPiece(), skin: rightSculpt.skin });
-  skinR.piece(sleeveMouth(0.029, 0.04, 0.0135), wrist, { ...sleevePiece(SLEEVE_TILES.cuff), at: [0, 0, 0.0255], rot: [along, 0, 0] });
-  skinR.piece(new T.CylinderGeometry(0.0395, 0.041, 0.034, 48, 3, true), wrist, { ...sleevePiece(SLEEVE_TILES.cuff), at: [0, 0, 0.045], rot: [along, 0, 0] });
-  skinR.piece(sleeveGeo(T, 0.0385, 0.05, 0.32), wrist, { ...sleevePiece(SLEEVE_TILES.sleeve), at: [0, 0, 0.2], rot: [along, 0, 0] });
+  skinR.piece(sleeveGeometry(T, SLEEVE_RIGHT), wrist, { ...sleevePiece(), at: [0, 0, 0.021] });
 
   /* ------------------------------------------------ mão esquerda (livre, relaxada) */
   const left = new T.Group();
@@ -375,9 +394,7 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
   camera.add(left);
   const skinL = createSkinBuilder(T);
   const handL = skinL.bone(left);
-  skinL.piece(sleeveGeo(T, 0.0385, 0.05, 0.34), handL, { ...sleevePiece(SLEEVE_TILES.sleeve), at: [0, -0.004, 0.21], rot: [along, 0, 0] });
-  skinL.piece(new T.CylinderGeometry(0.0395, 0.041, 0.035, 48, 3, true), handL, { ...sleevePiece(SLEEVE_TILES.cuff), at: [0, -0.004, 0.035], rot: [along, 0, 0] });
-  skinL.piece(sleeveMouth(0.029, 0.04, 0.0135), handL, { ...sleevePiece(SLEEVE_TILES.cuff), at: [0, -0.004, 0.01725], rot: [along, 0, 0] });
+  skinL.piece(sleeveGeometry(T, SLEEVE_LEFT), handL, { ...sleevePiece(), at: [0, -0.004, 0.011] });
   const leftTips: THREE.Object3D[] = [];
   const leftChains: THREE.Bone[][] = [];
   for (let i = 0; i < 4; i++) {
@@ -412,7 +429,7 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
   const lTip = skinL.bone(handL);
   const lNail = skinL.bone(handL);
   // funde as peças com os ossos ainda na pose de ligação (a 1ª pose vem no fim da montagem)
-  const rightSkinMat = createSkinMaterial(T, kit);
+  const rightSkinMat = skinMat;
   const rightSkin = skinR.build(right, [rightSkinMat.material, sleeve], "mao-direita-malha");
   g(rightSkin.mesh.geometry);
   meshes.push(rightSkin.mesh);
@@ -680,7 +697,7 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
       } else {
         const [rx, ry] = STUDIO_ROT[studio.angle];
         const g2 = studio.hand === "right" ? right : left;
-        g2.position.set(0, -0.02, -0.3);
+        g2.position.set(studio.shift?.[0] ?? 0, -0.02 + (studio.shift?.[1] ?? 0), -(studio.dist ?? 0.3));
         g2.rotation.set(rx, ry, 0, "YXZ");
         g2.visible = true;
         (studio.hand === "right" ? left : right).visible = false;
@@ -841,6 +858,7 @@ export function createHands(three: typeof THREE, kit: MaterialKit, camera: THREE
       body.removeFromParent();
       flash.dispose();
       rightSkinMat.material.dispose();
+      sleeve.dispose();
       rightSkin.mesh.skeleton.dispose();
       leftSkin.mesh.skeleton.dispose();
       phoneModel?.dispose();

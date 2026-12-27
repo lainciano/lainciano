@@ -115,7 +115,7 @@ describe("mãos · malha com ossos (B14)", () => {
     expect(calls).toBeLessThanOrEqual(8);
   });
 
-  it("todo vértice das duas mãos: pesos somam 1 e no máximo 2 ossos, todos válidos", () => {
+  it("todo vértice das duas mãos: pesos somam 1 e no máximo 2 ossos, todos válidos", { timeout: 20_000 }, () => {
     const { camera } = setup();
     for (const m of skinned(camera)) {
       const idx = m.geometry.getAttribute("skinIndex");

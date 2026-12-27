@@ -48,6 +48,9 @@ const EXTRA = [
   ["color", 3, 1],
   ["aSkin", 2, 1],
   ["aNail", 2, -9],
+  ["aJoint", 4, 0],
+  ["aPalm", 4, 0],
+  ["aCloth", 3, 0],
 ] as const;
 
 /** Onde cada peça foi parar no buffer de vértices. */

@@ -3,6 +3,7 @@ import { decodeHand, encodeHand, specKey, type BakedHand } from "./handBake";
 import { BAKED_HANDS } from "./handMesh.data";
 import { sculptHand, type Blob, type Digit, type HandSpec, type Ridge, type Seg } from "./handSculpt";
 import { v3, type Vec3 } from "./sculpt";
+import { skinDetail, type HandFrame } from "./skinDetail";
 
 /**
  * Da hierarquia de ossos da mão para a escultura (F4): lê a pose de ligação (dedos dobrados na pegada, polegar no
@@ -31,7 +32,7 @@ export const HAND_TRIANGLES = 20000;
 /** Esculpe ao vivo mesmo com dado assado (o `pnpm game:hands` liga isto para gerar o arquivo). */
 export const bakeMode = { live: false, out: {} as Record<string, BakedHand> };
 
-function toGeometry(T: typeof THREE, spec: HandSpec, name: string): SculptResult {
+function toGeometry(T: typeof THREE, spec: HandSpec, name: string, frame: HandFrame): SculptResult {
   const key = specKey(spec);
   const baked = BAKED_HANDS[name];
   let s;
@@ -49,6 +50,10 @@ function toGeometry(T: typeof THREE, spec: HandSpec, name: string): SculptResult
   g.setAttribute("aSkin", new T.BufferAttribute(s.skin, 2));
   g.setAttribute("aNail", new T.BufferAttribute(s.nail, 2));
   g.setIndex(new T.BufferAttribute(s.indices, 1));
+  // detalhe fino (M4): rugas das juntas, vincos, linhas da palma e veias, desenhados pelo shader da pele
+  const d = skinDetail(s.positions, s.normals, spec.digits, frame);
+  g.setAttribute("aJoint", new T.BufferAttribute(d.joint, 4));
+  g.setAttribute("aPalm", new T.BufferAttribute(d.palm, 4));
   return { geometry: g, skin: { index: s.skinIndex, weight: s.skinWeight }, classes: s.classes, triangles: s.indices.length / 3 };
 }
 
@@ -192,5 +197,5 @@ export function sculptRig(T: typeof THREE, r: RightRig, name: string): SculptRes
     triangles: r.triangles ?? HAND_TRIANGLES,
     seed: 11,
   };
-  return toGeometry(T, spec, name);
+  return toGeometry(T, spec, name, { o: H.o, x: H.x, y: H.y, z: H.z, back });
 }
