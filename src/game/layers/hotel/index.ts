@@ -28,6 +28,8 @@ import { HOTEL_FLOOR } from "./floor";
 
 
 export const HOTEL_LIGHT_URL = "/game/hotel/sala.light.bin";
+/** Lightmap por texel da casca da portaria (A2; gzip, `pnpm game:bake hotel`). */
+export const HOTEL_LIGHTMAP_URL = "/game/hotel/sala.lightmap.bin";
 const yieldFrame = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 export const hotelLayer: Layer = {
@@ -45,7 +47,13 @@ export const hotelLayer: Layer = {
     };
     const scene = await buildHotelScene(maker, root, step);
     scene.finish();
-    const light = await lightUpRoom(ctx.three, ctx.hd, root, own, signal, { prefix: "hotel", url: HOTEL_LIGHT_URL, spec: ANTESSALA_LIGHT });
+    const light = await lightUpRoom(ctx.three, ctx.hd, root, own, signal, {
+      prefix: "hotel",
+      url: HOTEL_LIGHT_URL,
+      spec: ANTESSALA_LIGHT,
+      // só a casca da portaria (o lote dela); a copa e a varanda seguem por vértice
+      lightmap: { url: HOTEL_LIGHTMAP_URL, accept: (mesh) => mesh.name.startsWith("hotel:lote:portaria:") },
+    });
     // o fogareiro da copa só acende com o café (T5)
     ctx.hd.light.uGroupS.value.z = 0;
     // a copa vista da portaria estourava (lâmpada nua forte demais para a sala sem material): mais baixa, como luz de fundo

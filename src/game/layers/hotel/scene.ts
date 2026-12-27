@@ -78,6 +78,8 @@ export async function buildHotelScene(m: Maker, root: THREE.Group, step: () => P
     // quatro placas com tom um pouco diferente (como placas reais); manter quatro materiais mantém o lote e o assado
     const tones = [0xffffff, 0xf3efe6, 0xfaf6ee, 0xece8df];
     const tiles = tones.map((color) => hd.pbr("granilite", granilite, { normalScale: 0.6, color }));
+    // a casca da portaria recebe o lightmap por texel (A2): a marca diz a ilha do atlas
+    for (const t of tiles) t.userData.lightmap = "piso";
     floor.mesh.material = Array.isArray(floor.mesh.material) ? floor.mesh.material.map((_, i) => tiles[i % tiles.length]) : tiles[0];
   }
   batch.add(floor.mesh);
@@ -87,11 +89,15 @@ export async function buildHotelScene(m: Maker, root: THREE.Group, step: () => P
       const width = id === "norte" || id === "sul" ? ANTESSALA_ROOM.width : ANTESSALA_ROOM.depth;
       const seed = { norte: 11, sul: 12, oeste: 13, leste: 14 }[id] ?? 15;
       wall.material = hd.pbr(`parede-${id}`, () => pbrWall(seed, width), { normalScale: 0.5 });
+      (wall.material as THREE.Material).userData.lightmap = `parede-${id}`;
     }
     batch.add(wall);
   }
   const ceil = buildCeiling(m, root, ANTESSALA_ROOM);
-  if (typeof hd.pbr === "function") ceil.material = hd.pbr("teto-hotel", pbrCeiling, { normalScale: 0.5 });
+  if (typeof hd.pbr === "function") {
+    ceil.material = hd.pbr("teto-hotel", pbrCeiling, { normalScale: 0.5 });
+    (ceil.material as THREE.Material).userData.lightmap = "teto";
+  }
   batch.add(ceil);
   for (const piece of buildSkirting(m, root, ANTESSALA_ROOM)) batch.add(piece);
   await step();

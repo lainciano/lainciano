@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { ANCHORS, createLightUniforms, createSurface, patchShader } from "./surface";
+import { ANCHORS, attachPatch, createLightUniforms, createSurface, patchShader } from "./surface";
 
 const physical = () => ({ vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader });
 const count = (s: string, sub: string) => s.split(sub).length - 1;
@@ -38,6 +38,42 @@ describe("remendo", () => {
     expect(s.vertexShader).not.toContain("attribute vec4 aLa");
     expect(s.fragmentShader).toContain("uUnbaked");
     expect(s.fragmentShader).not.toContain("vIrrA");
+  });
+});
+
+describe("remendo com lightmap (casca)", () => {
+  const light = createLightUniforms(THREE);
+  const lm = { uLmA: { value: new THREE.Texture() }, uLmB: { value: new THREE.Texture() }, uLmS: { value: new THREE.Texture() } };
+
+  it("a irradiância dos grupos sai das texturas pela UV2; a direção continua do vértice", () => {
+    const s = physical();
+    patchShader(s, true, true);
+    expect(s.vertexShader).toContain("attribute vec2 aLmUv");
+    expect(s.vertexShader).toContain("vLmUv = aLmUv");
+    expect(s.vertexShader).toContain("attribute vec2 aDa");
+    expect(s.fragmentShader).toContain("texture2D( uLmA, vLmUv )");
+    expect(s.fragmentShader).toContain("texture2D( uLmS, vLmUv )");
+    // os blocos de difuso e brilho leem a mesma irradiância (a do texel)
+    expect(s.fragmentShader).not.toMatch(/vIrrA \* uGroupA/);
+    expect(s.fragmentShader).toContain("cIrrA * uGroupA");
+  });
+
+  it("sem lightmap, a irradiância é a do vértice", () => {
+    const s = physical();
+    patchShader(s, true);
+    expect(s.vertexShader).not.toContain("aLmUv");
+    expect(s.fragmentShader).toContain("vec3 cIrrA = vIrrA;");
+  });
+
+  it("attachPatch com lightmap: uniformes das texturas no shader e chave de programa própria", () => {
+    const a = createSurface(THREE, {}, light);
+    const b = createSurface(THREE, {}, light);
+    attachPatch(b, light, { lit: true, baked: true, lightmap: lm });
+    const sh = compile(b);
+    expect(sh.uniforms.uLmA).toBe(lm.uLmA);
+    expect(sh.uniforms.uGroupA).toBe(light.uGroupA);
+    expect(a.customProgramCacheKey()).not.toBe(b.customProgramCacheKey());
+    expect(b.userData.surface).toEqual({ lit: true, baked: true, lightmap: true });
   });
 });
 

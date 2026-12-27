@@ -2,10 +2,12 @@
 // Assa a luz de uma camada do jogo (spec do transplante §3.3).
 // Uso: pnpm game:bake <camada> [rascunho|final]
 // Sobe `next dev` na porta 3210, abre a camada com ?hd=1&assar=<qualidade> num Chromium sem cabeça (Playwright),
-// espera o assador e grava public/game/<camada>/sala.light.bin e sala.light.json. Sai com 1 se houver pedaço
-// sem nome ou se o arquivo passar de 3 MB.
+// espera o assador e grava public/game/<camada>/sala.light.bin e sala.light.json, e, se a camada tiver casca com
+// lightmap (A2), sala.lightmap.bin (gzip). Sai com 1 se houver pedaço sem nome, se a luz passar de 3 MB ou o
+// lightmap de 1,5 MB.
 import { spawn, execSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { chromium } from "@playwright/test";
 
 const [layer, quality = "rascunho"] = process.argv.slice(2);
@@ -15,6 +17,7 @@ if (!layer || !["rascunho", "final"].includes(quality)) {
 }
 const PORT = 3210;
 const MAX_BYTES = 3 * 1024 * 1024;
+const MAX_LIGHTMAP = 1.5 * 1024 * 1024;
 try {
   if (execSync(`ss -ltn 'sport = :${PORT}'`).toString().split("\n").length > 2) {
     console.error(`a porta ${PORT} está ocupada`);
@@ -78,16 +81,28 @@ try {
   await page.goto(`${base}/?jogo=1&debug=1&camada=${layer}&hd=1&nivel=baixo&assar=${quality}`);
   await page.waitForFunction(() => !!window.__criptaBake, null, { timeout: 900_000 });
   const out = await page.evaluate(async () => {
-    const { bytes, report } = await window.__criptaBake;
-    let bin = "";
-    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    return { b64: btoa(bin), report };
+    const { bytes, report, lightmap } = await window.__criptaBake;
+    const b64 = (b) => {
+      let bin = "";
+      for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000));
+      return btoa(bin);
+    };
+    return { b64: b64(bytes), report, lm: lightmap ? b64(lightmap) : null };
   });
   // O assado final pode levar dezenas de minutos: o evaluate acima não tem prazo próprio.
   const bytes = Buffer.from(out.b64, "base64");
   const dir = `public/game/${layer}`;
   mkdirSync(dir, { recursive: true });
   writeFileSync(`${dir}/sala.light.bin`, bytes);
+  if (out.lm) {
+    const lm = gzipSync(Buffer.from(out.lm, "base64"), { level: 9 });
+    writeFileSync(`${dir}/sala.lightmap.bin`, lm);
+    out.report.lightmap.bytes = lm.length;
+    if (lm.length > MAX_LIGHTMAP) {
+      console.error(`lightmap com ${lm.length} bytes passa do teto de ${MAX_LIGHTMAP}`);
+      process.exitCode = 1;
+    }
+  } else rmSync(`${dir}/sala.lightmap.bin`, { force: true });
   writeFileSync(`${dir}/sala.light.json`, JSON.stringify(out.report, null, 2) + "\n");
   console.log(JSON.stringify(out.report, null, 2));
   if (out.report.flatChunks > 0) {

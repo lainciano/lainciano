@@ -305,7 +305,13 @@ export type LayerInstance = {
    * Alta fidelidade (T0): a luz da sala e as malhas estáticas (com `name` único e estável) que recebem luz assada; o
    * assador (`?assar=`) lê daqui. `occluders` = o que só faz sombra.
    */
-  light?: { spec: RoomLight; meshes(): THREE.Mesh[]; occluders?(): THREE.Mesh[] };
+  light?: {
+    spec: RoomLight;
+    meshes(): THREE.Mesh[];
+    occluders?(): THREE.Mesh[];
+    /** A casca com lightmap por texel (A2): as malhas planas marcadas que o assador desdobra num atlas. */
+    lightmap?(): THREE.Mesh[];
+  };
   /** Aplica o estado salvo (portas abertas, itens pegos). */
   enter(save: SaveV1): void;
   update(dt: number, t: number): void;

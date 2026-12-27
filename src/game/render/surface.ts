@@ -10,6 +10,8 @@ import { GLSL_DECODE } from "./light/codec";
  * - `baked` (padrão): lê os atributos da luz assada (`render/light/apply.ts`) e mistura os grupos pelos uniformes.
  * - `baked: false`: objetos que se movem (mãos, itens, cachorro) recebem a luz plana `uUnbaked` até as sondas do T2.
  * - `lit: false`: sem remendo (emissores, céu).
+ * - `lightmap` (só com `baked`): a casca (piso, paredes, teto) lê a irradiância dos grupos de um lightmap por texel
+ *   pela UV2 `aLmUv` (spec do transplante A2); a direção dominante continua a do vértice.
  * A direção dominante vem assada em mundo e vai para o espaço de vista no vértice, porque `normal` e
  * `nonPerturbedNormal` do three estão em vista no fragmento.
  */
@@ -21,6 +23,13 @@ export type LightUniforms = {
   uSecColor: { value: THREE.Vector3[] };
   uDirStrength: { value: number };
   uUnbaked: { value: THREE.Vector3 };
+};
+
+/** As três texturas do lightmap da casca (grupos A e B em RGB linear, os quatro secundários em RGBA), por sala. */
+export type LightmapUniforms = {
+  uLmA: { value: THREE.Texture };
+  uLmB: { value: THREE.Texture };
+  uLmS: { value: THREE.Texture };
 };
 
 export function createLightUniforms(three: typeof THREE): LightUniforms {
@@ -99,14 +108,27 @@ varying vec3 vDirB;
 varying vec4 vSec;
 `;
 
+/** De onde vem a irradiância assada: do vértice (padrão) ou do texel do lightmap da casca (A2). */
+const IRRADIANCE_VERTEX = /* glsl */ `
+vec3 cIrrA = vIrrA;
+vec3 cIrrB = vIrrB;
+vec4 cSec = vSec;
+`;
+
+const IRRADIANCE_LIGHTMAP = /* glsl */ `
+vec3 cIrrA = texture2D( uLmA, vLmUv ).rgb;
+vec3 cIrrB = texture2D( uLmB, vLmUv ).rgb;
+vec4 cSec = texture2D( uLmS, vLmUv );
+`;
+
 const FRAGMENT_MAIN_BAKED = /* glsl */ `
 #if defined( RE_IndirectDiffuse )
 {
   float kA = clamp(1.0 + uDirStrength * (dot(normal, vDirA) - dot(nonPerturbedNormal, vDirA)), 0.0, 2.0);
   float kB = clamp(1.0 + uDirStrength * (dot(normal, vDirB) - dot(nonPerturbedNormal, vDirB)), 0.0, 2.0);
-  vec3 bakedLight = vIrrA * uGroupA * kA + vIrrB * uGroupB * kB;
-  bakedLight += vSec.x * uGroupS.x * uSecColor[0] + vSec.y * uGroupS.y * uSecColor[1];
-  bakedLight += vSec.z * uGroupS.z * uSecColor[2] + vSec.w * uGroupS.w * uSecColor[3];
+  vec3 bakedLight = cIrrA * uGroupA * kA + cIrrB * uGroupB * kB;
+  bakedLight += cSec.x * uGroupS.x * uSecColor[0] + cSec.y * uGroupS.y * uSecColor[1];
+  bakedLight += cSec.z * uGroupS.z * uSecColor[2] + cSec.w * uGroupS.w * uSecColor[3];
   irradiance += bakedLight;
 }
 #endif
@@ -116,13 +138,29 @@ const FRAGMENT_MAIN_BAKED = /* glsl */ `
   // reluzem como na prova B sem luz em tempo real (M1)
   vec3 sA = BRDF_GGX( vDirA, geometryViewDir, normal, material ) * step( 0.001, dot( normal, vDirA ) );
   vec3 sB = BRDF_GGX( vDirB, geometryViewDir, normal, material ) * step( 0.001, dot( normal, vDirB ) );
-  reflectedLight.directSpecular += vIrrA * uGroupA * sA + vIrrB * uGroupB * sB;
+  reflectedLight.directSpecular += cIrrA * uGroupA * sA + cIrrB * uGroupB * sB;
 }
 #endif
 #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
   // o difuso do ambiente já está na luz assada: do reflexo da sala fica só o especular (M1)
   iblIrradiance = vec3( 0.0 );
 #endif
+`;
+
+const VERTEX_PARS_LM = /* glsl */ `
+attribute vec2 aLmUv;
+varying vec2 vLmUv;
+`;
+
+const VERTEX_MAIN_LM = /* glsl */ `
+vLmUv = aLmUv;
+`;
+
+const FRAGMENT_PARS_LM = /* glsl */ `
+uniform sampler2D uLmA;
+uniform sampler2D uLmB;
+uniform sampler2D uLmS;
+varying vec2 vLmUv;
 `;
 
 const FRAGMENT_PARS_UNBAKED = /* glsl */ `
@@ -144,15 +182,15 @@ function insertAfter(src: string, anchor: string, text: string, where: string): 
   return src.slice(0, end) + "\n" + text + src.slice(end);
 }
 
-/** Remenda o par de shaders (puro). Lança se faltar âncora. */
-export function patchShader(shader: { vertexShader: string; fragmentShader: string }, baked: boolean): void {
+/** Remenda o par de shaders (puro). Lança se faltar âncora. `lightmap`: a irradiância dos grupos vem do texel (A2). */
+export function patchShader(shader: { vertexShader: string; fragmentShader: string }, baked: boolean, lightmap = false): void {
   for (const a of ANCHORS.vertex) insertAfter(shader.vertexShader, a, "", "vértice");
   for (const a of ANCHORS.fragment) insertAfter(shader.fragmentShader, a, "", "fragmento");
   if (baked) {
-    shader.vertexShader = insertAfter(shader.vertexShader, ANCHORS.vertex[0], VERTEX_PARS, "vértice");
-    shader.vertexShader = insertAfter(shader.vertexShader, ANCHORS.vertex[1], VERTEX_MAIN, "vértice");
-    shader.fragmentShader = insertAfter(shader.fragmentShader, ANCHORS.fragment[0], FRAGMENT_PARS_BAKED, "fragmento");
-    shader.fragmentShader = insertAfter(shader.fragmentShader, ANCHORS.fragment[1], FRAGMENT_MAIN_BAKED, "fragmento");
+    shader.vertexShader = insertAfter(shader.vertexShader, ANCHORS.vertex[0], VERTEX_PARS + (lightmap ? VERTEX_PARS_LM : ""), "vértice");
+    shader.vertexShader = insertAfter(shader.vertexShader, ANCHORS.vertex[1], VERTEX_MAIN + (lightmap ? VERTEX_MAIN_LM : ""), "vértice");
+    shader.fragmentShader = insertAfter(shader.fragmentShader, ANCHORS.fragment[0], FRAGMENT_PARS_BAKED + (lightmap ? FRAGMENT_PARS_LM : ""), "fragmento");
+    shader.fragmentShader = insertAfter(shader.fragmentShader, ANCHORS.fragment[1], (lightmap ? IRRADIANCE_LIGHTMAP : IRRADIANCE_VERTEX) + FRAGMENT_MAIN_BAKED, "fragmento");
   } else {
     shader.fragmentShader = insertAfter(shader.fragmentShader, ANCHORS.fragment[0], FRAGMENT_PARS_UNBAKED, "fragmento");
     shader.fragmentShader = insertAfter(shader.fragmentShader, ANCHORS.fragment[1], FRAGMENT_MAIN_UNBAKED, "fragmento");
@@ -187,16 +225,17 @@ export function createSurface(three: typeof THREE, p: SurfaceParams, light: Ligh
   return m;
 }
 
-/** Liga (ou troca) o remendo num material padrão já existente; também usado pelo gêmeo assado do kit. */
-export function attachPatch(m: THREE.MeshStandardMaterial, light: LightUniforms, o: { lit: boolean; baked: boolean }): void {
-  const key = `surface:${o.lit ? 1 : 0}:${o.baked ? 1 : 0}`;
+/** Liga (ou troca) o remendo num material padrão já existente; também usado pelo gêmeo assado do kit e pelo lightmap. */
+export function attachPatch(m: THREE.MeshStandardMaterial, light: LightUniforms, o: { lit: boolean; baked: boolean; lightmap?: LightmapUniforms }): void {
+  const lm = o.lit && o.baked && o.lightmap ? o.lightmap : null;
+  const key = `surface:${o.lit ? 1 : 0}:${o.baked ? 1 : 0}${lm ? ":lm" : ""}`;
   m.customProgramCacheKey = () => key;
   m.onBeforeCompile = o.lit
     ? (shader) => {
-        Object.assign(shader.uniforms, light);
-        patchShader(shader, o.baked);
+        Object.assign(shader.uniforms, light, lm ?? {});
+        patchShader(shader, o.baked, !!lm);
       }
     : () => {};
-  m.userData.surface = { lit: o.lit, baked: o.baked };
+  m.userData.surface = lm ? { lit: o.lit, baked: o.baked, lightmap: true } : { lit: o.lit, baked: o.baked };
   m.needsUpdate = true;
 }

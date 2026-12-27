@@ -1,6 +1,8 @@
 import type * as THREE from "three";
 import { applyLight, type ApplyOutcome } from "../render/light/apply";
 import type { RoomLight } from "../render/light/spec";
+import { loadLightmap } from "../render/lightmap/load";
+import { applyLightmap, lightmapReceivers, type LightmapOutcome } from "../render/lightmap/receivers";
 import { debugEnabled } from "../runtime/debug";
 import type { GameCtx, LayerInstance, Own } from "./types";
 
@@ -51,8 +53,17 @@ export async function lightUpRoom(
   root: THREE.Group,
   own: Own,
   signal: AbortSignal,
-  room: { prefix: string; url: string; spec: RoomLight },
-): Promise<NonNullable<LayerInstance["light"]> & { outcome: ApplyOutcome }> {
+  room: {
+    prefix: string;
+    url: string;
+    spec: RoomLight;
+    /**
+     * Lightmap por texel da casca (spec do transplante A2): as malhas cujo material tem `userData.lightmap` (e que
+     * `accept` aceita) leem a irradiância do atlas em `url`. Sem o arquivo, ou fora dele, seguem com a luz por vértice.
+     */
+    lightmap?: { url: string; accept?(mesh: THREE.Mesh): boolean };
+  },
+): Promise<NonNullable<LayerInstance["light"]> & { outcome: ApplyOutcome; lightmapOutcome: LightmapOutcome | null }> {
   root.traverse((o) => {
     if (!fixedMesh(o)) return;
     o.material = Array.isArray(o.material) ? o.material.map((m) => hd.kit.baked(m)) : hd.kit.baked(o.material);
@@ -67,7 +78,7 @@ export async function lightUpRoom(
   };
   const search = typeof window === "undefined" ? "" : window.location.search;
   const baking = process.env.NODE_ENV !== "production" && /[?&]assar=/.test(search);
-  const file = await hd.loadLight(room.url, signal);
+  const [file, lmFile] = await Promise.all([hd.loadLight(room.url, signal), room.lightmap ? loadLightmap(room.lightmap.url, signal) : Promise.resolve(null)]);
   // Prova do caminho de falha (`&luz=velha`, só com debug): finge que a geometria mudou depois do assado.
   const stale = debugEnabled(search) && /[?&]luz=velha/.test(search);
   if (stale && file?.chunks[0]) file.chunks[0] = { ...file.chunks[0], hash: (file.chunks[0].hash + 1) >>> 0 };
@@ -77,5 +88,16 @@ export async function lightUpRoom(
     if (process.env.NODE_ENV !== "production") throw new Error(msg);
     console.error(msg);
   }
-  return { spec: room.spec, meshes, outcome };
+  // o lightmap da casca: depois da luz por vértice (o gêmeo lê as duas: a direção do vértice, a irradiância do texel)
+  const lm = room.lightmap;
+  const receivers = lm ? () => lightmapReceivers(root, (mesh) => fixedMesh(mesh) && receivesBaked(mesh) && (lm.accept?.(mesh) ?? true)) : undefined;
+  let lightmapOutcome: LightmapOutcome | null = null;
+  if (lmFile && receivers && !baking) {
+    lightmapOutcome = applyLightmap(three, lmFile, receivers(), hd.light, own);
+    if (lightmapOutcome.skipped.length > 0) {
+      // velho ou de outra planta: não é erro (a casca acende por vértice), mas avisa quem precisa reassar
+      console.warn(`[jogo] lightmap (${room.prefix}): ${lightmapOutcome.skipped.length} malha(s) com luz por vértice (${lightmapOutcome.skipped[0].name}: ${lightmapOutcome.skipped[0].reason}); rode \`pnpm game:bake ${room.prefix}\``);
+    }
+  }
+  return { spec: room.spec, meshes, outcome, lightmapOutcome, ...(receivers ? { lightmap: receivers } : {}) };
 }
